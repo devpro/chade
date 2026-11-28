@@ -1,9 +1,22 @@
 // Fails when the local Sonar analysis of the commit checked out has an open finding, old or new.
 // The quality gate reads only the new code, and a change can cause a finding on a line it does not touch.
+// The report is JSON, which node reads without an extra tool and without the quoting of a shell.
 //
 // Usage: istarci quality --json | node scripts/check_sonar_findings.mjs
 import { readFileSync } from 'node:fs'
-const { reports, errors } = JSON.parse(readFileSync(0, 'utf8'))
+const input = readFileSync(0, 'utf8')
+if (input.trim() === '') {
+  console.error('istarci quality gave no report')
+  process.exit(1)
+}
+let report
+try {
+  report = JSON.parse(input)
+} catch (error) {
+  console.error(`the report of istarci quality is not JSON: ${error.message}`)
+  process.exit(1)
+}
+const { reports, errors } = report
 const problems = errors.map((error) => typeof error === 'string' ? error : JSON.stringify(error))
 if (reports.length === 0) problems.push('there is no Sonar analysis')
 for (const { source, analysed, verdict, scopes } of reports) {
