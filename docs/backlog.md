@@ -40,6 +40,10 @@ What is left to do, in the order agreed.
 - The versions of the technologies, with the end of their support.
 - A proxy for the requests that chade makes itself.
 
+## Provisioning
+
+- Puppet installs and upgrades the tools, and chade reads its runs, see [provisioning](provisioning.md).
+
 ## Restore
 
 - Restore scripts generated from a snapshot, `winget import` and `code --install-extension` for instance.

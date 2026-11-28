@@ -12,6 +12,7 @@
 │   ├── commands.md           commands and their options
 │   ├── configuration.md      configuration, store, inventories and secrets
 │   ├── inventory.md          chade inventory, tools and dependencies
+│   ├── provisioning.md       design of the installs and upgrades with Puppet
 │   ├── scan.md               chade scan, packages and images on the disk
 │   └── web-interface.md      chade ui
 ├── packages/
