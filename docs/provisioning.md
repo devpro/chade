@@ -5,6 +5,10 @@ chade does not install or upgrade tools.
 An engine of configuration management does it, Puppet first, Ansible later.
 chade reads what the engine does, shows it, and proposes the changes.
 
+The engine is optional, a help to automate a workstation.
+A user of chade does not need it.
+Without an engine, chade works as it does now: the inventory, the store and the web interface show nothing of the engine, and propose nothing of it.
+
 ## Why
 
 The inventory finds the tools that have a newer version.
@@ -126,8 +130,6 @@ An upgrade is one line in the data, then a run of Puppet.
 
 chade does not run `puppet apply`, because chade never changes the system.
 The web interface gives the command, with `task noop` first, then `task apply`.
-
-Without Puppet on the machine, chade works as it does now.
 
 ## Ansible later
 
