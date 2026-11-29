@@ -36,7 +36,7 @@ Level   | Example                       | Content
 Class   | `workstation`                 | Includes the role that Hiera gives in `workstation::role`
 Role    | `workstation::role::base`     | The type of machine: it includes profiles, and only profiles
 Profile | `workstation::profile::base`  | A group of tools, and the folder `~/.local/bin` they go into
-Type    | `workstation::signed_release` | How to install a release that cosign checks, to come
+Type    | `workstation::signed_release` | How to install a release that cosign checks
 Data    | `data/common.yaml`            | The default value of each parameter, versions and checksums
 
 A machine has one role.
@@ -77,26 +77,31 @@ bundle exec puppet apply --modulepath <modules> --hiera_config <store>/<machine>
 
 ## A signed release
 
-The type `workstation::signed_release` does the procedure of trivy for each tool that publishes a signature:
+The type `workstation::signed_release` does the procedure of trivy for each tool that publishes a signature.
+The profile `workstation::profile::security` declares it, with the version of `workstation::versions` from the data:
 
 ```puppet
 workstation::signed_release { 'trivy':
-  version         => lookup('workstation::versions.trivy'),
-  url_template    => 'https://github.com/aquasecurity/trivy/releases/download/v%{version}/trivy_%{version}_Linux-64bit.tar.gz',
+  version         => $trivy_version,
+  url_template    => "https://github.com/aquasecurity/trivy/releases/download/v%{version}/trivy_%{version}_${trivy_platform}",
   identity_regexp => '^https://github\.com/aquasecurity/trivy/\.github/workflows/',
   oidc_issuer     => 'https://token.actions.githubusercontent.com',
+  bin_dir         => $bin_dir,
+  cache_dir       => $cache_dir,
 }
 ```
 
-Step             | Resource                                                                         | Effect
------------------|----------------------------------------------------------------------------------|------------------------------------------------------------------------
-cosign           | `file` in `~/.local/bin`, with the checksum in the data of the module            | The trust comes from a reviewed commit, not from GitHub at install time
-Download         | `archive`                                                                        | The archive and its signature
-Check            | `exec` of `cosign verify-blob`                                                   | Each next step requires it, so a failure stops the chain
-Install          | `archive`, extracted in `~/.local/bin`                                           | The version of the data
-Hash for IstarCI | A fact gives the sha256 of `~/.local/bin/trivy`, a resource writes it in IstarCI | IstarCI refuses a binary that changes after the install
+Step             | Resource                                                               | Effect
+-----------------|------------------------------------------------------------------------|------------------------------------------------------------------------
+cosign           | `file` in `~/.local/bin`, with the sha256 in the data of the module    | The trust comes from a reviewed commit, not from GitHub at install time
+Download         | `archive`, in `~/.cache/workstation/trivy/<version>`                   | The archive and its Sigstore bundle, `.sigstore.json`
+Check            | `exec` of `cosign verify-blob --bundle`                                | Each next step requires it, so a failure stops the chain
+Install          | `exec` of `tar` in the cache, then a `file` in `~/.local/bin`          | The version of the data
+Hash for IstarCI | The fact `workstation_sha256` gives the sha256 of `~/.local/bin/trivy` | IstarCI refuses a binary that changes after the install
 
-The copy of trivy that apt installs from Microsoft stays in `/usr/bin`.
+For now, the user writes the hash of the fact in `~/.istarci/config.yml`, with the path `~/.local/bin/trivy`, so that its owner is the user.
+
+The copy of trivy that apt installs from Microsoft stays in `/usr/bin`, and the copy of winget stays in its folder.
 `~/.local/bin` comes first on the `PATH`, and IstarCI names the path of the binary it pins, so the copy of apt is not used.
 The owner of `~/.istarci/config.yml` must be one: Puppet, or the user.
 
@@ -141,14 +146,18 @@ The logic of a tool is written two times, a Puppet type and an Ansible role, eac
 
 `puppet-workstation` uses `reusable-puppet-quality.yml` of `github-workflow-parts`:
 the checks of voxpupuli-test, two runs of `examples/init.pp` without root access, the second with no change, and a Trivy scan of the gems.
-IstarCI runs it in the image `ghcr.io/devpro/ubuntu-ruby` of `container-images`.
+An acceptance job runs `spec/acceptance` with Beaker, in a container of Ubuntu 24.04, as a user without root access.
+It applies the role two times, changes the version of trivy in the data of a machine and back, and checks that each failure of `signed_release` stops the chain and keeps the binaries.
+Its container has no privileges and no systemd, because a privileged container with systemd resets the WSL interop.
+The quality job runs a second time on `windows-2025`, with the checks and the two runs of the examples, and without the Trivy scan.
+IstarCI runs the quality job and the acceptance job in the image `ghcr.io/devpro/ubuntu-ruby` of `container-images`, the acceptance job with the Docker daemon of the machine.
 
 ## Order
 
-1. Done: `puppet-workstation` has the class `workstation`, the base role and profile, and its CI.
-2. Add `signed_release`, with cosign and trivy, and run it on WSL.
+1. Done: `puppet-workstation` has the class `workstation`, the base role and profile, and its CI on Linux and Windows.
+2. Done: `signed_release` installs cosign and trivy, on Linux and on the Windows of the CI.
+   The user writes the hash for IstarCI from the fact.
 3. Add the other tools of the source Direct.
    The tools of apt and winget come later, as they already have a path to upgrade.
 4. Read the last run of Puppet in the inventory and in the store.
 5. Add the action that proposes a new version.
-6. Add Windows, with a test of `scripts/run_on_windows.sh`.
