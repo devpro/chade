@@ -23,37 +23,44 @@ Command line tool and local web interface to get insights on one machine and man
 
 ## Quick start
 
-1. Give npm access to the packages of `@devpro` on GitHub Packages, in `~/.npmrc`, with a GitHub token that has the `read:packages` scope.
-
-   ```ini
-   @devpro:registry=https://npm.pkg.github.com
-   //npm.pkg.github.com/:_authToken=<token>
-   ```
-
-2. Install chade.
+1. Install chade.
 
    ```bash
-   npm install --global @devpro/chade
+   npm install --global @devprofr/chade
    ```
 
-3. Create the store and the configuration file, `~/.chade/config.yml`.
+2. Create the store and the configuration file, `~/.chade/config.yml`.
 
    ```bash
    chade init --store ~/system-snapshots
    ```
 
-4. List the configuration files present on the system, to add under `files` in the configuration.
+3. List the configuration files present on the system, to add under `files` in the configuration.
 
    ```bash
    chade discover
    ```
 
-5. Take a snapshot, then open the web interface.
+4. Take a snapshot, then open the web interface.
 
    ```bash
    chade snapshot
    chade ui
    ```
+
+### From GitHub Packages
+
+The same package is on GitHub Packages as `@devpro/chade`, for a machine that cannot install it from npmjs.org.
+npm reaches it with a GitHub token that has the `read:packages` scope, in `~/.npmrc`:
+
+```ini
+@devpro:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=<token>
+```
+
+```bash
+npm install --global @devpro/chade
+```
 
 ## Documentation
 

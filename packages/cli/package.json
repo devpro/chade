@@ -1,5 +1,5 @@
 {
-  "name": "@devpro/chade",
+  "name": "@devprofr/chade",
   "version": "0.1.9",
   "description": "Snapshot the configuration of a system, files, installed applications, extensions, services and repositories, into a git repository, one folder per machine",
   "type": "module",
@@ -54,7 +54,6 @@
   },
   "homepage": "https://github.com/devpro/chade#readme",
   "publishConfig": {
-    "access": "public",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public"
   }
 }

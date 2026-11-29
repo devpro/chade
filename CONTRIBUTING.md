@@ -238,6 +238,14 @@ It skips the Windows job, which `scripts/run_on_windows.sh --check` runs on the 
 
 ### Publication
 
-`.github/workflows/pkg.yaml` publishes `chade` to npmjs.org on every push to `main`, when the version of `packages/cli/package.json` is not published yet.
+`.github/workflows/pkg.yaml` publishes the CLI on every push to `main`, to each registry that does not have the version of `packages/cli/package.json` yet.
 A release is a change of that version, `task dev:bump` for the next patch version.
-The publication uses npm trusted publishing, configured on npmjs.com for the `devpro/chade` repository and the `pkg.yaml` workflow, so no token is stored.
+
+Registry          | Name              | Sign-in
+------------------|-------------------|-------------------------------------------------------------------------------
+npmjs.org         | `@devprofr/chade` | npm trusted publishing, for the `devpro/chade` repository and the `pkg.yaml` workflow
+GitHub Packages   | `@devpro/chade`   | The token of the run
+
+GitHub Packages takes only the scope of the owner of the repository, and `@devpro` on npmjs.org belongs to another user.
+So `package.json` holds the name on npmjs.org, and the job of GitHub Packages changes it before it publishes.
+No token is stored.
