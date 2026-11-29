@@ -231,9 +231,10 @@ An update that fixes a known vulnerability comes first, then patch, minor and ma
 A chip keeps one size of change, or the updates that fix a vulnerability.
 Opened, an update lists each file that uses it, with the version in use and the command or the text that updates it.
 Tools shows the tools with a newer version, and Also up to date adds the others.
+With [Puppet](provisioning.md), Tools also shows the last run, and a button that writes the newer versions of the tools of Puppet into the data of the store, then the line that updates them.
 The address holds the tab, the system and the chip chosen.
 Check asks the registries again behind the page, and Refresh reads the inventory that a terminal saved since.
-The page updates nothing.
+The page updates no tool and no package.
 
 ## Inventory
 

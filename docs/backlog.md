@@ -42,7 +42,9 @@ What is left to do, in the order agreed.
 
 ## Provisioning
 
-- Puppet installs and upgrades the tools, and chade reads its runs, see [provisioning](provisioning.md).
+- `puppet-workstation` publishes the package of the module with its sha256, and gives the install of OpenVox for the user.
+- `puppet-workstation` includes the profiles of `workstation::profiles`.
+- A profile of `puppet-workstation` for each tool of the source Direct, then for the tools of apt, npm and winget, so that one run of Puppet updates each tool of the inventory.
 
 ## Restore
 

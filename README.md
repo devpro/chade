@@ -68,6 +68,7 @@ npm install --global @devpro/chade
 - [Contributor guide](CONTRIBUTING.md)
 - [Commands](docs/commands.md)
 - [Inventory](docs/inventory.md)
+- [Provisioning](docs/provisioning.md)
 - [System clean-up](docs/cleanup.md)
 - [Packages and images](docs/scan.md)
 - [Web interface](docs/web-interface.md)
