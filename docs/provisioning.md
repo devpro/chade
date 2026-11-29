@@ -47,7 +47,7 @@ Puppet runs as the user, and installs the tools in the home of the user, in `~/.
 A profile uses apt, winget or Chocolatey only for a tool that has no other installation, and this tool then needs root, or an administrator.
 
 The machine needs no Puppet agent.
-Bundler installs OpenVox and its tools from the `Gemfile.lock` of `puppet-workstation`, and checks the SHA256 of each gem.
+`task install` of `puppet-workstation` installs OpenVox and its tools from `Gemfile.lock`, and the modules of the Forge from `modules.lock.yaml`, after a check of the SHA256 of each gem and each module.
 Only the installation of Ruby needs root, one time, see `docs/tools.md` of `puppet-workstation`.
 
 WSL and Windows are two nodes, as chade already names them two systems.
@@ -68,12 +68,15 @@ workstation::versions:
 - The public repository holds no name of a machine, no path and no secret.
 
 Puppet does not need a git repository, only files on the disk.
-`puppet apply` runs from the clone of `puppet-workstation`, reads the module from `--modulepath`,
-and reads `puppet.yaml` from the first level of a Hiera configuration that chade writes:
+`task noop` and `task apply` run Puppet from the clone of `puppet-workstation`,
+and read `puppet.yaml` from the first level of a Hiera configuration that chade writes:
 
 ```bash
-bundle exec puppet apply --modulepath <modules> --hiera_config <store>/<machine>/hiera.yaml -e 'include workstation'
+task --dir <clone> noop HIERA_CONFIG=<store>/<machine>/hiera.yaml
 ```
+
+The Hiera configuration gives `datadir: .`, so that `puppet.yaml` is next to it.
+`docs/usage.md` of `puppet-workstation` gives the tasks.
 
 ## A signed release
 
@@ -122,7 +125,7 @@ An upgrade is one line in the data, then a run of Puppet.
   A difference on this file is then a drift, not a change of the user.
 
 chade does not run `puppet apply`, because chade never changes the system.
-The web interface gives the command, with `--noop` first.
+The web interface gives the command, with `task noop` first, then `task apply`.
 
 Without Puppet on the machine, chade works as it does now.
 
