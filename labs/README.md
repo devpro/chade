@@ -46,8 +46,8 @@ A recording that passes can still show what a published video must not, so its f
 With ffmpeg, a contact sheet of a frame every 8 seconds, and one frame at full size:
 
 ```bash
-ffmpeg -i ~/chade-demo.webm -vf "fps=1/8,scale=480:-1,tile=5x7" -frames:v 1 sheet.png
-ffmpeg -ss 190 -i ~/chade-demo.webm -frames:v 1 frame-190.png
+ffmpeg -i ~/chade-demo.webm -vf "fps=1/8,scale=480:-1,tile=5x10" -frames:v 1 sheet.png
+ffmpeg -ss 292 -i ~/chade-demo.webm -frames:v 1 frame-292.png
 ```
 
 Without it, sidelab's `npm run video:frames` does the same in the Chromium of its Playwright, taking `<count>` frames evenly from `<from>` to `<to>` seconds.
@@ -55,8 +55,8 @@ It runs from the sidelab checkout, so the paths are absolute:
 
 ```bash
 cd ../sidelab
-npm run video:frames -- ~/chade-demo.webm ~/sheet.png 0 236 20 5
-npm run video:frames -- ~/chade-demo.webm ~/frame-190.png 190 190 1
+npm run video:frames -- ~/chade-demo.webm ~/sheet.png 0 366 30 6
+npm run video:frames -- ~/chade-demo.webm ~/frame-292.png 292 292 1
 ```
 
 What to look for:

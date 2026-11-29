@@ -88,7 +88,7 @@ Task                      | Effect
 `task sonar`              | Fails when the local Sonar analysis of the commit checked out has an open finding, old or new
 `task dev:bump`           | Bumps `chade` to the next patch version, in `packages/cli/package.json` and `package-lock.json`
 `task lab:lint`           | Checks the demo lab of `labs/demo` with the sidelab checkout beside this repository, see [labs](labs/README.md)
-`task lab:verify`         | Runs the blocks of the demo lab against a disposable sidelab launcher
+`task lab:verify`         | Runs the blocks and the action links of the demo lab against a disposable sidelab launcher
 `task lab:record`         | Records the demo lab as a WebM, `OUT=<file>.webm` naming the file
 `task lab:stop`           | Stops a sidelab launcher a lab task left behind
 

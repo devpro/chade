@@ -112,7 +112,7 @@ tasks:
   # A required secret lives in the database of a launcher, so a run that needs one goes to the launcher already holding it, named by LAUNCHER_URL,
   # and without it to a disposable launcher, which refuses the lab until the secret is entered there.
   lab:verify:
-    desc: 'Run the blocks of the demo lab, against the launcher of LAUNCHER_URL or a disposable one: task lab:verify [STEPS=1-3] [KEEP=1] [-- --show-output]'
+    desc: 'Run the blocks and the action links of the demo lab, against the launcher of LAUNCHER_URL or a disposable one: task lab:verify [STEPS=1-3] [KEEP=1] [-- --show-output]'
     cmds:
       - task: lab:run
         vars: { COMMAND: verify:course, ARGS: '--steps {{.STEPS | default "all"}} {{.CLI_ARGS}}' }
