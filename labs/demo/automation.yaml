@@ -62,7 +62,7 @@ actions:
       - click: helloWorld
       - waitFor: { target: history }
 
-  # course verify follows no :action: link, so this action opens the repository itself.
+  # A learner can skip the link before it, so this action opens the repository itself.
   ui.commit:
     page: chade
     steps:

@@ -24,9 +24,9 @@ A lab that needs a secret names it `CHADE_<NAME>`, and its value is entered in t
 From this repository, with a sidelab checkout beside it (`../sidelab`, or `SIDELAB_DIR`), and the Firecracker setup of sidelab's `docs/firecracker-setup.md` done:
 
 Task                         | Effect
------------------------------|---------------------------------------------------------------------------
+-----------------------------|-----------------------------------------------------------------------------------------------------
 `task lab:lint`              | Checks the lab without a launcher
-`task lab:verify`            | Runs every block against a disposable launcher, `STEPS=1-3` for part of it
+`task lab:verify`            | Runs every block and every `:action:` link against a disposable launcher, `STEPS=1-3` for part of it
 `task lab:record OUT=<file>` | Records the lab as a WebM, `<file>` an absolute path ending in `.webm`
 `task lab:stop`              | Stops a launcher left by `KEEP=1`, or by a run killed before its cleanup
 
