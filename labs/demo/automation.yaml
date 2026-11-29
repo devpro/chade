@@ -62,7 +62,7 @@ actions:
       - click: helloWorld
       - waitFor: { target: history }
 
-  # A learner can skip the link before it, so this action opens the repository itself.
+  # opens the repository itself, because a learner can skip the link before it
   ui.commit:
     page: chade
     steps:
