@@ -8,6 +8,9 @@ chade is the tool, never the store: the snapshots live in a repository the user 
 `chade ui` opens a local web interface over the git repositories of the machine, the store, the report and the documentation:
 `packages/daemon` is its server, `packages/ui` its page, both bundled into the one published package.
 
+**Every action of the interface is also a command of the CLI**, with the same checks and the same result, and the documentation names that command.
+An action that has no command yet is not finished.
+
 The interface changes a repository only through the actions of `packages/daemon/src/actions.ts`, where every value given to git is checked against what git itself lists.
 
 The README stays short, and the reference lives in `docs/`, bundled as the Docs page of the interface.

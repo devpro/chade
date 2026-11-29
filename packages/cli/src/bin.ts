@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type DataChange, type Inventory } from '@chade/daemon'
+import { checkDataChange, createActions, createApi, startServer, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { planCleanup, renderPlan, runCleanup } from './clean.js'
@@ -229,6 +229,32 @@ program
     const host = await detectHost({ machine: config?.machine })
     const result = await makeInventory(config, host, options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
     log.info(options.json ? JSON.stringify(result, null, 2) : renderInventory(result))
+  })
+
+program
+  .command('provision')
+  .description('Write the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, from the last inventory, without running Puppet')
+  .option('--system <id>', 'write the data of this system only')
+  .action(async (options: { system?: string }) => {
+    const config = await loadConfig()
+    const host = await detectHost({ machine: config.machine })
+    const saved = await readInventory(inventoryFile(configFile()))
+    if (!saved) throw new Error('no inventory yet, chade inventory makes one')
+    const systems = (saved.provisioning ?? []).map((one) => one.system).filter((one) => options.system === undefined || one === options.system)
+    if (systems.length === 0) throw new Error(`${options.system ?? 'no system'} has no engine of provisioning in the last inventory`)
+    for (const system of systems) {
+      // reads the inventory again for each system, because the write of one system updates the saved inventory
+      const inventory = await readInventory(inventoryFile(configFile()))
+      let change: DataChange
+      try {
+        change = checkDataChange(inventory, { system })
+      } catch (error) {
+        // tells why without a failure, because a system with nothing to write is the usual case
+        log.info((error as Error).message)
+        continue
+      }
+      log.info([`${system}: ${await provision(config, host, change)}`, 'Then run Puppet, the dry run first:', ...change.provisioning.commands.map((command) => `  ${command}`)].join('\n'))
+    }
   })
 
 program

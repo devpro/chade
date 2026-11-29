@@ -57,8 +57,8 @@ Without `provisioning`, chade writes no profile, and the module installs its def
 2. The Tools tab shows a line for Puppet: the version of the module, and the date and the status of the last run.
    A tool that Puppet installs has the source Puppet.
    A copy of another source, apt for instance, stays in the list, and the page marks the copy that does not run.
-3. When a tool of Puppet has a newer version, or the data does not give the profiles of the configuration, the button Write writes them into the data.
-4. The page then gives two lines, which the user copies into a terminal:
+3. When a tool of Puppet has a newer version, or the data does not give the profiles of the configuration, the button Write writes them into the data, as `chade provision` does in a terminal.
+4. The page, or `chade provision`, then gives two lines, which the user copies into a terminal:
 
    ```bash
    puppet apply --noop --hiera_config <store>/<machine>/<system>/provisioning/hiera.yaml -e 'include workstation'
@@ -70,6 +70,7 @@ Without `provisioning`, chade writes no profile, and the module installs its def
 6. A commit of the store keeps the change of the data, from the page of the repository of the store, or with the next `chade snapshot`.
 
 `chade inventory` gives the same information in a terminal: the drift of each tool, the newer versions, and the two lines.
+`chade provision` writes from the last inventory, as the button does, and `--system <id>` keeps one system.
 
 ## Files
 

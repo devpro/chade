@@ -156,11 +156,10 @@ function toolRow(tool: InstalledTool): HTMLElement {
   if (toolOutdated(tool) && tool.version && tool.latest) latest.append(' ', badge(changeOf(tool.version, tool.latest), TONES[changeOf(tool.version, tool.latest)]))
   if (tool.managed && toolDrift(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}`, 'tool-note'))
   const update = cell('')
-  // leaves the update of a managed tool to the panel, because one run of the engine updates them all
-  if (tool.managed) {
-    if (toolProposal(tool)) update.append(node('span', 'In the data with the button above', 'tool-note'))
-  } else if (toolOutdated(tool) && tool.command) update.append(commandLine(tool.command))
-  else if (toolOutdated(tool) && tool.url) update.append(page('Release page', tool.url))
+  // leaves the update of a managed tool to the panel above the table, because one run of the engine updates them all
+  const own = !tool.managed && toolOutdated(tool)
+  if (own && tool.command) update.append(commandLine(tool.command))
+  else if (own && tool.url) update.append(page('Release page', tool.url))
   const source = cell('', tool.managed ? ENGINES[tool.managed.engine] : SOURCES[tool.source], node('div', tool.package ?? tool.path ?? '', 'path'))
   return row(name, cell('version', tool.version ?? ''), latest, source, update)
 }
@@ -225,16 +224,19 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   const profiles = profilesDiffer(provisioning)
   const panel = node('div', '', 'provisioning')
   const engine = ENGINES[provisioning.engine]
-  panel.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
+  // keeps the button on the line of the engine, so that the panel adds no line to the page
+  const line = node('div', '', 'provisioning-line')
+  line.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
   if (proposals > 0 || profiles) {
-    const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles of the configuration'] : [])]
+    const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles'] : [])]
     const button = node('button', `Write ${parts.join(' and ')} into the data`, 'action') as HTMLButtonElement
     button.type = 'button'
     button.disabled = writing
-    button.title = provisioning.data
+    button.title = `Writes ${provisioning.data}, as chade provision does in a terminal`
     button.addEventListener('click', () => writeData(provisioning.system))
-    panel.append(button)
+    line.append(button)
   }
+  panel.append(line)
   const shown = written?.system === system ? written : undefined
   if (shown) panel.append(node('p', shown.output, 'tool-note'))
   if (shown || managed.some(toolDrift)) {

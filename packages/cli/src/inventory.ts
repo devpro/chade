@@ -264,10 +264,10 @@ function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
   for (const tool of managed) {
     const proposal = toolProposal(tool)
-    if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade ui writes it into the data`)
+    if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade provision writes it into the data`)
   }
   const profiles = profilesDiffer(one)
-  if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade ui writes them into the data`)
+  if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade provision writes them into the data`)
   if (profiles || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
   return lines
 }

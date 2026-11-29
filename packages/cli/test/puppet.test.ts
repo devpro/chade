@@ -106,6 +106,21 @@ test('the data keeps the comments and the keys of the user, and gets the Hiera c
   await assert.rejects(writePuppetData(files, { ...change, versions: [{ tool: '../x', version: '1.0.0', current: '0.1.0' }] }), /not the name of a tool/)
 })
 
+test('the first write creates the data, and refuses a file that is not a mapping', async () => {
+  const store = await mkdtemp(join(tmpdir(), 'chade-puppet-'))
+  const files = puppetFiles(store, 'm', 'linux')
+  const change = { provisioning: provisioning({ data: files.data }), versions: [{ tool: 'trivy', version: '0.76.2', current: '0.76.1' }], profiles: ['base'] }
+  await writePuppetData(files, change)
+  assert.equal(await readFile(files.data, 'utf8'), '---\nworkstation::versions:\n  trivy: "0.76.2"\nworkstation::profiles: [ base ]\n')
+  await writeFile(files.data, '# only a comment\n')
+  await writePuppetData(files, change)
+  assert.equal(await readFile(files.data, 'utf8'), '# only a comment\n\nworkstation::versions:\n  trivy: "0.76.2"\nworkstation::profiles: [ base ]\n')
+  await writePuppetData(files, { ...change, versions: [{ tool: 'kubectl', version: '1.10', current: '1.9' }] })
+  assert.match(await readFile(files.data, 'utf8'), /kubectl: "1\.10"/)
+  await writeFile(files.data, '- a list\n')
+  await assert.rejects(writePuppetData(files, change), /is not a mapping of Hiera keys/)
+})
+
 test('the saved inventory takes the new data at once', () => {
   const inventory: Inventory = {
     machine: 'm',

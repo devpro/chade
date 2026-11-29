@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import { isNewer, VERSION_FORM, type DataChange, type InstalledTool, type Inventory, type Provisioning, type ProvisioningRun } from '@chade/daemon'
-import { parse, parseDocument } from 'yaml'
+import { isMap, isScalar, parse, parseDocument, Scalar, type Document } from 'yaml'
 import type { Host, System } from './system.js'
 
 // reads the module, the data and the report of Puppet, and writes only the data of the machine, because chade never changes the system
@@ -165,9 +165,17 @@ export async function writePuppetData(files: PuppetFiles, change: DataChange): P
   }
   await mkdir(dirname(files.data), { recursive: true })
   if ((await readText(files.hiera)) === undefined) await writeFile(files.hiera, HIERA)
-  const document = parseDocument((await readText(files.data)) ?? '---\n')
+  const document: Document = parseDocument((await readText(files.data)) ?? '---\n')
   if (document.errors.length > 0) throw new Error(`${files.data} is not valid YAML: ${document.errors[0].message}`)
-  for (const { tool, version } of change.versions) document.setIn([VERSIONS, tool], version)
+  // starts a mapping in a new or empty file, because a document without content takes no key
+  if (document.contents === null || (isScalar(document.contents) && document.contents.value === null)) document.contents = document.createNode({})
+  if (!isMap(document.contents)) throw new Error(`${files.data} is not a mapping of Hiera keys`)
+  for (const { tool, version } of change.versions) {
+    // quotes the version, because Hiera reads 1.10 without quotes as the number 1.1
+    const value = new Scalar(version)
+    value.type = Scalar.QUOTE_DOUBLE
+    document.setIn([VERSIONS, tool], value)
+  }
   if (change.profiles) document.set(PROFILES, document.createNode(change.profiles, { flow: true }))
   await writeFile(files.data, document.toString())
   const written = [...change.versions.map(({ tool, version }) => `${tool} ${version}`), ...(change.profiles ? [`the profiles ${change.profiles.join(', ')}`] : [])]
