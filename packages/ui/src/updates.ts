@@ -1,6 +1,6 @@
-import type { Change, Dependency, InstalledTool, Inventory, Update } from '@chade/daemon'
+import type { Change, Dependency, InstalledTool, Inventory, Provisioning, Update } from '@chade/daemon'
 // These modules alone, as the rest of the daemon is for Node and not for the page.
-import { changeOf, toolOutdated, updatesOf } from '@chade/daemon/inventory'
+import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, updatesOf } from '@chade/daemon/inventory'
 import { address, get, keepAddress, post, route } from './api.js'
 import { commandLine, element, node } from './dom.js'
 import { ago } from './format.js'
@@ -28,7 +28,12 @@ const TONES: Record<Change, string> = { major: 'warn', minor: 'info', patch: 'qu
 const KINDS: Record<Dependency['kind'], string> = { npm: 'npm', nuget: 'NuGet', image: 'Image', terraform: 'Terraform' }
 const SOURCES: Record<InstalledTool['source'], string> = { apt: 'apt', direct: 'Direct', nvm: 'nvm', npm: 'npm', winget: 'winget', repository: 'A repository' }
 
+const ENGINES: Record<Provisioning['engine'], string> = { puppet: 'Puppet' }
+
 let read: Read | undefined
+// keeps the answer of the last write until the next inventory, so that the commands stay on the page
+let written: { system: string; output: string; commands: string[] } | undefined
+let writing = false
 let checking = false
 let failure: string | undefined
 let tab: Tab = 'packages'
@@ -149,10 +154,14 @@ function toolRow(tool: InstalledTool): HTMLElement {
   if (tool.note) name.append(node('div', tool.note, 'tool-note'))
   const latest = cell('version', tool.latest === undefined ? '' : page(tool.latest, tool.url))
   if (toolOutdated(tool) && tool.version && tool.latest) latest.append(' ', badge(changeOf(tool.version, tool.latest), TONES[changeOf(tool.version, tool.latest)]))
+  if (tool.managed && toolDrift(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}`, 'tool-note'))
   const update = cell('')
-  if (toolOutdated(tool) && tool.command) update.append(commandLine(tool.command))
+  // leaves the update of a managed tool to the panel, because one run of the engine updates them all
+  if (tool.managed) {
+    if (toolProposal(tool)) update.append(node('span', 'In the data with the button above', 'tool-note'))
+  } else if (toolOutdated(tool) && tool.command) update.append(commandLine(tool.command))
   else if (toolOutdated(tool) && tool.url) update.append(page('Release page', tool.url))
-  const source = cell('', SOURCES[tool.source], node('div', tool.package ?? tool.path ?? '', 'path'))
+  const source = cell('', tool.managed ? ENGINES[tool.managed.engine] : SOURCES[tool.source], node('div', tool.package ?? tool.path ?? '', 'path'))
   return row(name, cell('version', tool.version ?? ''), latest, source, update)
 }
 
@@ -179,9 +188,63 @@ function empty(text: string): HTMLElement {
   return node('p', filter || level ? 'Nothing here with these filters' : text, 'empty')
 }
 
+function runText(provisioning: Provisioning): string {
+  const { run } = provisioning
+  if (!run) return 'no run yet'
+  const counts = run.failed > 0 ? `, ${run.failed} failed` : run.changed > 0 ? `, ${run.changed} changed` : ''
+  return `last ${run.noop ? 'dry run' : 'run'} ${ago(run.date, Date.now())}, ${run.status}${counts}`
+}
+
+function writeData(system: string): void {
+  if (writing) return
+  writing = true
+  failure = undefined
+  render()
+  post<{ output: string; commands: string[] }>('provision', { system }).then(
+    (answer) => {
+      writing = false
+      written = { system, ...answer }
+      void readAll()
+    },
+    (error: unknown) => {
+      writing = false
+      failure = `The data was not written: ${error instanceof Error ? error.message : String(error)}`
+      render()
+    },
+  )
+}
+
+// gives one button and one line for all the tools of the engine, because one run updates them all
+function provisioningPanel(inventory: Inventory, system: string | undefined): HTMLElement[] {
+  const provisioning = inventory.provisioning?.find((one) => one.system === system)
+  if (!provisioning) return []
+  const managed = inventory.tools.filter((tool) => tool.system === system && tool.managed)
+  const proposals = managed.filter((tool) => toolProposal(tool) !== undefined).length
+  const profiles = profilesDiffer(provisioning)
+  const panel = node('div', '', 'provisioning')
+  const engine = ENGINES[provisioning.engine]
+  panel.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
+  if (proposals > 0 || profiles) {
+    const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles of the configuration'] : [])]
+    const button = node('button', `Write ${parts.join(' and ')} into the data`, 'action') as HTMLButtonElement
+    button.type = 'button'
+    button.disabled = writing
+    button.title = provisioning.data
+    button.addEventListener('click', () => writeData(provisioning.system))
+    panel.append(button)
+  }
+  const shown = written?.system === system ? written : undefined
+  if (shown) panel.append(node('p', shown.output, 'tool-note'))
+  if (shown || managed.some(toolDrift)) {
+    panel.append(node('p', `Then run ${engine}, the dry run first:`, 'tool-note'))
+    for (const command of provisioning.commands) panel.append(commandLine(command))
+  }
+  return [panel]
+}
+
 function toolsContent(inventory: Inventory, system: string | undefined): HTMLElement[] {
   const tools = shownTools(inventory, system)
-  return [...aptLines(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
+  return [...provisioningPanel(inventory, system), ...aptLines(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
 }
 
 function updatesContent(inventory: Inventory, system: string | undefined, kind: 'packages' | 'images'): HTMLElement[] {
@@ -311,6 +374,7 @@ function checkNow(): void {
   }
   post<{ version: string } & Inventory>('inventory', {}).then(
     (inventory) => {
+      written = undefined
       read = { version: inventory.version, machine: inventory.machine, inventory, scannedAt: inventory.date }
       done({ read })
     },

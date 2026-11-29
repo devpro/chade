@@ -4,8 +4,11 @@ import {
   dependencyOutdated,
   findRepositories,
   isNewer,
+  profilesDiffer,
   repositoryPath,
+  toolDrift,
   toolOutdated,
+  toolProposal,
   trackedFiles,
   updatesOf,
   type Dependency,
@@ -15,11 +18,12 @@ import {
   type Scan,
 } from '@chade/daemon'
 import type { Config } from './config.js'
-import { environmentOf, linuxTools, windowsTools, type Environment, type ExtraTools } from './installed.js'
+import { environmentOf, linuxTools, windowsManaged, windowsTools, type Environment, type ExtraTools } from './installed.js'
 import { accepts, dependenciesOf, npmRegistries, usesNugetOrg, type Declared, type ReadText } from './manifests.js'
 import { expandHome } from './paths.js'
 import { newestTag, parseImage, Registries, VERSION, type Fetch, type ImageReference } from './registries.js'
 import { repositoryRoots } from './roots.js'
+import { markManaged, readPuppet } from './puppet.js'
 import { pool } from './scan.js'
 import type { Host } from './system.js'
 
@@ -198,6 +202,12 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
   for (const system of host.systems) {
     options.log?.(`${system.id}: reading the tools`)
     const found = system.kind === 'linux' ? await linuxTools(host, system, options.environment ?? environmentOf(host.home, process.env), extra, registries) : await windowsTools(host, system)
+    const provisioning = config ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles).catch(() => undefined) : undefined
+    if (provisioning) {
+      if (system.kind === 'windows') found.tools.push(...(await windowsManaged(host, system, provisioning, extra, registries)))
+      markManaged(found.tools, provisioning)
+      result.provisioning = [...(result.provisioning ?? []), provisioning]
+    }
     result.tools.push(...found.tools)
     result.problems.push(...found.problems)
     if (found.apt) result.apt.push(found.apt)
@@ -237,11 +247,32 @@ export async function inventory(config: Config | undefined, host: Host, options:
   return result
 }
 
+const ENGINES = { puppet: 'Puppet' }
+
+function provisioningLines(value: Inventory): string[] {
+  const lines: string[] = []
+  for (const one of value.provisioning ?? []) {
+    const engine = ENGINES[one.engine]
+    const run = one.run ? `last run ${one.run.date}${one.run.noop ? ' (dry run)' : ''}, ${one.run.status}, ${one.run.changed} changed, ${one.run.failed} failed` : 'no run yet'
+    lines.push('', `${engine} on ${one.system}: module ${one.module ?? 'without a version'}, ${run}`, `  data: ${one.data}`)
+    const managed = value.tools.filter((tool) => tool.system === one.system && tool.managed)
+    for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
+    for (const tool of managed) {
+      const proposal = toolProposal(tool)
+      if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade ui writes it into the data`)
+    }
+    if (profilesDiffer(one)) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade ui writes them into the data`)
+    if (profilesDiffer(one) || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
+  }
+  return lines
+}
+
 export function renderInventory(value: Inventory): string {
   const lines = [`Inventory of ${value.machine}`]
   const tools = value.tools.filter(toolOutdated)
   lines.push('', `Tools: ${value.tools.length}, ${tools.length} with a newer version`)
-  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${tool.source}, ${tool.system})`)
+  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${tool.managed ? `managed by Puppet, the data asks for ${tool.managed.desired}` : tool.source}, ${tool.system})`)
+  lines.push(...provisioningLines(value))
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
   const updates = updatesOf(value.dependencies)
   lines.push('', `Dependencies: ${value.dependencies.length}, ${value.dependencies.filter(dependencyOutdated).length} with a newer version`)

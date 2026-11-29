@@ -21,6 +21,36 @@ export interface InstalledTool {
   shadowed?: boolean
   // Why the newest version is not known, or what to know before an update.
   note?: string
+  managed?: { engine: Engine; desired: string }
+}
+
+export type Engine = 'puppet'
+
+export interface ProvisioningRun {
+  date: string
+  status: string
+  // keeps the mode, because the counts of a dry run are the changes still to do
+  noop: boolean
+  total: number
+  changed: number
+  failed: number
+  engineVersion?: string
+}
+
+export interface Provisioning {
+  system: string
+  engine: Engine
+  module?: string
+  data: string
+  // uses the separator of the system, because the inventory compares it with the paths of the tools
+  bin: string
+  // gives the dry run first, and chade never runs them, because chade never changes the system
+  commands: string[]
+  desired: Record<string, string>
+  // keeps the profiles of the data and of the configuration apart, so that the page shows a difference before a write
+  profiles: string[]
+  wanted?: string[]
+  run?: ProvisioningRun
 }
 
 export type DependencyKind = 'npm' | 'nuget' | 'image' | 'terraform'
@@ -63,6 +93,8 @@ export interface Inventory {
   // The packages that apt can upgrade, and the date of the package lists.
   apt: { system: string; upgradable: number; date?: string }[]
   problems: Problem[]
+  // stays absent without an engine, so that an inventory without Puppet does not change
+  provisioning?: Provisioning[]
 }
 
 const CORE = /^v?(\d+(?:\.\d+)*)/
@@ -94,6 +126,24 @@ export function toolOutdated(tool: InstalledTool): boolean {
   if (tool.version === undefined || tool.latest === undefined) return false
   // apt and winget have their own order of versions, and give a newest version only when it differs.
   return tool.source === 'apt' || tool.source === 'winget' ? tool.latest !== tool.version : isNewer(tool.latest, tool.version)
+}
+
+export function toolDrift(tool: InstalledTool): boolean {
+  return tool.managed !== undefined && tool.version !== tool.managed.desired
+}
+
+// compares with the data and not with the installed copy, because the data can already ask for the newest version before a run
+export function toolProposal(tool: InstalledTool): string | undefined {
+  return tool.managed && tool.latest && VERSION_FORM.test(tool.latest) && isNewer(tool.latest, tool.managed.desired) ? tool.latest : undefined
+}
+
+// accepts only digits and dots, because the version goes into a file that Puppet reads
+export const VERSION_FORM = /^\d+(?:\.\d+){1,3}$/
+
+// compares as sets, because the order of the profiles does not change what the engine installs
+export function profilesDiffer(provisioning: Provisioning): boolean {
+  const { profiles, wanted } = provisioning
+  return wanted !== undefined && (wanted.length !== profiles.length || wanted.some((one) => !profiles.includes(one)))
 }
 
 export function dependencyOutdated(dependency: Dependency): boolean {

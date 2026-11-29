@@ -37,6 +37,9 @@ cleanup:
   - fstrim
 scan:
   unusedDays: 60
+provisioning:
+  linux:
+    profiles: [base, security]
 ```
 
 ## Keys
@@ -54,6 +57,7 @@ Key                | Content
 `scan`             | `unusedDays` and `skip` of `chade scan`, as [packages and images](scan.md) says
 `inventory`        | `skip` and `tools` of `chade inventory`, as [inventory](inventory.md) says
 `daily`            | `false` stops the daily scan, inventory and report of the [web interface](web-interface.md#daily-runs) server, which run by default
+`provisioning`     | `linux` and `windows`, each with the `profiles` that the Updates page writes into the data of [Puppet](provisioning.md), optional
 
 A Linux path starts with `/` or `~`.
 A Windows path starts with a drive letter or a variable such as `%USERPROFILE%`, and is written between single quotes, where YAML keeps backslashes as they are.

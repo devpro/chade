@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type Inventory } from '@chade/daemon'
+import { createActions, createApi, startServer, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { planCleanup, renderPlan, runCleanup } from './clean.js'
@@ -20,6 +20,7 @@ import { istarciServer } from './istarci.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
 import { diskUsage, formatBytes, readReport, renderReport, report, reportFile, type Report } from './report.js'
+import { applyData, puppetFiles, writePuppetData } from './puppet.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
@@ -270,6 +271,17 @@ function work(host: Host): { report: () => Promise<Report>; scan: () => Promise<
   }
 }
 
+// updates the saved inventory too, so that the page shows the new data before the next inventory
+async function provision(config: Config, host: Host, change: DataChange): Promise<string> {
+  const system = host.systems.find((one) => one.id === change.provisioning.system)
+  if (!system) throw new Error(`${change.provisioning.system} is not a system of this machine`)
+  const output = await writePuppetData(puppetFiles(config.store, host.machine, system.id), change)
+  const file = inventoryFile(configFile())
+  const saved = await readInventory(file)
+  if (saved) await saveInventory(file, applyData(saved, change))
+  return output
+}
+
 // The routes of the server over the repositories and the store of the configuration.
 function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<typeof createApi>; actions: ReturnType<typeof createActions> } {
   const options = {
@@ -289,6 +301,7 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
     },
     logs: async () => readActivity(activityFile(configFile())),
     istarci: async () => istarciServer(homedir()),
+    provision: async (change: DataChange) => provision(await loadConfig(), host, change),
     run,
   }
   return { api: createApi(options), actions: createActions(options) }

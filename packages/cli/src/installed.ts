@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
 import { access, constants, readdir, realpath, stat } from 'node:fs/promises'
-import { dirname, posix } from 'node:path'
-import type { InstalledTool, Inventory, Problem } from '@chade/daemon'
+import { dirname, join, posix } from 'node:path'
+import type { InstalledTool, Inventory, Problem, Provisioning } from '@chade/daemon'
 import { NOT_FOUND } from './exec.js'
 import { readGoBuild } from './gobinary.js'
+import { homeOf, managedPath } from './puppet.js'
 import type { Latest, Registries } from './registries.js'
 import type { Host, System } from './system.js'
 import { versionOf } from './tools.js'
@@ -274,3 +275,26 @@ export async function windowsTools(host: Host, system: System): Promise<ToolResu
 }
 
 export type ExtraTools = Record<string, Known>
+
+// reads the copies of the module in the profile, because winget lists only its own tools, and only the outdated ones
+export async function windowsManaged(host: Host, system: System, provisioning: Provisioning, extra: ExtraTools, registries: Registries): Promise<InstalledTool[]> {
+  const home = await homeOf(host, system)
+  if (!home) return []
+  const tools: InstalledTool[] = []
+  for (const name of Object.keys(provisioning.desired).sort((a, b) => a.localeCompare(b))) {
+    const file = join(home.read, '.local', 'bin', `${name}.exe`)
+    if (!existsSync(file)) continue
+    const known = [extra, CATALOG].find((entries) => Object.hasOwn(entries, name))?.[name]
+    // reads the version in the file, because a run of a Windows program from WSL is slow and runs code
+    const build = await readGoBuild(file)
+    const tool: InstalledTool = { system: system.id, name, source: 'direct', path: managedPath(provisioning, name), ...(build?.version ? { version: build.version } : {}) }
+    try {
+      const latest = await newest(name, tool.version, known, build?.module, registries)
+      if (latest) Object.assign(tool, { latest: latest.version, url: latest.url })
+    } catch (error) {
+      tool.note = message(error)
+    }
+    tools.push(tool)
+  }
+  return tools
+}

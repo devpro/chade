@@ -1,9 +1,9 @@
 # Provisioning
 
-This is a design, not a feature yet.
 chade does not install or upgrade tools.
 An engine of configuration management does it, Puppet first, Ansible later.
-chade reads what the engine does, shows it, and proposes the changes.
+chade reads what the engine does, shows it, and writes the versions and the profiles of each machine into the store.
+The user runs the engine, with one line for all the updates.
 
 The engine is optional, a help to automate a workstation.
 A user of chade does not need it.
@@ -19,13 +19,13 @@ Puppet does the steps in order, stops at the first failure, and does them again 
 
 ## Two repositories
 
-Repository                   | Content                                                                    | Written by
------------------------------|----------------------------------------------------------------------------|--------------------
-`puppet-workstation`, public | The generic code: how to install each tool, the profiles and the roles     | Reviewed commits
-The store, private           | What each machine is, and what each machine must be: its role and versions | chade, and the user
+Repository                   | Content                                                                | Written by
+-----------------------------|------------------------------------------------------------------------|--------------------
+`puppet-workstation`, public | The generic code: how to install each tool, the profiles and the roles | Reviewed commits
+The store, private           | What each machine must be: its profiles and the versions of its tools  | chade, and the user
 
 The code does not know the machines.
-The store already has one folder for each machine, so the choice of the machine goes into this folder.
+The store already has one folder for each system of each machine, so the data of the machine goes into this folder.
 
 ## The code
 
@@ -43,44 +43,69 @@ Profile | `workstation::profile::base`  | A group of tools, and the folder `~/.l
 Type    | `workstation::signed_release` | How to install a release that cosign checks
 Data    | `data/common.yaml`            | The default value of each parameter, versions and checksums
 
-A machine has one role.
+A machine has one role, or the profiles that `workstation::profiles` gives.
 
 ## Without root access
 
-Puppet runs as the user, and installs the tools in the home of the user, in `~/.local/bin`.
+Puppet runs as the user, and installs the tools in the home of the user, in `~/.local/bin`, `%USERPROFILE%\.local\bin` on Windows.
 A profile uses apt, winget or Chocolatey only for a tool that has no other installation, and this tool then needs root, or an administrator.
-
 The machine needs no Puppet agent.
-`task install` of `puppet-workstation` installs OpenVox and its tools from `Gemfile.lock`, and the modules of the Forge from `modules.lock.yaml`, after a check of the SHA256 of each gem and each module.
-Only the installation of Ruby needs root, one time, see `docs/tools.md` of `puppet-workstation`.
-
 WSL and Windows are two nodes, as chade already names them two systems.
 
-## The choice of each machine
+## Install
 
-The folder of the machine in the store has one more file, `puppet.yaml`:
+Each system needs, one time:
+
+1. Ruby, which needs root, or an administrator, see `docs/tools.md` of `puppet-workstation`.
+2. OpenVox 8 for the user, so that `puppet` is on the `PATH`.
+3. The module `devpro-workstation` in the module path of the user, `~/.puppetlabs/etc/code/modules`, from the package of a release of `puppet-workstation`, after a check of its sha256.
+
+`docs/usage.md` of `puppet-workstation` gives the commands.
+chade finds the module where Puppet finds it: it asks `puppet config print modulepath`, and without `puppet` on the `PATH`, it reads the default folders.
+
+## Develop the module
+
+The module path of Puppet can lead to a clone of `puppet-workstation`, so that Puppet and chade use the local code.
+`task install` of the clone puts the module and its dependencies in `.vendor/modules`, and `task noop` and `task apply` build the module again after each change.
+`~/.puppetlabs/etc/puppet/puppet.conf` then gives this folder first:
+
+```ini
+[main]
+basemodulepath = /home/<user>/repos/puppet-workstation/.vendor/modules:$codedir/modules
+```
+
+On Windows, the file is `%USERPROFILE%\.puppetlabs\etc\puppet\puppet.conf`, the clone is a folder of Windows, and `;` separates the folders.
+
+## The data of each machine
+
+The folder of each system in the store has a folder `provisioning`, which the snapshot keeps:
+
+```text
+<store>/<machine>/<system>/provisioning/
+  hiera.yaml    written by chade, one level, puppet.yaml
+  puppet.yaml   the profiles and the versions of this system
+```
 
 ```yaml
-workstation::role: workstation::role::base
+workstation::profiles: [base, security]
 workstation::versions:
-  trivy: 0.76.2
+  trivy: "0.76.2"
 ```
 
-- `workstation::role` gives the role of this machine.
-- `workstation::versions` replaces a default version of the module, for this machine only.
-- The git history of the store gives each change of the role or of a version.
+- `workstation::profiles` comes from the [configuration](configuration.md) of chade, `provisioning.<system>.profiles`.
+- `workstation::versions` replaces a default version of the module, for this system only.
+- chade keeps the comments and the other keys of the file.
+- The git history of the store gives each change of a profile or of a version.
 - The public repository holds no name of a machine, no path and no secret.
 
-Puppet does not need a git repository, only files on the disk.
-`task noop` and `task apply` run Puppet from the clone of `puppet-workstation`,
-and read `puppet.yaml` from the first level of a Hiera configuration that chade writes:
+Puppet reads `puppet.yaml` through `hiera.yaml`:
 
 ```bash
-task --dir <clone> noop HIERA_CONFIG=<store>/<machine>/hiera.yaml
+puppet apply --noop --hiera_config <store>/<machine>/<system>/provisioning/hiera.yaml -e 'include workstation'
+puppet apply --hiera_config <store>/<machine>/<system>/provisioning/hiera.yaml -e 'include workstation'
 ```
 
-The Hiera configuration gives `datadir: .`, so that `puppet.yaml` is next to it.
-`docs/usage.md` of `puppet-workstation` gives the tasks.
+On Windows with WSL, the path of the store is the one Windows gives, `\\wsl.localhost\<distribution>\...`.
 
 ## A signed release
 
@@ -116,20 +141,18 @@ An upgrade is one line in the data, then a run of Puppet.
 
 ## What chade does
 
-- The inventory has a new source, Puppet.
-  chade reads the last report of Puppet, in the state folder of the user, `~/.puppetlabs/opt/puppet/cache/state`.
-  A tool then shows "managed by Puppet", its desired version and its drift.
-- A tool of the source Direct, without Puppet, is a candidate for a profile.
-- When the inventory finds a newer version of a managed tool, the web interface proposes the change of the version.
-  It writes the line in `puppet.yaml` of the machine, in the store.
-  This is a new action of `packages/daemon/src/actions.ts`, with the same checks as the others.
-- The snapshot saves the summary of the last run: date, status, changed and failed resources, and the commit of the module.
-- The snapshot saves the facts, without the network addresses and the keys.
-- A file that Puppet manages is marked as managed in the store.
-  A difference on this file is then a drift, not a change of the user.
+- The inventory finds the module, and reads its default versions in `data/common.yaml`, then the versions of `puppet.yaml`.
+  The copy of a tool in the folder of the module shows the source Puppet, and the version that the data asks for when the copy has another one.
+  A copy of another source, apt for instance, stays as it is, and the page marks the copy that does not run.
+- The installed version is the one the file holds, or its command prints, as for each tool of the [inventory](inventory.md).
+  The report of Puppet does not give it, as Puppet 8 leaves the unchanged resources out of the report.
+- The inventory reads the last run in `~/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml`: the date, the status, the changed and the failed resources.
+- On the Updates page, one button writes each newer version of a managed tool, and the profiles of the configuration, into `puppet.yaml`.
+  The action accepts only the managed tools and the versions of the last inventory.
+  The page then gives the dry run and the run, one line for all the tools.
+- The snapshot saves the last run in `inventories/puppet-last-run.json`, and the facts of the module in `inventories/puppet-facts.json`: `user_home` and `workstation_sha256`, without the network addresses and the keys.
 
 chade does not run `puppet apply`, because chade never changes the system.
-The web interface gives the command, with `task noop` first, then `task apply`.
 
 ## Ansible later
 
@@ -160,9 +183,9 @@ IstarCI runs the quality job and the acceptance job in the image `ghcr.io/devpro
 ## Order
 
 1. Done: `puppet-workstation` has the class `workstation`, the base role and profile, and its CI on Linux and Windows.
-2. Done: `signed_release` installs cosign and trivy, on Linux and on the Windows of the CI.
+2. Done: `signed_release` installs cosign and trivy, on Linux and on Windows.
    The user writes the hash for IstarCI from the fact.
-3. Add the other tools of the source Direct.
-   The tools of apt and winget come later, as they already have a path to upgrade.
-4. Read the last run of Puppet in the inventory and in the store.
-5. Add the action that proposes a new version.
+3. Done: chade reads the module, the data and the last run, on Linux, on Windows and on Windows from WSL, writes the data, and saves the run in the store.
+4. `puppet-workstation`: the package of each release with its sha256, the install of OpenVox for the user, and the parameter `workstation::profiles`.
+5. `puppet-workstation`: a profile for each tool of the source Direct, with `signed_release` or the same checks.
+   The tools of apt, npm and winget come next, so that one run of Puppet updates each tool of the inventory.

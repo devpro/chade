@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
+import { createActions, createApi, startServer, type DataChange, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const stateFile = process.env.E2E_STATE
@@ -434,7 +434,8 @@ const listed: Inventory = {
   tools: [
     { system: 'wsl-ubuntu', name: 'flux', version: '2.9.2', latest: '2.10.1', source: 'direct', path: '/usr/local/bin/flux', url: 'https://github.com/fluxcd/flux2/releases/tag/v2.10.1' },
     { system: 'wsl-ubuntu', name: 'terraform', version: '1.17.2-1', latest: '1.17.2-1', source: 'apt', package: 'terraform' },
-    { system: 'wsl-ubuntu', name: 'trivy', version: '0.75.0', latest: '0.76.2', source: 'apt', package: 'trivy', command: 'sudo apt update && sudo apt install --only-upgrade trivy' },
+    { system: 'wsl-ubuntu', name: 'trivy', version: '0.75.0', latest: '0.76.2', source: 'apt', package: 'trivy', command: 'sudo apt update && sudo apt install --only-upgrade trivy', shadowed: true },
+    { system: 'wsl-ubuntu', name: 'trivy', version: '0.76.1', latest: '0.76.2', source: 'direct', path: '/home/e2e/.local/bin/trivy', url: 'https://github.com/aquasecurity/trivy/releases/tag/v0.76.2', managed: { engine: 'puppet', desired: '0.76.1' } },
     { system: 'windows', name: 'Git', version: '2.51.0', latest: '2.52.0', source: 'winget', package: 'Git.Git', command: 'winget upgrade --id Git.Git --exact' },
   ],
   dependencies: [
@@ -446,6 +447,20 @@ const listed: Inventory = {
   ],
   apt: [{ system: 'wsl-ubuntu', upgradable: 8, date: new Date().toISOString() }],
   problems: [{ system: 'wsl-ubuntu', subject: 'private/app:1.0 in history', reason: 'docker.io answered 401' }],
+  provisioning: [
+    {
+      system: 'wsl-ubuntu',
+      engine: 'puppet',
+      module: '0.1.0',
+      data: '/home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/puppet.yaml',
+      bin: '/home/e2e/.local/bin',
+      commands: ['noop', ''].map((mode) => `puppet apply${mode ? ' --noop' : ''} --hiera_config /home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/hiera.yaml -e 'include workstation'`),
+      desired: { trivy: '0.76.1', cosign: '3.1.6' },
+      profiles: ['base'],
+      wanted: ['base', 'security'],
+      run: { date: new Date(Date.now() - 2 * 3600_000).toISOString(), status: 'unchanged', noop: false, total: 20, changed: 0, failed: 0, engineVersion: '8.34.0' },
+    },
+  ],
 }
 const options = {
   version: '0.0.0',
@@ -460,6 +475,17 @@ const options = {
       await new Promise((resolve) => setTimeout(resolve, 300))
       return { ...scanned, date: new Date().toISOString() }
     },
+  },
+  // writes into the inventory of the page, as the CLI writes into the saved inventory
+  provision: async (change: DataChange) => {
+    const provisioning = listed.provisioning?.find((one) => one.system === change.provisioning.system)
+    for (const { tool, version } of change.versions) {
+      if (provisioning) provisioning.desired[tool] = version
+      for (const one of listed.tools) if (one.managed && one.name === tool && one.system === change.provisioning.system) one.managed.desired = version
+    }
+    if (provisioning && change.profiles) provisioning.profiles = change.profiles
+    const written = [...change.versions.map(({ tool, version }) => `${tool} ${version}`), ...(change.profiles ? [`the profiles ${change.profiles.join(", ")}`] : [])]
+    return `${written.join(", ")} written to ${change.provisioning.data}`
   },
   inventory: {
     read: async () => listed,
