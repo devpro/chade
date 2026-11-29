@@ -191,7 +191,9 @@ function empty(text: string): HTMLElement {
 function runText(provisioning: Provisioning): string {
   const { run } = provisioning
   if (!run) return 'no run yet'
-  const counts = run.failed > 0 ? `, ${run.failed} failed` : run.changed > 0 ? `, ${run.changed} changed` : ''
+  let counts = ''
+  if (run.failed > 0) counts = `, ${run.failed} failed`
+  else if (run.changed > 0) counts = `, ${run.changed} changed`
   return `last ${run.noop ? 'dry run' : 'run'} ${ago(run.date, Date.now())}, ${run.status}${counts}`
 }
 

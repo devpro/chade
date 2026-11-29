@@ -47,8 +47,7 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
 
   for (const [system, systemEntries] of entries) {
     const folder = join(config.store, host.machine, system.id)
-    // The folder is written from scratch, so a file left out of the configuration disappears from the snapshot too.
-    for (const name of await readdir(folder).catch(() => [])) if (name !== PROVISIONING) await rm(join(folder, name), { recursive: true, force: true })
+    await clearSystem(folder)
     for (const entry of systemEntries) {
       const target = join(folder, entry.path)
       await mkdir(dirname(target), { recursive: true })
@@ -66,6 +65,11 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
   const commit = (await git(host.run, config.store, ['rev-parse', '--short', 'HEAD'])).trim()
   if (options.push) await git(host.run, config.store, ['push', '--quiet'])
   return { commit, entries }
+}
+
+// writes the folder from scratch, so that a file left out of the configuration leaves the snapshot too, and keeps the data of provisioning, which the system does not hold
+async function clearSystem(folder: string): Promise<void> {
+  for (const name of await readdir(folder).catch(() => [])) if (name !== PROVISIONING) await rm(join(folder, name), { recursive: true, force: true })
 }
 
 async function scanSecrets(repository: string, config: Config, host: Host, log: Logger): Promise<void> {

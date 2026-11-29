@@ -78,7 +78,9 @@ export function parseReport(text: string): ProvisioningRun | undefined {
 // quotes a path only when the shell of the system needs it, so that a command stays easy to read
 function quoted(value: string, kind: System['kind']): string {
   if (/^[\w@%+=:,./\\-]+$/.test(value)) return value
-  return kind === 'windows' ? `"${value}"` : `'${value.replaceAll("'", String.raw`'\''`)}'`
+  if (kind === 'windows') return `"${value}"`
+  const escaped = value.replaceAll("'", String.raw`'\''`)
+  return `'${escaped}'`
 }
 
 export function puppetCommands(hiera: string, kind: System['kind']): string[] {

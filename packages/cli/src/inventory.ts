@@ -12,8 +12,11 @@ import {
   trackedFiles,
   updatesOf,
   type Dependency,
+  type InstalledTool,
   type Inventory,
   type Problem,
+  type Provisioning,
+  type ProvisioningRun,
   type Root,
   type Scan,
 } from '@chade/daemon'
@@ -249,30 +252,36 @@ export async function inventory(config: Config | undefined, host: Host, options:
 
 const ENGINES = { puppet: 'Puppet' }
 
-function provisioningLines(value: Inventory): string[] {
-  const lines: string[] = []
-  for (const one of value.provisioning ?? []) {
-    const engine = ENGINES[one.engine]
-    const run = one.run ? `last run ${one.run.date}${one.run.noop ? ' (dry run)' : ''}, ${one.run.status}, ${one.run.changed} changed, ${one.run.failed} failed` : 'no run yet'
-    lines.push('', `${engine} on ${one.system}: module ${one.module ?? 'without a version'}, ${run}`, `  data: ${one.data}`)
-    const managed = value.tools.filter((tool) => tool.system === one.system && tool.managed)
-    for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
-    for (const tool of managed) {
-      const proposal = toolProposal(tool)
-      if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade ui writes it into the data`)
-    }
-    if (profilesDiffer(one)) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade ui writes them into the data`)
-    if (profilesDiffer(one) || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
+function runLine(run: ProvisioningRun | undefined): string {
+  if (!run) return 'no run yet'
+  const mode = run.noop ? 'dry run' : 'run'
+  return `last ${mode} ${run.date}, ${run.status}, ${run.changed} changed, ${run.failed} failed`
+}
+
+function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
+  const managed = tools.filter((tool) => tool.system === one.system && tool.managed)
+  const lines = ['', `${ENGINES[one.engine]} on ${one.system}: module ${one.module ?? 'without a version'}, ${runLine(one.run)}`, `  data: ${one.data}`]
+  for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
+  for (const tool of managed) {
+    const proposal = toolProposal(tool)
+    if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade ui writes it into the data`)
   }
+  const profiles = profilesDiffer(one)
+  if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade ui writes them into the data`)
+  if (profiles || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
   return lines
+}
+
+function sourceOf(tool: InstalledTool): string {
+  return tool.managed ? `managed by ${ENGINES[tool.managed.engine]}, the data asks for ${tool.managed.desired}` : tool.source
 }
 
 export function renderInventory(value: Inventory): string {
   const lines = [`Inventory of ${value.machine}`]
   const tools = value.tools.filter(toolOutdated)
   lines.push('', `Tools: ${value.tools.length}, ${tools.length} with a newer version`)
-  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${tool.managed ? `managed by Puppet, the data asks for ${tool.managed.desired}` : tool.source}, ${tool.system})`)
-  lines.push(...provisioningLines(value))
+  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system})`)
+  for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
   const updates = updatesOf(value.dependencies)
   lines.push('', `Dependencies: ${value.dependencies.length}, ${value.dependencies.filter(dependencyOutdated).length} with a newer version`)
