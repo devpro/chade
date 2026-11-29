@@ -9,6 +9,7 @@ import {
   toolDrift,
   toolOutdated,
   toolProposal,
+  toolRefused,
   trackedFiles,
   updatesOf,
   type Dependency,
@@ -264,7 +265,8 @@ function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
   for (const tool of managed) {
     const proposal = toolProposal(tool)
-    if (proposal) lines.push(`  ${tool.name} ${proposal} is released: chade provision writes it into the data`)
+    if (proposal) lines.push(`  ${tool.name} ${proposal} is ${tool.managed?.known ? 'the newest version that the module knows' : 'released'}: chade provision writes it into the data`)
+    if (toolRefused(tool)) lines.push(`  ${tool.name} ${tool.managed?.desired} has no sha256 in the module, and Puppet refuses it: the module knows ${tool.managed?.known?.join(', ') || 'no version for this system'}`)
   }
   const profiles = profilesDiffer(one)
   if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade provision writes them into the data`)

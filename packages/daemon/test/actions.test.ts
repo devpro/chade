@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
-import { checkDataChange, createActions, createApi, RequestError, type DataChange, type Inventory, type Root, type Run } from '../src/index.js'
+import { checkDataChange, createActions, createApi, RequestError, toolProposal, toolRefused, type DataChange, type InstalledTool, type Inventory, type Root, type Run } from '../src/index.js'
 
 const env = {
   ...process.env,
@@ -286,6 +286,16 @@ test('one action runs in a repository at a time', async () => {
   const [first, second] = await Promise.all([status({ action: 'fetch' }), status({ action: 'fetch' })])
   assert.deepEqual([first, second].sort(), [200, 409])
   assert.equal(await status({ action: 'fetch' }), 200)
+})
+
+test('a managed tool is offered only a version that the engine accepts', () => {
+  const helm = (desired: string, known?: string[]): InstalledTool => ({ system: 'linux', name: 'helm', source: 'direct', version: desired, latest: '4.3.2', managed: { engine: 'puppet', desired, ...(known ? { known } : {}) } })
+  assert.equal(toolProposal(helm('3.19.0')), '4.3.2')
+  assert.equal(toolProposal(helm('3.19.0', ['3.19.0', '3.22.1', '3.20.0'])), '3.22.1')
+  assert.equal(toolProposal(helm('3.22.1', ['3.19.0', '3.22.1'])), undefined)
+  assert.equal(toolRefused(helm('4.3.2', ['3.19.0', '3.22.1'])), true)
+  assert.equal(toolRefused(helm('3.22.1', ['3.22.1'])), false)
+  assert.equal(toolRefused(helm('4.3.2')), false)
 })
 
 test('the data of provisioning takes only the newest versions of the managed tools that the last inventory found', async () => {

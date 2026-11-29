@@ -8,7 +8,7 @@ Without it, chade works as it does without this page: the inventory, the store a
 
 ## How it works
 
-1. The Puppet module `devpro-workstation`, from the repository `puppet-workstation`, knows how to install each tool, and the default version of each one.
+1. The Puppet module `devpro-workstation`, from the repository `puppet-workstation`, knows how to install each tool, the default version of each one, and the sha256 of each version it accepts.
 2. The store holds the data of each system: its profiles, the groups of tools to install, and the versions that replace the defaults.
 3. chade reads the module, the data and the last run of Puppet, and shows the tools that Puppet installs on the Updates page.
 4. When a tool has a newer version, one button of the Updates page writes it into the data, in the store.
@@ -22,9 +22,9 @@ WSL and its Windows host are two systems, each with its own Puppet and its own d
 
 Each system needs, one time:
 
-1. Ruby, which needs root on Linux, or an administrator on Windows.
-2. OpenVox 8, the open source Puppet, installed for the user, so that the command `puppet` is on the `PATH`.
-3. The module `devpro-workstation`, from the package of a release of `puppet-workstation`, after a check of its sha256.
+1. git, Ruby, Bundler and Task, as the tools of `puppet-workstation` say.
+2. A clone of the tag of a release of `puppet-workstation`, and `task install` in it, which checks each gem, module and tool against a sha256 of that commit.
+3. `<clone>/.vendor/bin` on the `PATH`, so that the command `puppet`, OpenVox 8, runs, and `<clone>/.vendor/modules` in `basemodulepath` of `puppet.conf`, so that Puppet and chade find the module.
 4. `~/.local/bin` first on the `PATH`, `%USERPROFILE%\.local\bin` first on the `Path` of the user on Windows, so that the copies of Puppet run before the copies of apt or winget.
 
 `docs/usage.md` of [puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md) gives the commands of each step.
@@ -49,7 +49,8 @@ Key                             | Content
 `provisioning.windows.profiles` | The profiles of the Windows system
 
 A profile is a class `workstation::profile::<name>` of the module, and `docs/usage.md` of `puppet-workstation` lists them.
-Without `provisioning`, chade writes no profile, and the module installs its default role.
+Without `provisioning`, chade writes no profile, and the module applies its role, `workstation::role::base`.
+The module always adds the profile `base`, because the other profiles install into its folders, and it refuses an unknown profile.
 
 ## Use
 
@@ -58,6 +59,8 @@ Without `provisioning`, chade writes no profile, and the module installs its def
    A tool that Puppet installs has the source Puppet.
    A copy of another source, apt for instance, stays in the list, and the page marks the copy that does not run.
 3. When a tool of Puppet has a newer version, or the data does not give the profiles of the configuration, the button Write writes them into the data, as `chade provision` does in a terminal.
+   For a pinned tool, the newer version is the newest one in `workstation::checksums` of the module, as Puppet refuses another one before any download.
+   trivy and cosign take the newest release, as their signature is checked at install time.
 4. The page, or `chade provision`, then gives two lines, which the user copies into a terminal:
 
    ```bash
@@ -102,9 +105,10 @@ workstation::versions:
 chade reads:
 
 What                   | Where
------------------------|-----------------------------------------------------------------------------------------------------
+-----------------------|--------------------------------------------------------------------------------------------------------------------------------
 The module             | The folders of `puppet config print modulepath`, or the default folders of the user without `puppet`
 The default versions   | `data/common.yaml` of the module
+The accepted versions  | `workstation::checksums` of `data/common.yaml`, for the platform of the system: `linux-amd64`, `linux-arm64` or `windows-amd64`
 The data of the system | `provisioning/puppet.yaml` of the store
 The last run           | `~/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml`, in `%USERPROFILE%` on Windows
 The installed version  | The file of the tool, or its command, as for each tool of the [inventory](inventory.md)

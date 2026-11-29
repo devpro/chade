@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import type { InstalledTool, Inventory, Provisioning } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
 import { NOT_FOUND, type Run } from '../src/exec.js'
-import { applyData, desiredVersions, keptFacts, markManaged, parseReport, puppetCommands, puppetFiles, readPuppet, writePuppetData } from '../src/puppet.js'
+import { applyData, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, writePuppetData } from '../src/puppet.js'
 import type { Host } from '../src/system.js'
 
 const linuxOnly = { skip: process.platform === 'win32' }
@@ -49,6 +49,14 @@ test('the report of Puppet gives the summary of the last run, whatever its Ruby 
 test('the data of the machine replaces only the versions it gives', () => {
   assert.deepEqual(desiredVersions(MODULE, undefined), { trivy: '0.76.2', cosign: '3.1.6' })
   assert.deepEqual(desiredVersions(MODULE, 'workstation::versions:\n  trivy: "0.76.1"\n  bad: latest\n'), { trivy: '0.76.1', cosign: '3.1.6' })
+})
+
+test('the module knows the versions it has a sha256 of, for the platform of the system', () => {
+  const module = ['workstation::checksums:', '  helm:', '    "3.22.1":', '      linux-amd64: a', '      windows-amd64: b', '    "3.19.0":', '      linux-amd64: c', '  task:', '    "3.54.0":', '      linux-amd64: d', ''].join('\n')
+  assert.deepEqual(knownVersions(module, 'linux-amd64'), { helm: ['3.22.1', '3.19.0'], task: ['3.54.0'] })
+  assert.deepEqual(knownVersions(module, 'windows-amd64'), { helm: ['3.22.1'], task: [] })
+  assert.deepEqual(knownVersions(MODULE, 'linux-amd64'), {})
+  assert.deepEqual([platformOf('linux', 'x64'), platformOf('linux', 'arm64'), platformOf('windows', 'x64')], ['linux-amd64', 'linux-arm64', 'windows-amd64'])
 })
 
 test('the commands quote a path for the shell of its system', () => {

@@ -1,6 +1,6 @@
 import type { Change, Dependency, InstalledTool, Inventory, Provisioning, Update } from '@chade/daemon'
 // These modules alone, as the rest of the daemon is for Node and not for the page.
-import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, updatesOf } from '@chade/daemon/inventory'
+import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, toolRefused, updatesOf } from '@chade/daemon/inventory'
 import { address, get, keepAddress, post, route } from './api.js'
 import { commandLine, element, node } from './dom.js'
 import { ago } from './format.js'
@@ -154,7 +154,8 @@ function toolRow(tool: InstalledTool): HTMLElement {
   if (tool.note) name.append(node('div', tool.note, 'tool-note'))
   const latest = cell('version', tool.latest === undefined ? '' : page(tool.latest, tool.url))
   if (toolOutdated(tool) && tool.version && tool.latest) latest.append(' ', badge(changeOf(tool.version, tool.latest), TONES[changeOf(tool.version, tool.latest)]))
-  if (tool.managed && toolDrift(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}`, 'tool-note'))
+  if (tool.managed && toolRefused(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}, which the module has no sha256 of`, 'tool-note'))
+  else if (tool.managed && toolDrift(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}`, 'tool-note'))
   const update = cell('')
   // leaves the update of a managed tool to the panel above the table, because one run of the engine updates them all
   const own = !tool.managed && toolOutdated(tool)

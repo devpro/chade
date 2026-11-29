@@ -24,6 +24,7 @@ const HIERA = ['---', '# written by chade: the data of this machine is puppet.ya
 
 const VERSIONS = 'workstation::versions'
 const PROFILES = 'workstation::profiles'
+const CHECKSUMS = 'workstation::checksums'
 const MODULE_NAME = 'devpro-workstation'
 
 export interface PuppetFiles {
@@ -53,6 +54,23 @@ export function desiredVersions(module: string, machine: string | undefined): Re
     ...(typeof cosign === 'string' && VERSION_FORM.test(cosign) ? { cosign } : {}),
     ...versionsOf(mapping(machine === undefined ? {} : parse(machine))[VERSIONS]),
   }
+}
+
+// gives the platform as the module names it, and Windows as amd64, because the module has no other Windows binary
+export function platformOf(kind: System['kind'], arch: string = process.arch): string {
+  if (kind === 'windows') return 'windows-amd64'
+  return arch === 'arm64' ? 'linux-arm64' : 'linux-amd64'
+}
+
+// lists the versions that the module has a sha256 of, because Puppet refuses another version of a pinned tool before any download
+export function knownVersions(module: string, platform: string): Record<string, string[]> {
+  const known: Record<string, string[]> = {}
+  for (const [tool, versions] of Object.entries(mapping(mapping(parse(module))[CHECKSUMS]))) {
+    known[tool] = Object.entries(mapping(versions))
+      .filter(([version, assets]) => VERSION_FORM.test(version) && platform in mapping(assets))
+      .map(([version]) => version)
+  }
+  return known
 }
 
 // ignores the tags of the Ruby objects, because the report is a YAML that only Ruby reads in full
@@ -146,6 +164,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
     bin: [home.path, '.local', 'bin'].join(separator),
     commands: puppetCommands(hiera, system.kind),
     desired: desiredVersions(module.data, machine),
+    known: knownVersions(module.data, platformOf(system.kind)),
     profiles: profilesOf(machine),
     ...(wanted ? { wanted } : {}),
     ...(run ? { run } : {}),
@@ -212,7 +231,8 @@ export function markManaged(tools: InstalledTool[], provisioning: Provisioning):
   for (const tool of tools) {
     const desired = provisioning.desired[tool.name]
     if (tool.system !== provisioning.system || desired === undefined || tool.path !== managedPath(provisioning, tool.name)) continue
-    tool.managed = { engine: provisioning.engine, desired }
+    const known = provisioning.known?.[tool.name]
+    tool.managed = { engine: provisioning.engine, desired, ...(known ? { known } : {}) }
     // removes the command of the source, because a newer version goes into the data through the interface
     delete tool.command
     if (tool.version !== desired) tool.command = provisioning.commands.join(' && ')

@@ -32,6 +32,7 @@ export {
   toolDrift,
   toolOutdated,
   toolProposal,
+  toolRefused,
   VERSION_FORM,
   updateCounts,
   updatesOf,

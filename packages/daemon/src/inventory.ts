@@ -21,7 +21,8 @@ export interface InstalledTool {
   shadowed?: boolean
   // Why the newest version is not known, or what to know before an update.
   note?: string
-  managed?: { engine: Engine; desired: string }
+  // known gives the versions that the engine accepts for this tool, and stays absent when the engine accepts any version
+  managed?: { engine: Engine; desired: string; known?: string[] }
 }
 
 export type Engine = 'puppet'
@@ -47,6 +48,8 @@ export interface Provisioning {
   // gives the dry run first, and chade never runs them, because chade never changes the system
   commands: string[]
   desired: Record<string, string>
+  // gives the versions that the module has a sha256 of for the platform of the system, and leaves out a tool that the module checks another way, a signature for instance
+  known?: Record<string, string[]>
   // keeps the profiles of the data and of the configuration apart, so that the page shows a difference before a write
   profiles: string[]
   wanted?: string[]
@@ -133,8 +136,19 @@ export function toolDrift(tool: InstalledTool): boolean {
 }
 
 // compares with the data and not with the installed copy, because the data can already ask for the newest version before a run
+// offers only a version that the engine accepts, because the run of the engine fails on another one
 export function toolProposal(tool: InstalledTool): string | undefined {
-  return tool.managed && tool.latest && VERSION_FORM.test(tool.latest) && isNewer(tool.latest, tool.managed.desired) ? tool.latest : undefined
+  if (!tool.managed) return undefined
+  const { desired, known } = tool.managed
+  const candidates = known ?? (tool.latest === undefined ? [] : [tool.latest])
+  let proposal: string | undefined
+  for (const one of candidates) if (VERSION_FORM.test(one) && isNewer(one, desired) && (proposal === undefined || isNewer(one, proposal))) proposal = one
+  return proposal
+}
+
+// tells that the data asks for a version that the engine refuses, a version written by hand for instance
+export function toolRefused(tool: InstalledTool): boolean {
+  return tool.managed?.known !== undefined && !tool.managed.known.includes(tool.managed.desired)
 }
 
 // accepts only digits and dots, because the version goes into a file that Puppet reads

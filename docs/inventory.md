@@ -34,9 +34,10 @@ A repository | The file is in a git repository                                  
 - chade reads all the files of `/usr/local/bin`, `~/.local/bin`, `~/go/bin` and `GOBIN`.
 - In the other folders of the `PATH`, it reads only the commands of its catalog.
 - A Go binary holds its version, so chade reads the file and does not run it.
-- chade runs `--version`, or the equivalent, only for the commands of its catalog.
+- chade runs `--version`, or the equivalent, only for the commands of its catalog, and for a Go binary only when its build gives no release version, `(devel)` or a pseudo-version.
 - When two copies of a tool exist, the page marks the copy that does not run.
 - A tool that [Puppet](provisioning.md) installs shows the source Puppet, and its newer version goes into the data of the machine, which one run of Puppet applies.
+  For a pinned tool, the newer version is the newest one that the module has a sha256 of.
 - apt decides for its own tools: a release that apt does not have is not an update.
 - chade does not run `apt update`, which needs root, and shows the age of the lists.
 

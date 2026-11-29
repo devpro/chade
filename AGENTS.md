@@ -10,6 +10,7 @@ chade is the tool, never the store: the snapshots live in a repository the user 
 
 **Every action of the interface is also a command of the CLI**, with the same checks and the same result, and the documentation names that command.
 An action that has no command yet is not finished.
+A git action of a repository page is the git command that the table of git actions in `docs/web-interface.md` gives, and chade adds no command for it.
 
 The interface changes a repository only through the actions of `packages/daemon/src/actions.ts`, where every value given to git is checked against what git itself lists.
 
