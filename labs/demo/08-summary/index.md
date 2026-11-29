@@ -3,6 +3,7 @@
 - `chade init`, `chade discover` and a short configuration file are all it takes to start.
 - `chade snapshot` commits the configuration of the machine, secrets masked, and `chade diff` tells what changed.
 - `chade ui` shows every repository of the machine in one page, and works on them without a terminal.
+- `chade scan` finds the vulnerable and malicious packages on the disk, and `chade inventory` what has a newer version.
 - `chade report` tells what takes disk and memory, and how to clean it.
 
 ---
@@ -20,22 +21,27 @@
 - The store in a folder under `repos` gets a link to its page, where its snapshots are pushed from.
 - A daily snapshot from a timer or a scheduled task, `chade snapshot --push`, keeps the history without thinking about it.
 - On WSL, one run captures the distribution and its Windows host.
+- `r` opens any repository from any page of the web interface.
 
 ---
 
 ## How to start
 
 ```bash
-npm config set @devpro:registry https://npm.pkg.github.com
-npm config set //npm.pkg.github.com/:_authToken <token>
-npm install --global @devpro/chade
+npm install --global @devprofr/chade
 chade init --store ~/system-snapshots
 chade discover
 chade snapshot
 chade ui
 ```
 
-The token is a GitHub token with the `read:packages` scope.
+A machine that cannot install from npmjs.org takes `@devpro/chade` from GitHub Packages, with a GitHub token that has the `read:packages` scope:
+
+```bash
+npm config set @devpro:registry https://npm.pkg.github.com
+npm config set //npm.pkg.github.com/:_authToken <token>
+npm install --global @devpro/chade
+```
 
 ---
 

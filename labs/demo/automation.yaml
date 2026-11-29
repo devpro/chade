@@ -13,6 +13,9 @@ pages:
       repositoriesLink: { role: link, name: Repositories, exact: true, within: nav }
       storeLink: { role: link, name: Store, exact: true, within: nav }
       reportLink: { role: link, name: Report, exact: true, within: nav }
+      securityLink: { role: link, name: Security, exact: true, within: nav }
+      updatesLink: { role: link, name: Updates, exact: true, within: nav }
+      inventoryLink: { role: link, name: Inventory, exact: true, within: nav }
       refresh: { role: button, name: Refresh }
       helloWorld: { role: link, name: Hello-World, exact: true }
       history: '#history .commit-row'
@@ -25,6 +28,11 @@ pages:
       commit: { role: button, name: Commit, exact: true }
       snapshots: '#store-snapshots .commit-row'
       reportCard: '#report .card h3'
+      scanPlace: '#security-content .place summary'
+      scanFindings: '#security-content .place .findings'
+      update: '#updates-content details summary'
+      updateUses: '#updates-content details .uses'
+      technology: '#inventory-content .technology-name'
 
 actions:
   # The token is the one chade ui printed, captured from the terminal, and the tab keeps it for the next actions.
@@ -76,6 +84,26 @@ actions:
     steps:
       - click: storeLink
       - waitFor: { target: snapshots }
+
+  ui.security:
+    page: chade
+    steps:
+      - click: securityLink
+      - click: scanPlace
+      - waitFor: { target: scanFindings }
+
+  ui.updates:
+    page: chade
+    steps:
+      - click: updatesLink
+      - click: update
+      - waitFor: { target: updateUses }
+
+  ui.inventory:
+    page: chade
+    steps:
+      - click: inventoryLink
+      - waitFor: { target: technology }
 
   ui.report:
     page: chade

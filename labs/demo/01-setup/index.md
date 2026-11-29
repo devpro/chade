@@ -89,29 +89,47 @@ chade scans each snapshot with [gitleaks](https://github.com/gitleaks/gitleaks) 
    gitleaks version
    ```
 
-## chade
+## osv-scanner
 
-chade is published on GitHub Packages, under `@devpro`.
+`chade scan` reads the packages on the disk with the scanners installed, and [osv-scanner](https://github.com/google/osv-scanner) is the one of this demo.
 
-1. Give npm the token of GitHub Packages for `@devpro`:
+1. Download the binary and the checksums of the release, check the binary, and install it:
+
+   <!-- verify: requires=network timeout=120 expect="osv-scanner_linux_amd64: OK" -->
 
    ```bash exec target=laptop
-   npm config set @devpro:registry https://npm.pkg.github.com && \
-   npm config set //npm.pkg.github.com/:_authToken "${CHADE_NPM_TOKEN}"
+   cd ~ && \
+   wget -q "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" && \
+   wget -q "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS" && \
+   sha256sum --check --ignore-missing osv-scanner_SHA256SUMS && \
+   install -m 755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner && \
+   rm osv-scanner_*
    ```
 
-   > [!NOTE]
-   > The token lands in `~/.npmrc`, a file chade is about to snapshot: we will see what becomes of it.
+2. Check the version:
 
-2. Install chade:
+   <!-- verify: expect="osv-scanner version: 2." -->
+
+   ```bash exec target=laptop
+   osv-scanner --version
+   ```
+
+## chade
+
+chade is published on npmjs.org as `@devprofr/chade`.
+
+1. Install chade:
 
    <!-- verify: requires=network timeout=180 -->
 
    ```bash exec target=laptop
-   npm install --global "@devpro/chade@${CHADE_VERSION}" --no-fund --no-update-notifier
+   npm install --global "@devprofr/chade@${CHADE_VERSION}" --no-fund --no-update-notifier
    ```
 
-3. Check the version:
+   > [!NOTE]
+   > The same package is on GitHub Packages as `@devpro/chade`, for a machine that cannot install from npmjs.org, with a GitHub token that has the `read:packages` scope.
+
+2. Check the version:
 
    <!-- verify: expect="0." -->
 
