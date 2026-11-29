@@ -83,6 +83,7 @@ Changes  | Message, author and date of the commit chosen, and the list of the fi
 - The branches hidden are kept by the browser, for each repository, and the branch checked out is never hidden.
 - A file of the list opens its changes in place of the history, and Close, Escape or another commit brings the history back.
 - A merge shows what it brought to its first parent, the branch it was merged into.
+- A file of the working tree that is staged or unstaged keeps its changes open in its new part, and closes them when it has no change left.
 - With changes in the working tree, a first line, Uncommitted changes, lists what is staged, not staged and not tracked.
 - The history lists 300 commits, and a button at its end shows 300 older ones.
 - Every file of a commit is listed, whatever the size of its changes, and the changes of a file are read when it opens.
