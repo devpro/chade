@@ -322,6 +322,8 @@ test('the data of provisioning takes only the newest versions of the managed too
     [{ system: 'linux', tool: 'trivy' }, /names a system/],
   ] as const) assert.throws(() => checkDataChange(inventory, body), reason)
   assert.throws(() => checkDataChange({ ...inventory, tools: inventory.tools.slice(1), provisioning: [{ ...provisioning, wanted: ['base'] }] }, { system: 'linux' }), /already gives the newest versions/)
+  // writes only the configuration of Hiera, so that Puppet reads a data written by hand
+  assert.deepEqual(checkDataChange({ ...inventory, tools: inventory.tools.slice(1), provisioning: [{ ...provisioning, wanted: ['base'], unread: true }] }, { system: 'linux' }).versions, [])
   const written: DataChange[] = []
   const actions = createActions({ version: '0', machine: 'm', roots: async () => [], store: async () => '/s', report: async () => ({}) as never, inventory: { read: async () => inventory, run: async () => inventory }, provision: async (change) => (written.push(change), 'written'), run: async () => ({ code: 0, stdout: '', stderr: '' }) })
   assert.deepEqual(await actions.provision({ system: 'linux' }), { output: 'written', commands: ['noop', 'apply'] })

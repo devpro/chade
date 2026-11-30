@@ -228,9 +228,9 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   // keeps the button on the line of the engine, so that the panel adds no line to the page
   const line = node('div', '', 'provisioning-line')
   line.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
-  if (proposals > 0 || profiles) {
+  if (proposals > 0 || profiles || provisioning.unread) {
     const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles'] : [])]
-    const button = node('button', `Write ${parts.join(' and ')} into the data`, 'action') as HTMLButtonElement
+    const button = node('button', parts.length > 0 ? `Write ${parts.join(' and ')} into the data` : 'Write hiera.yaml', 'action') as HTMLButtonElement
     button.type = 'button'
     button.disabled = writing
     button.title = `Writes ${provisioning.data}, as chade provision does in a terminal`
@@ -238,12 +238,14 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
     line.append(button)
   }
   panel.append(line)
+  if (provisioning.unread) panel.append(node('p', `${engine} does not read the data, as hiera.yaml is missing beside it`, 'tool-note'))
   const shown = written?.system === system ? written : undefined
   if (shown) panel.append(node('p', shown.output, 'tool-note'))
-  if (shown || managed.some(toolDrift)) {
+  if (shown || provisioning.unread || managed.some(toolDrift)) {
     panel.append(node('p', `Then run ${engine}, the dry run first:`, 'tool-note'))
     for (const command of provisioning.commands) panel.append(commandLine(command))
   }
+  for (const note of provisioning.istarci?.notes ?? []) panel.append(node('p', `IstarCI ${note.level}: ${note.text}`, 'tool-note'))
   return [panel]
 }
 

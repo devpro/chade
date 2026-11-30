@@ -458,7 +458,20 @@ const listed: Inventory = {
       desired: { trivy: '0.76.1', cosign: '3.1.6' },
       profiles: ['base'],
       wanted: ['base', 'security'],
+      istarci: { config: '/home/e2e/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/gitleaks, which IstarCI runs, and Puppet checks /home/e2e/.local/bin/gitleaks on each run' }] },
       run: { date: new Date(Date.now() - 2 * 3600_000).toISOString(), status: 'unchanged', noop: false, total: 20, changed: 0, failed: 0, engineVersion: '8.34.0' },
+    },
+    // a data written by hand, which Puppet does not read before chade writes hiera.yaml beside it
+    {
+      system: 'windows',
+      engine: 'puppet',
+      module: '0.1.0',
+      data: '/home/e2e/store/E2E-PC/windows/provisioning/puppet.yaml',
+      bin: 'C:\\Users\\e2e\\.local\\bin',
+      commands: ['noop', ''].map((mode) => `puppet apply${mode ? ' --noop' : ''} --hiera_config \\\\wsl.localhost\\Ubuntu\\home\\e2e\\store\\E2E-PC\\windows\\provisioning\\hiera.yaml -e "include workstation"`),
+      desired: { trivy: '0.76.2' },
+      profiles: [],
+      unread: true,
     },
   ],
 }
@@ -484,6 +497,8 @@ const options = {
       for (const one of listed.tools) if (one.managed && one.name === tool && one.system === change.provisioning.system) one.managed.desired = version
     }
     if (provisioning && change.profiles) provisioning.profiles = change.profiles
+    if (provisioning) delete provisioning.unread
+    if (change.versions.length === 0 && !change.profiles) return `hiera.yaml written, so that Puppet reads ${change.provisioning.data}`
     const written = [...change.versions.map(({ tool, version }) => `${tool} ${version}`), ...(change.profiles ? [`the profiles ${change.profiles.join(", ")}`] : [])]
     return `${written.join(", ")} written to ${change.provisioning.data}`
   },

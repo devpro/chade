@@ -270,7 +270,10 @@ function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   }
   const profiles = profilesDiffer(one)
   if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade provision writes them into the data`)
-  if (profiles || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
+  if (one.unread) lines.push(`  ${ENGINES[one.engine]} does not read the data, as hiera.yaml is missing beside it: chade provision writes it`)
+  if (profiles || one.unread || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
+  if (one.istarci?.notes.length === 0) lines.push(`  IstarCI: no warning on ${one.istarci.config}`)
+  for (const note of one.istarci?.notes ?? []) lines.push(`  IstarCI ${note.level}: ${note.text}`)
   return lines
 }
 
@@ -282,7 +285,8 @@ export function renderInventory(value: Inventory): string {
   const lines = [`Inventory of ${value.machine}`]
   const tools = value.tools.filter(toolOutdated)
   lines.push('', `Tools: ${value.tools.length}, ${tools.length} with a newer version`)
-  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system})`)
+  // gives the path of a copy that does not run, because the name alone points to the copy that runs
+  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system}${tool.shadowed ? `, ${tool.path}: another copy runs` : ''})`)
   for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
   const updates = updatesOf(value.dependencies)

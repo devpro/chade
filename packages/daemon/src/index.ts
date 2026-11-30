@@ -42,6 +42,7 @@ export {
   type Engine,
   type InstalledTool,
   type Inventory,
+  type IstarciCheck,
   type Problem,
   type Provisioning,
   type ProvisioningRun,

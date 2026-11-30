@@ -4,7 +4,7 @@
 `chade init` writes the configuration only to a `.yml` or `.yaml` file.
 
 Command                     | Effect
-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 `chade init --store <path>` | Writes the [configuration](configuration.md), creates the store folder, and a git repository when the folder is in none
 `chade discover`            | Prints the known configuration files present on the system and missing from the configuration, and the Debian configuration files changed since their installation
 `chade snapshot`            | Collects, redacts, writes and commits the snapshot
@@ -15,7 +15,7 @@ Command                     | Effect
 `chade clean`               | Runs the `cleanup` steps of the configuration after a confirmation
 `chade scan`                | Reads the packages and container images on the disk for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
 `chade inventory`           | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
-`chade provision`           | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, from the last inventory, without running Puppet, see [provisioning](provisioning.md)
+`chade provision`           | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, and `hiera.yaml` when it is missing, from the last inventory, without running Puppet, see [provisioning](provisioning.md)
 
 ## Options
 

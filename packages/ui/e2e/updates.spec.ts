@@ -55,6 +55,7 @@ test('one button writes the newer versions of Puppet into the data, and the page
   await expect(managed.locator('td').nth(3)).toContainText('Puppet')
   await expect(managed.locator('td').nth(4)).toBeEmpty()
   await expect(updates.rows.nth(1)).toContainText('another copy runs')
+  await expect(panel).toContainText('IstarCI tip: Puppet does not manage /usr/local/bin/gitleaks, which IstarCI runs')
   await shot(page, testInfo, 'updates-puppet')
   await panel.getByRole('button', { name: 'Write 1 newer version and the profiles into the data' }).click()
   await expect(panel).toContainText('trivy 0.76.2, the profiles base, security written to /home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/puppet.yaml')
@@ -62,6 +63,20 @@ test('one button writes the newer versions of Puppet into the data, and the page
   await expect(panel.getByRole('button', { name: /^Write/ })).toHaveCount(0)
   await expect(managed).toContainText('The data asks for 0.76.2')
   await shot(page, testInfo, 'updates-puppet-written')
+})
+
+test('a data that Puppet does not read gets its hiera.yaml from one button', async ({ page, server }, testInfo) => {
+  const updates = new UpdatesPage(page)
+  await updates.signIn(server.url, 'windows')
+  await updates.open('Tools')
+  const panel = updates.content.locator('.provisioning')
+  await expect(panel).toContainText('Puppet does not read the data, as hiera.yaml is missing beside it')
+  await expect(panel.locator('.command code')).toHaveText([/^puppet apply --noop /, /^puppet apply --hiera_config /])
+  await shot(page, testInfo, 'updates-puppet-unread')
+  await panel.getByRole('button', { name: 'Write hiera.yaml' }).click()
+  await expect(panel).toContainText('hiera.yaml written, so that Puppet reads /home/e2e/store/E2E-PC/windows/provisioning/puppet.yaml')
+  await expect(panel).not.toContainText('does not read the data')
+  await expect(panel.getByRole('button', { name: /^Write/ })).toHaveCount(0)
 })
 
 test('the page of a repository shows its technologies and links to its own updates', async ({ page, server }, testInfo) => {

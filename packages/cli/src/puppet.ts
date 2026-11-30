@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import { isNewer, VERSION_FORM, type DataChange, type InstalledTool, type Inventory, type Provisioning, type ProvisioningRun } from '@chade/daemon'
 import { isMap, isScalar, parse, parseDocument, Scalar, type Document } from 'yaml'
+import { checkIstarci, reviewedBinaries } from './istarci-pins.js'
 import type { Host, System } from './system.js'
 
 // reads the module, the data and the report of Puppet, and writes only the data of the machine, because chade never changes the system
@@ -64,8 +65,11 @@ export function platformOf(kind: System['kind'], arch: string = process.arch): s
 
 // lists the versions that the module has a sha256 of, because Puppet refuses another version of a pinned tool before any download
 export function knownVersions(module: string, platform: string): Record<string, string[]> {
-  const known: Record<string, string[]> = {}
-  for (const [tool, versions] of Object.entries(mapping(mapping(parse(module))[CHECKSUMS]))) {
+  const data = mapping(parse(module))
+  // gives cosign only the version of the module, because the module pins it with its own sha256 and ignores workstation::versions
+  const cosign = data['workstation::cosign::version']
+  const known: Record<string, string[]> = typeof cosign === 'string' && VERSION_FORM.test(cosign) ? { cosign: [cosign] } : {}
+  for (const [tool, versions] of Object.entries(mapping(data[CHECKSUMS]))) {
     known[tool] = Object.entries(mapping(versions))
       .filter(([version, assets]) => VERSION_FORM.test(version) && platform in mapping(assets))
       .map(([version]) => version)
@@ -156,18 +160,32 @@ export async function readPuppet(host: Host, system: System, store: string, want
   const report = await readText(join(home.read, ...REPORT))
   const run = report === undefined ? undefined : parseReport(report)
   const separator = system.kind === 'windows' ? '\\' : '/'
+  const bin = [home.path, '.local', 'bin'].join(separator)
+  const desired = desiredVersions(module.data, machine)
+  const windows = system.kind === 'windows' ? host.windows : undefined
+  const istarci = await checkIstarci({
+    config: [home.path, '.istarci', 'config.yml'].join(separator),
+    read: async (path) => (windows ? windows.linuxPath(path) : path),
+    windows: system.kind === 'windows',
+    bin,
+    reviewed: reviewedBinaries(module.data, platformOf(system.kind)),
+    managed: new Set(Object.keys(desired)),
+  })
   return {
     system: system.id,
     engine: 'puppet',
     ...(module.version ? { module: module.version } : {}),
     data: files.data,
-    bin: [home.path, '.local', 'bin'].join(separator),
+    bin,
     commands: puppetCommands(hiera, system.kind),
-    desired: desiredVersions(module.data, machine),
+    desired,
     known: knownVersions(module.data, platformOf(system.kind)),
     profiles: profilesOf(machine),
     ...(wanted ? { wanted } : {}),
+    // Puppet ignores a missing --hiera_config without a warning, and installs the versions of the module
+    ...(machine !== undefined && (await readText(files.hiera)) === undefined ? { unread: true } : {}),
     ...(run ? { run } : {}),
+    ...(istarci ? { istarci } : {}),
   }
 }
 
@@ -184,6 +202,7 @@ export async function writePuppetData(files: PuppetFiles, change: DataChange): P
   }
   await mkdir(dirname(files.data), { recursive: true })
   if ((await readText(files.hiera)) === undefined) await writeFile(files.hiera, HIERA)
+  if (change.versions.length === 0 && !change.profiles) return `${files.hiera} written, so that Puppet reads ${files.data}`
   const document: Document = parseDocument((await readText(files.data)) ?? '---\n')
   if (document.errors.length > 0) throw new Error(`${files.data} is not valid YAML: ${document.errors[0].message}`)
   // starts a mapping in a new or empty file, because a document without content takes no key
@@ -243,6 +262,7 @@ export function markManaged(tools: InstalledTool[], provisioning: Provisioning):
 export function applyData(inventory: Inventory, change: DataChange): Inventory {
   const provisioning = inventory.provisioning?.find((one) => one.system === change.provisioning.system)
   if (provisioning && change.profiles) provisioning.profiles = [...change.profiles]
+  if (provisioning) delete provisioning.unread
   for (const { tool: name, version } of change.versions) {
     if (provisioning) provisioning.desired[name] = version
     for (const tool of inventory.tools) {

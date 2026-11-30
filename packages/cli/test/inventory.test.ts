@@ -239,6 +239,23 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   await assert.rejects(inventory(config, hostOf(home, async (command, args, options) => (command === 'git' ? realRun(command, args, options) : { code: 1, stdout: '', stderr: 'offline' })), { fetch: async () => Promise.reject(new Error('offline')), environment: { path: '', direct: [] } }), /no registry answered/)
 })
 
+test('the text names the copy that does not run, and the data that Puppet does not read', () => {
+  const text = renderInventory({
+    machine: 'm',
+    date: '',
+    tools: [
+      { system: 'linux', name: 'trufflehog', source: 'direct', path: '/home/u/.local/bin/trufflehog', version: '3.100.1', latest: '3.100.1', managed: { engine: 'puppet', desired: '3.100.1' } },
+      { system: 'linux', name: 'trufflehog', source: 'direct', path: '/usr/local/bin/trufflehog', shadowed: true, version: '3.97.9', latest: '3.100.1' },
+    ],
+    dependencies: [],
+    apt: [],
+    problems: [],
+    provisioning: [{ system: 'linux', engine: 'puppet', data: '/s/puppet.yaml', bin: '/home/u/.local/bin', commands: ['noop', 'apply'], desired: { trufflehog: '3.100.1' }, profiles: [], unread: true, istarci: { config: '/home/u/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/trufflehog' }] } }],
+  })
+  assert.match(text, /trufflehog 3\.97\.9 -> 3\.100\.1 \(direct, linux, \/usr\/local\/bin\/trufflehog: another copy runs\)/)
+  assert.match(text, /Puppet does not read the data, as hiera\.yaml is missing beside it: chade provision writes it\n {2}noop\n {2}apply\n {2}IstarCI tip: Puppet does not manage \/usr\/local\/bin\/trufflehog\n/)
+})
+
 test('the configuration of the inventory is checked', () => {
   assert.deepEqual(parseConfig('store: /s\ninventory:\n  skip: [~/repos/labs]\n  tools:\n    - name: x\n      github: o/x\n', '/h').inventory, { skip: ['~/repos/labs'], tools: [{ name: 'x', github: 'o/x' }] })
   assert.throws(() => parseConfig('store: /s\ninventory:\n  tools: [{ name: x, github: https://x }]\n', '/h'), /inventory\.tools/)

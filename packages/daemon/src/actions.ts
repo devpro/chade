@@ -211,7 +211,7 @@ export function checkDataChange(inventory: Inventory | undefined, body: unknown)
   })
   if (tool !== undefined && versions[0]?.version !== version) invalid(`${String(version)} is not the newest version of ${String(tool)} that the last inventory found`)
   const profiles = tool === undefined && profilesDiffer(provisioning) ? provisioning.wanted : undefined
-  if (versions.length === 0 && !profiles) invalid(`the data of ${system} already gives the newest versions and the profiles of the configuration`)
+  if (versions.length === 0 && !profiles && !provisioning.unread) invalid(`the data of ${system} already gives the newest versions and the profiles of the configuration`)
   return { provisioning, versions, ...(profiles ? { profiles } : {}) }
 }
 

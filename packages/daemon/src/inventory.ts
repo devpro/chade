@@ -48,12 +48,21 @@ export interface Provisioning {
   // gives the dry run first, and chade never runs them, because chade never changes the system
   commands: string[]
   desired: Record<string, string>
-  // gives the versions that the module has a sha256 of for the platform of the system, and leaves out a tool that the module checks another way, a signature for instance
+  // gives the versions that the module has a sha256 of for the platform of the system
   known?: Record<string, string[]>
   // keeps the profiles of the data and of the configuration apart, so that the page shows a difference before a write
   profiles: string[]
   wanted?: string[]
+  // tells that the engine does not read the data, a file written by hand without the configuration that chade writes beside it
+  unread?: boolean
   run?: ProvisioningRun
+  istarci?: IstarciCheck
+}
+
+// compares the binaries that IstarCI pins with the sha256 of the module, because a sha256 taken from the disk trusts whatever is there
+export interface IstarciCheck {
+  config: string
+  notes: { level: 'warning' | 'tip'; text: string }[]
 }
 
 export type DependencyKind = 'npm' | 'nuget' | 'image' | 'terraform'

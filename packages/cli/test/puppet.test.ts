@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import type { InstalledTool, Inventory, Provisioning } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
@@ -55,7 +55,7 @@ test('the module knows the versions it has a sha256 of, for the platform of the 
   const module = ['workstation::checksums:', '  helm:', '    "3.22.1":', '      linux-amd64: a', '      windows-amd64: b', '    "3.19.0":', '      linux-amd64: c', '  task:', '    "3.54.0":', '      linux-amd64: d', ''].join('\n')
   assert.deepEqual(knownVersions(module, 'linux-amd64'), { helm: ['3.22.1', '3.19.0'], task: ['3.54.0'] })
   assert.deepEqual(knownVersions(module, 'windows-amd64'), { helm: ['3.22.1'], task: [] })
-  assert.deepEqual(knownVersions(MODULE, 'linux-amd64'), {})
+  assert.deepEqual(knownVersions(MODULE, 'linux-amd64'), { cosign: ['3.1.6'] })
   assert.deepEqual([platformOf('linux', 'x64'), platformOf('linux', 'arm64'), platformOf('windows', 'x64')], ['linux-amd64', 'linux-arm64', 'windows-amd64'])
 })
 
@@ -137,13 +137,14 @@ test('the saved inventory takes the new data at once', () => {
     dependencies: [],
     apt: [],
     problems: [],
-    provisioning: [provisioning({ wanted: ['base'] })],
+    provisioning: [provisioning({ wanted: ['base'], unread: true })],
   }
   applyData(inventory, { provisioning: provisioning(), versions: [{ tool: 'trivy', version: '0.76.2', current: '0.76.1' }], profiles: ['base'] })
   assert.deepEqual(inventory.tools[0].managed, { engine: 'puppet', desired: '0.76.2' })
   assert.equal(inventory.tools[0].command, 'noop && apply')
   assert.deepEqual(inventory.provisioning?.[0].profiles, ['base'])
   assert.equal(inventory.provisioning?.[0].desired.trivy, '0.76.2')
+  assert.equal(inventory.provisioning?.[0].unread, undefined)
 })
 
 test('a system without the module has no engine of provisioning', linuxOnly, async () => {
@@ -166,6 +167,15 @@ test('a system without the module has no engine of provisioning', linuxOnly, asy
   assert.equal(found?.bin, join(home, '.local', 'bin'))
   assert.deepEqual(found?.desired, { trivy: '0.76.2', cosign: '3.1.6' })
   assert.deepEqual([found?.profiles, found?.wanted, found?.run?.changed], [[], ['base'], 3])
+  assert.equal(found?.unread, undefined)
+  // a data written by hand, without the configuration of Hiera that chade writes beside it
+  const files = puppetFiles(join(home, 'store'), 'm', 'linux')
+  await mkdir(dirname(files.data), { recursive: true })
+  await writeFile(files.data, 'workstation::versions:\n  trivy: "0.76.1"\n')
+  assert.equal((await readPuppet(host, host.systems[0], join(home, 'store')))?.unread, true)
+  assert.equal(await writePuppetData(files, { provisioning: provisioning({ data: files.data }), versions: [] }), `${files.hiera} written, so that Puppet reads ${files.data}`)
+  assert.equal(await readFile(files.data, 'utf8'), 'workstation::versions:\n  trivy: "0.76.1"\n')
+  assert.equal((await readPuppet(host, host.systems[0], join(home, 'store')))?.unread, undefined)
 })
 
 test('the configuration gives the profiles of each system', () => {

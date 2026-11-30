@@ -22,8 +22,8 @@ export class UpdatesPage {
     this.filter = page.getByRole('searchbox', { name: 'Filter the updates' })
   }
 
-  async signIn(url: string): Promise<void> {
-    await this.page.goto(url.replace('#', '#updates?system=wsl-ubuntu&'))
+  async signIn(url: string, system = 'wsl-ubuntu'): Promise<void> {
+    await this.page.goto(url.replace('#', `#updates?system=${system}&`))
     await expect(this.state).toHaveText(/^Checked /)
   }
 
