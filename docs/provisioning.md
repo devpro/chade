@@ -20,74 +20,73 @@ WSL and its Windows host are two systems, each with its own Puppet and its own d
 
 ## Install
 
-Puppet is OpenVox 8, from the gems of a clone of [puppet-workstation](https://github.com/devpro/puppet-workstation), without a Puppet agent and without a package of the system.
+Puppet is OpenVox 8, installed as gems of Ruby in the folders of the user, without a Puppet agent and without a package of OpenVox.
+The packages of OpenVox, from apt or as an MSI, install for all the users, with root access or an administrator.
 Each system needs, one time:
 
-1. git, Ruby, Bundler and Task, the only steps with root access, or an administrator.
-2. A clone of the tag of a release of `puppet-workstation`, and `task install` in it, which checks each gem and module against a sha256 of that commit, and puts them in `<clone>/.vendor`.
-3. `<clone>/.vendor/bin` on the `PATH`, so that the command `puppet` runs, and `<clone>/.vendor/modules` in `basemodulepath` of `puppet.conf`, so that Puppet and chade find the module.
-4. `~/.local/bin` first on the `PATH`, so that the tools of Puppet run before the copies of apt or winget.
+1. Ruby 3.2 or later, with the tools that build the native extensions of the gems fiddle and racc.
+2. The gem `openvox` 8, in the gems of the user.
+3. The module `devpro-workstation` and the modules that it needs, in the modules of the user, `~/.puppetlabs/etc/code/modules`.
+4. The commands of the gems of the user and `~/.local/bin` first on the `PATH`, so that `puppet` runs, and the tools of Puppet run before the copies of apt or winget.
 
-`<version>` is the version of a release of `puppet-workstation`, and the clone can be in another folder.
+The module is not on the Forge, and each release of [puppet-workstation](https://github.com/devpro/puppet-workstation/releases) gives its package, for a `<version>`.
+`puppet module install` takes the modules that it needs, puppet-archive and puppetlabs-stdlib, from the Forge.
 
 ### Linux
 
-```bash
-sudo apt install git unzip ruby ruby-dev libffi-dev g++ make
-sudo gem install bundler -v 4.1.1
-```
-
-Task is a release of [go-task/task](https://github.com/go-task/task/releases), in `~/.local/bin`.
-Ruby is 3.2 or later, and the version of Bundler is the one under `BUNDLED WITH` in `Gemfile.lock` of the clone.
-`ruby-dev`, `libffi-dev`, `g++` and `make` build the native extensions of some gems.
+Ubuntu has no Ruby, and this step is the only one with root access:
 
 ```bash
-clone="$HOME/repos/puppet-workstation"
-git clone --branch v<version> https://github.com/devpro/puppet-workstation.git "$clone"
-(cd "$clone" && task install)
-echo "export PATH=\"$clone/.vendor/bin:\$HOME/.local/bin:\$PATH\"" >> ~/.profile
-mkdir -p ~/.puppetlabs/etc/puppet
-printf '[main]\nbasemodulepath = %s/.vendor/modules:$codedir/modules\n' "$clone" >> ~/.puppetlabs/etc/puppet/puppet.conf
+sudo apt install ruby ruby-dev libffi-dev g++ make
 ```
 
-The new `PATH` applies at the next login, or after `. ~/.profile`.
+Then as the user:
+
+```bash
+gem install --user-install openvox -v '~> 8.0'
+bin="$(ruby -e 'puts Gem.bindir(Gem.user_dir)')"
+echo "export PATH=\"$bin:\$HOME/.local/bin:\$PATH\"" >> ~/.profile
+. ~/.profile
+version=<version>
+curl -fsSLO "https://github.com/devpro/puppet-workstation/releases/download/v${version}/devpro-workstation-${version}.tar.gz"
+puppet module install "devpro-workstation-${version}.tar.gz"
+```
 
 ### Windows
 
-In PowerShell:
+RubyInstaller installs for the user only, without an administrator, in PowerShell:
 
 ```powershell
-winget install --id Git.Git
-winget install RubyInstallerTeam.RubyWithDevKit.3.2
-winget install --id Task.Task
+winget install --id RubyInstallerTeam.RubyWithDevKit.3.2 --scope user
 ```
 
 Then in a new terminal, so that the `Path` has Ruby:
 
 ```powershell
-gem install bundler -v 4.1.1
 ridk exec bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-libffi'
+gem install --user-install openvox -v '~> 8.0'
+gem install --user-install ffi -v '~> 1.17'
+gem install --user-install minitar -v '~> 0.9'
+$bin = (ruby -e 'puts Gem.bindir(Gem.user_dir)') -replace '/', '\'
+[Environment]::SetEnvironmentVariable('Path', "$bin;$env:USERPROFILE\.local\bin;" + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')
 ```
 
-libffi is an MSYS2 package of the Ruby DevKit, which builds fiddle, a gem that OpenVox needs.
-The first run of `ridk` also sets up MSYS2 and the keys of pacman, so it takes longer.
+- libffi is an MSYS2 package of the Ruby DevKit, which builds fiddle, and the first run of `ridk` also sets up MSYS2, so it takes longer.
+- OpenVox loads ffi on Windows, but its gem for Windows does not depend on it.
+- `puppet module install` extracts a module with minitar on Windows, as it does not use `tar` there.
+
+Then in a new terminal, so that the `Path` has `puppet`:
 
 ```powershell
-$clone = "$env:USERPROFILE\repos\puppet-workstation"
-git clone --branch v<version> https://github.com/devpro/puppet-workstation.git $clone
-Push-Location $clone; task install; Pop-Location
-[Environment]::SetEnvironmentVariable('Path', "$clone\.vendor\bin;$env:USERPROFILE\.local\bin;" + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.puppetlabs\etc\puppet" | Out-Null
-Add-Content "$env:USERPROFILE\.puppetlabs\etc\puppet\puppet.conf" "[main]`nbasemodulepath = $clone\.vendor\modules;`$codedir\modules"
+$version = '<version>'
+Invoke-WebRequest "https://github.com/devpro/puppet-workstation/releases/download/v$version/devpro-workstation-$version.tar.gz" -OutFile "devpro-workstation-$version.tar.gz"
+puppet module install "devpro-workstation-$version.tar.gz"
 ```
-
-The new `Path` applies in a new terminal.
-In `puppet.conf` of Windows, `;` separates the folders.
 
 ### Windows with WSL
 
 WSL and Windows each need the steps above: the steps of Linux in WSL, the steps of Windows on Windows.
-The clone of Windows is a folder of Windows, not a folder of `\\wsl$`, because the gems of a clone of WSL are built for Linux.
+Each has its own Ruby, its own gems and its own modules.
 
 ### Check
 
@@ -95,14 +94,18 @@ On each system, in a new terminal:
 
 ```bash
 puppet --version
-puppet config print modulepath
+puppet module list
 ```
 
-The version is 8, and one folder of the module path has the folder `workstation`.
+The version is 8, and the list has `devpro-workstation`, in `~/.puppetlabs/etc/code/modules`.
 Then Check, on the Updates page, or `chade inventory`, shows the line of Puppet in the Tools tab.
 
-An update of the module is `git fetch --tags` and `git checkout v<version>` in the clone, then `task install` again.
-`docs/usage.md` of [puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md) gives more details on each step.
+### Update
+
+- OpenVox: the same `gem install` takes the newest version 8.
+- The module: `puppet module uninstall devpro-workstation`, then `puppet module install` of the package of the new release.
+
+`docs/usage.md` of [puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md), in From a release, gives the check of the signature of the package with cosign, before its install.
 
 ## Configure
 
@@ -200,6 +203,15 @@ basemodulepath = /home/<user>/repos/puppet-workstation/.vendor/modules:$codedir/
 ```
 
 On Windows, the file is `%USERPROFILE%\.puppetlabs\etc\puppet\puppet.conf`, the clone is a folder of Windows, and `;` separates the folders.
+
+To test the install of a release before it exists, `task build` of the clone makes the same package as a release, in `pkg`:
+
+```bash
+puppet module install <clone>/pkg/devpro-workstation-<version>.tar.gz
+```
+
+A test in a temporary home leaves the gems and the modules of the user as they are, with `HOME`, and `USERPROFILE` on Windows, set to an empty folder for the steps of [Install](#install).
+chade then needs a configuration in this home, `.chade/config.yml`, with a `store` that is a git repository.
 
 ## Ansible later
 
