@@ -216,6 +216,18 @@ function writeData(system: string): void {
   )
 }
 
+// names what the button writes, and gives no button when the data needs no change
+function writeButton(provisioning: Provisioning, proposals: number, profiles: boolean): HTMLElement[] {
+  if (proposals === 0 && !profiles && !provisioning.unread) return []
+  const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles'] : [])]
+  const button = node('button', parts.length > 0 ? `Write ${parts.join(' and ')} into the data` : 'Write hiera.yaml', 'action') as HTMLButtonElement
+  button.type = 'button'
+  button.disabled = writing
+  button.title = `Writes ${provisioning.data}, as chade provision does in a terminal`
+  button.addEventListener('click', () => writeData(provisioning.system))
+  return [button]
+}
+
 // gives one button and one line for all the tools of the engine, because one run updates them all
 function provisioningPanel(inventory: Inventory, system: string | undefined): HTMLElement[] {
   const provisioning = inventory.provisioning?.find((one) => one.system === system)
@@ -228,15 +240,7 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   // keeps the button on the line of the engine, so that the panel adds no line to the page
   const line = node('div', '', 'provisioning-line')
   line.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
-  if (proposals > 0 || profiles || provisioning.unread) {
-    const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles'] : [])]
-    const button = node('button', parts.length > 0 ? `Write ${parts.join(' and ')} into the data` : 'Write hiera.yaml', 'action') as HTMLButtonElement
-    button.type = 'button'
-    button.disabled = writing
-    button.title = `Writes ${provisioning.data}, as chade provision does in a terminal`
-    button.addEventListener('click', () => writeData(provisioning.system))
-    line.append(button)
-  }
+  line.append(...writeButton(provisioning, proposals, profiles))
   panel.append(line)
   if (provisioning.unread) panel.append(node('p', `${engine} does not read the data, as hiera.yaml is missing beside it`, 'tool-note'))
   const shown = written?.system === system ? written : undefined

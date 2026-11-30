@@ -77,42 +77,52 @@ const exists = (path: string): Promise<boolean> =>
 
 const label = (one: Reviewed | undefined): string => (one ? `${one.tool} ${one.version}` : 'a sha256 that the module does not know')
 
+type Note = IstarciCheck['notes'][number]
+type Pin = { binary: string; sha256: string }
+
+// compares the file with the pin, and both with the module, because IstarCI refuses a file that differs from its pin
+function shaNote(pin: Pin, actual: string | undefined, system: IstarciSystem, known: boolean): Note | undefined {
+  const pinned = system.reviewed.get(pin.sha256)
+  const installed = actual === undefined ? undefined : system.reviewed.get(actual)
+  if (actual === undefined) return { level: 'warning', text: `${pin.binary} does not exist, and IstarCI refuses to run it` }
+  if (actual !== pin.sha256 && installed) {
+    return { level: 'warning', text: `${pin.binary} is ${label(installed)}, and the configuration pins ${label(pinned)}, so IstarCI refuses it. The sha256 of ${label(installed)} in the module is ${actual}` }
+  }
+  if (actual !== pin.sha256 && known) return { level: 'warning', text: `${pin.binary} matches no version that the module knows, so IstarCI refuses it, and its sha256 must not be pinned` }
+  if (actual !== pin.sha256) return { level: 'warning', text: `${pin.binary} differs from its pin, so IstarCI refuses it` }
+  if (!pinned && known) return { level: 'warning', text: `${pin.binary} matches no version that the module knows: its pin comes from no reviewed release` }
+  return undefined
+}
+
+// tells when IstarCI runs another copy than the one of Puppet, because Puppet checks only its own copy on each run
+async function copyNote(pin: Pin, tool: string, system: IstarciSystem): Promise<Note | undefined> {
+  const managed = system.windows ? `${system.bin}\\${tool}.exe` : `${system.bin}/${tool}`
+  const same = system.windows ? managed.toLowerCase() === pin.binary.toLowerCase() : managed === pin.binary
+  if (!system.managed.has(tool) || same || !(await exists(await system.read(managed)))) return undefined
+  return { level: 'tip', text: `Puppet does not manage ${pin.binary}, which IstarCI runs, and Puppet checks ${managed} on each run` }
+}
+
+async function pinNotes(pin: Pin, system: IstarciSystem, known: Set<string>): Promise<Note[]> {
+  // checks the path first, because IstarCI refuses a path that is not absolute, ~ included, before it reads the file
+  if (!(system.windows ? win32 : posix).isAbsolute(pin.binary)) return [{ level: 'warning', text: `${pin.binary} is not an absolute path, so IstarCI refuses it` }]
+  const tool = (pin.binary.split(/[\\/]/).at(-1) ?? '').replace(/\.exe$/i, '')
+  const actual = await sha256Of(await system.read(pin.binary))
+  const notes = [shaNote(pin, actual, system, known.has(tool)), await copyNote(pin, tool, system)]
+  return notes.filter((note): note is Note => note !== undefined)
+}
+
 // returns nothing without a configuration of IstarCI, because IstarCI is optional
 export async function checkIstarci(system: IstarciSystem): Promise<IstarciCheck | undefined> {
   const text = await readFile(await system.read(system.config), 'utf8').catch(() => undefined)
   if (text === undefined) return undefined
-  let pins: { binary: string; sha256: string }[]
+  let pins: Pin[]
   try {
     pins = pinsOf(text)
   } catch {
     return { config: system.config, notes: [{ level: 'warning', text: 'The configuration is not valid YAML' }] }
   }
   const known = new Set([...system.reviewed.values()].map((one) => one.tool))
-  const notes: IstarciCheck['notes'] = []
-  for (const pin of pins) {
-    // checks the path first, because IstarCI refuses a path that is not absolute, ~ included, before it reads the file
-    if (!(system.windows ? win32 : posix).isAbsolute(pin.binary)) {
-      notes.push({ level: 'warning', text: `${pin.binary} is not an absolute path, so IstarCI refuses it` })
-      continue
-    }
-    const tool = (pin.binary.split(/[\\/]/).at(-1) ?? '').replace(/\.exe$/i, '')
-    const actual = await sha256Of(await system.read(pin.binary))
-    const pinned = system.reviewed.get(pin.sha256)
-    const installed = actual === undefined ? undefined : system.reviewed.get(actual)
-    if (actual === undefined) notes.push({ level: 'warning', text: `${pin.binary} does not exist, and IstarCI refuses to run it` })
-    else if (actual !== pin.sha256 && installed) {
-      notes.push({ level: 'warning', text: `${pin.binary} is ${label(installed)}, and the configuration pins ${label(pinned)}, so IstarCI refuses it. The sha256 of ${label(installed)} in the module is ${actual}` })
-    } else if (actual !== pin.sha256) {
-      const text = known.has(tool) ? `${pin.binary} matches no version that the module knows, so IstarCI refuses it, and its sha256 must not be pinned` : `${pin.binary} differs from its pin, so IstarCI refuses it`
-      notes.push({ level: 'warning', text })
-    } else if (!pinned && known.has(tool)) {
-      notes.push({ level: 'warning', text: `${pin.binary} matches no version that the module knows: its pin comes from no reviewed release` })
-    }
-    const managed = system.windows ? `${system.bin}\\${tool}.exe` : `${system.bin}/${tool}`
-    const same = system.windows ? managed.toLowerCase() === pin.binary.toLowerCase() : managed === pin.binary
-    if (system.managed.has(tool) && !same && (await exists(await system.read(managed)))) {
-      notes.push({ level: 'tip', text: `Puppet does not manage ${pin.binary}, which IstarCI runs, and Puppet checks ${managed} on each run` })
-    }
-  }
+  const notes: Note[] = []
+  for (const pin of pins) notes.push(...(await pinNotes(pin, system, known)))
   return { config: system.config, notes }
 }

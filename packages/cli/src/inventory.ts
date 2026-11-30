@@ -286,7 +286,10 @@ export function renderInventory(value: Inventory): string {
   const tools = value.tools.filter(toolOutdated)
   lines.push('', `Tools: ${value.tools.length}, ${tools.length} with a newer version`)
   // gives the path of a copy that does not run, because the name alone points to the copy that runs
-  for (const tool of tools) lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system}${tool.shadowed ? `, ${tool.path}: another copy runs` : ''})`)
+  for (const tool of tools) {
+    const copy = tool.shadowed ? `, ${tool.path}: another copy runs` : ''
+    lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system}${copy})`)
+  }
   for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
   const updates = updatesOf(value.dependencies)
