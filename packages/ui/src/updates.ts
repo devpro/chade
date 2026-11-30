@@ -1,6 +1,6 @@
-import type { Change, Dependency, InstalledTool, Inventory, Update } from '@chade/daemon'
+import type { Change, Dependency, InstalledTool, Inventory, Provisioning, Update } from '@chade/daemon'
 // These modules alone, as the rest of the daemon is for Node and not for the page.
-import { changeOf, toolOutdated, updatesOf } from '@chade/daemon/inventory'
+import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, toolRefused, updatesOf } from '@chade/daemon/inventory'
 import { address, get, keepAddress, post, route } from './api.js'
 import { commandLine, element, node } from './dom.js'
 import { ago } from './format.js'
@@ -28,7 +28,12 @@ const TONES: Record<Change, string> = { major: 'warn', minor: 'info', patch: 'qu
 const KINDS: Record<Dependency['kind'], string> = { npm: 'npm', nuget: 'NuGet', image: 'Image', terraform: 'Terraform' }
 const SOURCES: Record<InstalledTool['source'], string> = { apt: 'apt', direct: 'Direct', nvm: 'nvm', npm: 'npm', winget: 'winget', repository: 'A repository' }
 
+const ENGINES: Record<Provisioning['engine'], string> = { puppet: 'Puppet' }
+
 let read: Read | undefined
+// keeps the answer of the last write until the next inventory, so that the commands stay on the page
+let written: { system: string; output: string; commands: string[] } | undefined
+let writing = false
 let checking = false
 let failure: string | undefined
 let tab: Tab = 'packages'
@@ -149,10 +154,14 @@ function toolRow(tool: InstalledTool): HTMLElement {
   if (tool.note) name.append(node('div', tool.note, 'tool-note'))
   const latest = cell('version', tool.latest === undefined ? '' : page(tool.latest, tool.url))
   if (toolOutdated(tool) && tool.version && tool.latest) latest.append(' ', badge(changeOf(tool.version, tool.latest), TONES[changeOf(tool.version, tool.latest)]))
+  if (tool.managed && toolRefused(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}, which the module has no sha256 of`, 'tool-note'))
+  else if (tool.managed && toolDrift(tool)) name.append(node('div', `The data asks for ${tool.managed.desired}`, 'tool-note'))
   const update = cell('')
-  if (toolOutdated(tool) && tool.command) update.append(commandLine(tool.command))
-  else if (toolOutdated(tool) && tool.url) update.append(page('Release page', tool.url))
-  const source = cell('', SOURCES[tool.source], node('div', tool.package ?? tool.path ?? '', 'path'))
+  // leaves the update of a managed tool to the panel above the table, because one run of the engine updates them all
+  const own = !tool.managed && toolOutdated(tool)
+  if (own && tool.command) update.append(commandLine(tool.command))
+  else if (own && tool.url) update.append(page('Release page', tool.url))
+  const source = cell('', tool.managed ? ENGINES[tool.managed.engine] : SOURCES[tool.source], node('div', tool.package ?? tool.path ?? '', 'path'))
   return row(name, cell('version', tool.version ?? ''), latest, source, update)
 }
 
@@ -179,9 +188,74 @@ function empty(text: string): HTMLElement {
   return node('p', filter || level ? 'Nothing here with these filters' : text, 'empty')
 }
 
+function runText(provisioning: Provisioning): string {
+  const { run } = provisioning
+  if (!run) return 'no run yet'
+  let counts = ''
+  if (run.failed > 0) counts = `, ${run.failed} failed`
+  else if (run.changed > 0) counts = `, ${run.changed} changed`
+  return `last ${run.noop ? 'dry run' : 'run'} ${ago(run.date, Date.now())}, ${run.status}${counts}`
+}
+
+function writeData(system: string): void {
+  if (writing) return
+  writing = true
+  failure = undefined
+  render()
+  post<{ output: string; commands: string[] }>('provision', { system }).then(
+    (answer) => {
+      writing = false
+      written = { system, ...answer }
+      void readAll()
+    },
+    (error: unknown) => {
+      writing = false
+      failure = `The data was not written: ${error instanceof Error ? error.message : String(error)}`
+      render()
+    },
+  )
+}
+
+// names what the button writes, and gives no button when the data needs no change
+function writeButton(provisioning: Provisioning, proposals: number, profiles: boolean): HTMLElement[] {
+  if (proposals === 0 && !profiles && !provisioning.unread) return []
+  const parts = [...(proposals > 0 ? [proposals === 1 ? '1 newer version' : `${proposals} newer versions`] : []), ...(profiles ? ['the profiles'] : [])]
+  const button = node('button', parts.length > 0 ? `Write ${parts.join(' and ')} into the data` : 'Write hiera.yaml', 'action') as HTMLButtonElement
+  button.type = 'button'
+  button.disabled = writing
+  button.title = `Writes ${provisioning.data}, as chade provision does in a terminal`
+  button.addEventListener('click', () => writeData(provisioning.system))
+  return [button]
+}
+
+// gives one button and one line for all the tools of the engine, because one run updates them all
+function provisioningPanel(inventory: Inventory, system: string | undefined): HTMLElement[] {
+  const provisioning = inventory.provisioning?.find((one) => one.system === system)
+  if (!provisioning) return []
+  const managed = inventory.tools.filter((tool) => tool.system === system && tool.managed)
+  const proposals = managed.filter((tool) => toolProposal(tool) !== undefined).length
+  const profiles = profilesDiffer(provisioning)
+  const panel = node('div', '', 'provisioning')
+  const engine = ENGINES[provisioning.engine]
+  // keeps the button on the line of the engine, so that the panel adds no line to the page
+  const line = node('div', '', 'provisioning-line')
+  line.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
+  line.append(...writeButton(provisioning, proposals, profiles))
+  panel.append(line)
+  if (provisioning.unread) panel.append(node('p', `${engine} does not read the data, as hiera.yaml is missing beside it`, 'tool-note'))
+  const shown = written?.system === system ? written : undefined
+  if (shown) panel.append(node('p', shown.output, 'tool-note'))
+  if (shown || provisioning.unread || managed.some(toolDrift)) {
+    panel.append(node('p', `Then run ${engine}, the dry run first:`, 'tool-note'))
+    for (const command of provisioning.commands) panel.append(commandLine(command))
+  }
+  for (const note of provisioning.istarci?.notes ?? []) panel.append(node('p', `IstarCI ${note.level}: ${note.text}`, 'tool-note'))
+  return [panel]
+}
+
 function toolsContent(inventory: Inventory, system: string | undefined): HTMLElement[] {
   const tools = shownTools(inventory, system)
-  return [...aptLines(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
+  return [...provisioningPanel(inventory, system), ...aptLines(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
 }
 
 function updatesContent(inventory: Inventory, system: string | undefined, kind: 'packages' | 'images'): HTMLElement[] {
@@ -311,6 +385,7 @@ function checkNow(): void {
   }
   post<{ version: string } & Inventory>('inventory', {}).then(
     (inventory) => {
+      written = undefined
       read = { version: inventory.version, machine: inventory.machine, inventory, scannedAt: inventory.date }
       done({ read })
     },

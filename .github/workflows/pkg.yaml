@@ -1,7 +1,7 @@
 name: PKG
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # purpose: Continuous Delivery (aka Packaging & Shipping)
-# description: publishes the CLI to GitHub Packages (@devpro/chade).
+# description: publishes the CLI to npmjs.org (@devprofr/chade) and to GitHub Packages (@devpro/chade).
 
 on:
   push:
@@ -17,16 +17,32 @@ permissions:
   contents: read
 
 jobs:
-  npm-publication:
-    name: "Package chade"
+  npmjs-publication:
+    name: "Package chade on npmjs.org"
+    permissions:
+      contents: read
+      # npm trusted publishing signs in with the OIDC token of the run, so no npm token is stored.
+      id-token: write
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    with:
+      workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      job-name: Publication on npmjs.org
+      # prepack builds the package.
+      build-command: ""
+      working-directory: packages/cli
+
+  github-publication:
+    name: "Package chade on GitHub Packages"
     permissions:
       contents: read
       packages: write
     uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@398cf79719f90e41e3407bc9f060e297629d800d
     with:
       workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      job-name: Publication on GitHub Packages
+      # GitHub Packages takes only the scope of the owner of the repository, and npmjs.org gave that scope to another user, so the name changes here only.
       # prepack builds the package.
-      build-command: ""
+      build-command: npm pkg set name=@devpro/chade --workspace=packages/cli
       registry-url: https://npm.pkg.github.com
       scope: "@devpro"
       working-directory: packages/cli

@@ -4,6 +4,7 @@ import type { Config, SystemConfig } from './config.js'
 import { NOT_FOUND } from './exec.js'
 import { customInventory, gitReposInventory, INVENTORIES, Unavailable, type Context, type Inventory } from './inventories.js'
 import { expandHome, linuxStorePath, windowsStorePath } from './paths.js'
+import { PROVISIONING, puppetSnapshot } from './puppet.js'
 import { redact } from './redact.js'
 import { git, requireRepository } from './store.js'
 import type { Host, System } from './system.js'
@@ -46,8 +47,7 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
 
   for (const [system, systemEntries] of entries) {
     const folder = join(config.store, host.machine, system.id)
-    // The folder is written from scratch, so a file left out of the configuration disappears from the snapshot too.
-    await rm(folder, { recursive: true, force: true })
+    await clearSystem(folder)
     for (const entry of systemEntries) {
       const target = join(folder, entry.path)
       await mkdir(dirname(target), { recursive: true })
@@ -65,6 +65,11 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
   const commit = (await git(host.run, config.store, ['rev-parse', '--short', 'HEAD'])).trim()
   if (options.push) await git(host.run, config.store, ['push', '--quiet'])
   return { commit, entries }
+}
+
+// writes the folder from scratch, so that a file left out of the configuration leaves the snapshot too, and keeps the data of provisioning, which the system does not hold
+async function clearSystem(folder: string): Promise<void> {
+  for (const name of await readdir(folder).catch(() => [])) if (name !== PROVISIONING) await rm(join(folder, name), { recursive: true, force: true })
 }
 
 async function scanSecrets(repository: string, config: Config, host: Host, log: Logger): Promise<void> {
@@ -87,7 +92,18 @@ async function scanSecrets(repository: string, config: Config, host: Host, log: 
 async function collectSystem(system: System, systemConfig: SystemConfig, config: Config, host: Host, log: Logger): Promise<Entry[]> {
   const warn = (message: string) => log.warn(`${system.id}: ${message}`)
   const files = await collectFiles(system, systemConfig, config, host, log, warn)
-  return [...files, ...(await collectInventories(system, systemConfig, config, host, log, warn))]
+  return [...files, ...(await collectInventories(system, systemConfig, config, host, log, warn)), ...(await collectPuppet(system, host, warn))]
+}
+
+// saves the state of Puppet next to the inventories, because a snapshot is the state of the system
+async function collectPuppet(system: System, host: Host, warn: (message: string) => void): Promise<Entry[]> {
+  try {
+    const { run, facts } = await puppetSnapshot(host, system)
+    return [...(run ? [{ path: 'inventories/puppet-last-run.json', content: run }] : []), ...(facts ? [{ path: 'inventories/puppet-facts.json', content: facts }] : [])]
+  } catch (error) {
+    warn(`puppet: ${describe(error)}`)
+    return []
+  }
 }
 
 async function collectFiles(system: System, systemConfig: SystemConfig, config: Config, host: Host, log: Logger, warn: (message: string) => void): Promise<Entry[]> {

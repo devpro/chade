@@ -15,6 +15,19 @@
    echo "$(ls ~/repos | wc -l) repositories in ~/repos"
    ```
 
+2. Start a second one, `api`, a Node.js project on an old version of Express, and install its packages:
+
+   <!-- verify: requires=network timeout=180 expect="4 repositories" -->
+
+   ```bash exec
+   mkdir -p ~/repos/api && cd ~/repos/api && git init -q && \
+   npm init -y > /dev/null && \
+   npm install "express@${EXPRESS_VERSION}" --save-exact --no-fund --no-audit --no-update-notifier --loglevel=error && \
+   echo "node_modules/" > .gitignore && \
+   git add . && git commit -qm "Start the API" && \
+   echo "$(ls ~/repos | wc -l) repositories in ~/repos"
+   ```
+
 ## Configuration
 
 1. Create the store, a git repository, and the configuration file:
@@ -57,7 +70,16 @@
 
 ## Snapshot
 
-1. Take the first snapshot:
+1. Give npm a token to publish packages, as a developer does, here a random one:
+
+   ```bash exec
+   npm config set //registry.npmjs.org/:_authToken "npm_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+   ```
+
+   > [!NOTE]
+   > The token lands in `~/.npmrc`, a file chade is about to snapshot: we will see what becomes of it.
+
+2. Take the first snapshot:
 
    <!-- verify: timeout=120 expect="Committed" -->
 
@@ -65,7 +87,7 @@
    chade snapshot
    ```
 
-2. See what the commit holds, one folder for the machine and one for its system:
+3. See what the commit holds, one folder for the machine and one for its system:
 
    <!-- verify: expect="laptop/linux/" -->
 
@@ -73,7 +95,7 @@
    git -C ~/system-snapshots show --stat --format="%s%n"
    ```
 
-3. Look for the npm token in the store:
+4. Look for the npm token in the store:
 
    <!-- verify: expect="_authToken=xxx" -->
 

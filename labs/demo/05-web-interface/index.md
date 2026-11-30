@@ -18,6 +18,10 @@
 
 1. [The **Repositories** page](:action:ui.repositories) lists the repositories under `~/repos`: the branch, the commits ahead and behind the remote, the files changed, the last commit.
    The mark of the remote tells GitHub from a repository with no remote.
+   A chip for each technology, Node.js for `api`, keeps the repositories that have it.
+
+   > [!TIP]
+   > `r` opens a search over the repositories from any page, and Pull or Push shows beside a branch behind or ahead of its upstream.
 
 2. Start some work in `Hello-World`, a change not committed yet:
 

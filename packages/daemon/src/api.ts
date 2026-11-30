@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { runAction, type ActionRequest } from './actions.js'
+import { checkDataChange, runAction, type ActionRequest, type DataChange } from './actions.js'
 import { branchLoss, repositoryDetail, repositoryDiff, repositoryFilePatch } from './history.js'
 import { existsSync } from 'node:fs'
 import { pathKey, readChecks, readRepositories, type IstarciServer, type RepositoryCheck } from './istarci.js'
@@ -30,6 +30,8 @@ export interface ApiOptions {
   logs?: () => Promise<LogLine[]>
   // Where IstarCI answers on this machine, asked at each call, and absent when it is not set up.
   istarci?: () => Promise<IstarciServer | undefined>
+  // writes the data of the machine into the store, and stays absent on a server that cannot write it
+  provision?: (change: DataChange) => Promise<string>
   run: Run
 }
 
@@ -56,6 +58,18 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
         listing = undefined
       })
       return { version: options.version, ...(await listing) }
+    },
+    // writes the data only, and gives the commands, because chade never changes the system
+    provision: async (body) => {
+      if (!options.provision) throw new RequestError(404, 'this server writes no data of provisioning')
+      const change = checkDataChange(await options.inventory?.read(), body)
+      if (busy.has('provisioning')) throw new RequestError(409, 'the data of provisioning is being written')
+      busy.add('provisioning')
+      try {
+        return { output: await options.provision(change), commands: change.provisioning.commands }
+      } finally {
+        busy.delete('provisioning')
+      }
     },
     action: async (body) => {
       if (typeof body !== 'object' || body === null) throw new RequestError(400, 'the request names a repository and an action')

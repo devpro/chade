@@ -45,6 +45,14 @@ export class Windows {
     return expanded
   }
 
+  // translates a path of WSL, because Puppet on Windows reads the store through this path
+  async windowsPath(path: string): Promise<string> {
+    if (this.native) return path
+    const result = await this.run('wslpath', ['-w', path])
+    if (result.code !== 0) throw new Error(`wslpath cannot translate ${path}: ${result.stderr.trim()}`)
+    return result.stdout.trim()
+  }
+
   // The path the files are read through, the Windows path itself when chade runs on Windows.
   async linuxPath(windowsPath: string): Promise<string> {
     if (this.native) return windowsPath

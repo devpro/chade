@@ -228,8 +228,8 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.equal(calls.some((call) => call.includes('@corp/private') || call.includes('never')), false)
   assert.equal(asked.some((url) => url.includes('example.test')), false)
   assert.deepEqual(result.problems.map((problem) => problem.reason.split(',')[0]).sort((a, b) => a.localeCompare(b)), ['1 package(s) not read', 'chade does not read the registry internal.example.test'])
-  // No tool of a repository runs.
-  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'docker', 'dpkg', 'git', 'npm'])
+  // runs no tool of a repository, and asks Puppet only for its module path
+  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'docker', 'dpkg', 'git', 'npm', 'puppet'])
 
   const file = inventoryFile(join(home, 'config.yml'))
   assert.equal(await readInventory(file), undefined)
@@ -237,6 +237,23 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.equal((await readInventory(file))?.tools.length, 4)
   assert.match(renderInventory(result), /flux 2\.9\.2 -> 2\.10\.1[\s\S]*npm a 1\.0\.0 -> 1\.0\.5, fixes 1 known/)
   await assert.rejects(inventory(config, hostOf(home, async (command, args, options) => (command === 'git' ? realRun(command, args, options) : { code: 1, stdout: '', stderr: 'offline' })), { fetch: async () => Promise.reject(new Error('offline')), environment: { path: '', direct: [] } }), /no registry answered/)
+})
+
+test('the text names the copy that does not run, and the data that Puppet does not read', () => {
+  const text = renderInventory({
+    machine: 'm',
+    date: '',
+    tools: [
+      { system: 'linux', name: 'trufflehog', source: 'direct', path: '/home/u/.local/bin/trufflehog', version: '3.100.1', latest: '3.100.1', managed: { engine: 'puppet', desired: '3.100.1' } },
+      { system: 'linux', name: 'trufflehog', source: 'direct', path: '/usr/local/bin/trufflehog', shadowed: true, version: '3.97.9', latest: '3.100.1' },
+    ],
+    dependencies: [],
+    apt: [],
+    problems: [],
+    provisioning: [{ system: 'linux', engine: 'puppet', data: '/s/puppet.yaml', bin: '/home/u/.local/bin', commands: ['noop', 'apply'], desired: { trufflehog: '3.100.1' }, profiles: [], unread: true, istarci: { config: '/home/u/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/trufflehog' }] } }],
+  })
+  assert.match(text, /trufflehog 3\.97\.9 -> 3\.100\.1 \(direct, linux, \/usr\/local\/bin\/trufflehog: another copy runs\)/)
+  assert.match(text, /Puppet does not read the data, as hiera\.yaml is missing beside it: chade provision writes it\n {2}noop\n {2}apply\n {2}IstarCI tip: Puppet does not manage \/usr\/local\/bin\/trufflehog\n/)
 })
 
 test('the configuration of the inventory is checked', () => {

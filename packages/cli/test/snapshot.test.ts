@@ -106,6 +106,26 @@ test('a file taken out of the configuration leaves the snapshot, and diff compar
   assert.doesNotMatch(output, /apt-manual/)
 })
 
+test('the data of provisioning stays through a snapshot, and the last run of Puppet goes beside the inventories', { skip: linuxOnly }, async () => {
+  const module = join(root, 'home', '.puppetlabs', 'etc', 'code', 'modules', 'workstation')
+  await mkdir(join(module, 'data'), { recursive: true })
+  await writeFile(join(module, 'data', 'common.yaml'), 'workstation::versions:\n  trivy: "0.76.2"\n')
+  await writeFile(join(module, 'metadata.json'), '{"name":"devpro-workstation","version":"0.1.0"}')
+  const state = join(root, 'home', '.puppetlabs', 'opt', 'puppet', 'cache', 'state')
+  await mkdir(state, { recursive: true })
+  await writeFile(join(state, 'last_run_report.yaml'), "--- !ruby/object:Puppet::Transaction::Report\ntime: '2026-11-29T19:02:18+01:00'\nstatus: unchanged\nnoop: false\n")
+  const data = join(store, 'TEST-PC', 'linux', 'provisioning', 'puppet.yaml')
+  await mkdir(dirname(data), { recursive: true })
+  await writeFile(data, 'workstation::versions:\n  trivy: "0.76.1"\n')
+  const config: Config = { store, linux: { files: [], inventories: [], repos: [] }, redact: [], cleanup: [] }
+  await snapshot(config, host(), log, { secretScan: false })
+  await snapshot(config, host(), log, { secretScan: false })
+  assert.equal(await readFile(data, 'utf8'), 'workstation::versions:\n  trivy: "0.76.1"\n')
+  const run = JSON.parse(await readFile(join(store, 'TEST-PC', 'linux', 'inventories', 'puppet-last-run.json'), 'utf8'))
+  assert.deepEqual(run, { date: '2026-11-29T18:02:18.000Z', status: 'unchanged', noop: false, total: 0, changed: 0, failed: 0 })
+  assert.deepEqual(warnings, [])
+})
+
 test('a missing file is a warning, and the rest of the snapshot is still taken', { skip: linuxOnly }, async () => {
   const config: Config = { store, linux: { files: ['/no/such/file', '~/.app'], inventories: [], repos: [] }, redact: [], cleanup: [] }
   const result = await snapshot(config, host(), log, { secretScan: false })

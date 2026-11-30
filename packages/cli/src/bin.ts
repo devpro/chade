@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type Inventory } from '@chade/daemon'
+import { checkDataChange, createActions, createApi, startServer, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { planCleanup, renderPlan, runCleanup } from './clean.js'
@@ -20,6 +20,7 @@ import { istarciServer } from './istarci.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
 import { diskUsage, formatBytes, readReport, renderReport, report, reportFile, type Report } from './report.js'
+import { applyData, puppetFiles, writePuppetData } from './puppet.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
@@ -231,6 +232,32 @@ program
   })
 
 program
+  .command('provision')
+  .description('Write the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, from the last inventory, without running Puppet')
+  .option('--system <id>', 'write the data of this system only')
+  .action(async (options: { system?: string }) => {
+    const config = await loadConfig()
+    const host = await detectHost({ machine: config.machine })
+    const saved = await readInventory(inventoryFile(configFile()))
+    if (!saved) throw new Error('no inventory yet, chade inventory makes one')
+    const systems = (saved.provisioning ?? []).map((one) => one.system).filter((one) => options.system === undefined || one === options.system)
+    if (systems.length === 0) throw new Error(`${options.system ?? 'no system'} has no engine of provisioning in the last inventory`)
+    for (const system of systems) {
+      // reads the inventory again for each system, because the write of one system updates the saved inventory
+      const inventory = await readInventory(inventoryFile(configFile()))
+      let change: DataChange
+      try {
+        change = checkDataChange(inventory, { system })
+      } catch (error) {
+        // tells why without a failure, because a system with nothing to write is the usual case
+        log.info((error as Error).message)
+        continue
+      }
+      log.info([`${system}: ${await provision(config, host, change)}`, 'Then run Puppet, the dry run first:', ...change.provisioning.commands.map((command) => `  ${command}`)].join('\n'))
+    }
+  })
+
+program
   .command('clean')
   .description('Run the clean-up steps the configuration lists, after showing them and a confirmation')
   .option('--dry-run', 'show the steps and their commands, without running them')
@@ -270,6 +297,17 @@ function work(host: Host): { report: () => Promise<Report>; scan: () => Promise<
   }
 }
 
+// updates the saved inventory too, so that the page shows the new data before the next inventory
+async function provision(config: Config, host: Host, change: DataChange): Promise<string> {
+  const system = host.systems.find((one) => one.id === change.provisioning.system)
+  if (!system) throw new Error(`${change.provisioning.system} is not a system of this machine`)
+  const output = await writePuppetData(puppetFiles(config.store, host.machine, system.id), change)
+  const file = inventoryFile(configFile())
+  const saved = await readInventory(file)
+  if (saved) await saveInventory(file, applyData(saved, change))
+  return output
+}
+
 // The routes of the server over the repositories and the store of the configuration.
 function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<typeof createApi>; actions: ReturnType<typeof createActions> } {
   const options = {
@@ -289,6 +327,7 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
     },
     logs: async () => readActivity(activityFile(configFile())),
     istarci: async () => istarciServer(homedir()),
+    provision: async (change: DataChange) => provision(await loadConfig(), host, change),
     run,
   }
   return { api: createApi(options), actions: createActions(options) }

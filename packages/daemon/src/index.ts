@@ -1,4 +1,4 @@
-export { ACTIONS, runAction, type ActionRequest } from './actions.js'
+export { ACTIONS, checkDataChange, runAction, type ActionRequest, type DataChange } from './actions.js'
 export { createActions, createApi, type ApiOptions } from './api.js'
 export { parseChangedFiles, type ChangedFile, type FilePatch } from './changes.js'
 export {
@@ -28,15 +28,24 @@ export {
   dependencyOutdated,
   isNewer,
   preRelease,
+  profilesDiffer,
+  toolDrift,
   toolOutdated,
+  toolProposal,
+  toolRefused,
+  VERSION_FORM,
   updateCounts,
   updatesOf,
   type Change,
   type Dependency,
   type DependencyKind,
+  type Engine,
   type InstalledTool,
   type Inventory,
+  type IstarciCheck,
   type Problem,
+  type Provisioning,
+  type ProvisioningRun,
   type ToolSource,
   type Update,
   type UpdateCount,

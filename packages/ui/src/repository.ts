@@ -496,6 +496,24 @@ async function filesOf(current: Loaded, of: string): Promise<Diff> {
   return diff
 }
 
+// The parts of the working tree a file is in, as the panel lists them, a file in conflict being among the files not staged.
+const inStaged = (file: FileChange): boolean => file.staged !== ' ' && file.staged !== 'U'
+const inConflict = (file: FileChange): boolean => file.staged === 'U' || file.unstaged === 'U'
+const inUnstaged = (file: FileChange): boolean => file.unstaged !== ' ' && file.unstaged !== '?' && file.unstaged !== 'U' && file.staged !== 'U'
+const inUntracked = (file: FileChange): boolean => file.unstaged === '?'
+const GROUPS: [string, (file: FileChange) => boolean][] = [
+  ['unstaged', (file) => inUnstaged(file) || inConflict(file)],
+  ['staged', inStaged],
+  ['untracked', inUntracked],
+]
+
+// Where a file of the working tree is now, after it was staged, unstaged, committed or reverted: another part, or none.
+function groupOf(current: Loaded, path: string, from: string): string | undefined {
+  const change = current.changes.find((file) => file.path === path)
+  if (!change) return undefined
+  return GROUPS.find(([name, holds]) => name === from && holds(change))?.[0] ?? GROUPS.find(([, holds]) => holds(change))?.[0]
+}
+
 const fileId = (): string | undefined => shownFile && `${key}\n${shownFile.from}\n${shownFile.path}`
 
 // The changes of the file chosen, in place of the history, until closed.
@@ -508,6 +526,11 @@ async function renderFile(current: Loaded): Promise<void> {
   if (!shown) {
     renderedFile = undefined
     return view.replaceChildren()
+  }
+  // A change of the working tree that is no longer there is followed where the file went, or closed, as an empty view tells nothing.
+  if (!/^[0-9a-f]{40}$/.test(shown.from)) {
+    const group = groupOf(current, shown.path, shown.from)
+    if (group !== shown.from) return location.replace(address({ system: current.repository.system, path: current.repository.path, commit: WORKING_TREE, group, file: group && shown.path }))
   }
   const same = renderedFile === id
   // The changes of a commit stay as they are, with the lines asked and the place scrolled to.
@@ -535,10 +558,10 @@ async function renderFile(current: Loaded): Promise<void> {
 
 async function workingTreeBlocks(current: Loaded): Promise<HTMLElement[]> {
   const created: HTMLElement[] = []
-  const staged = current.changes.filter((file) => file.staged !== ' ' && file.staged !== 'U')
-  const conflicts = current.changes.filter((file) => file.staged === 'U' || file.unstaged === 'U')
-  const unstaged = current.changes.filter((file) => file.unstaged !== ' ' && file.unstaged !== '?' && file.unstaged !== 'U' && file.staged !== 'U')
-  const untracked = current.changes.filter((file) => file.unstaged === '?')
+  const staged = current.changes.filter(inStaged)
+  const conflicts = current.changes.filter(inConflict)
+  const unstaged = current.changes.filter(inUnstaged)
+  const untracked = current.changes.filter(inUntracked)
   created.push(node('h2', 'Uncommitted changes'))
   if (current.changes.length === 0) created.push(node('p', 'The working tree is clean.', 'empty'))
   created.push(...fileList('In conflict', conflicts, 'U'))

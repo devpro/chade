@@ -5,6 +5,7 @@ Keep track of a machine and its git repositories.
 - Commits the configuration of the system into a git repository.
 - Lists every git repository of the machine, with its state and the common git actions.
 - Measures what takes disk and memory, and how to clean it.
+- Finds the vulnerable and malicious packages on the disk, and what has a newer version.
 
 ---
 
@@ -13,8 +14,9 @@ Keep track of a machine and its git repositories.
 - A new laptop, or a reinstalled one: what was configured on the old one, and which packages were there?
 - Dozens of repositories: which one has work not committed, not pushed, or behind its remote?
 - A disk that fills up, on WSL a virtual disk that never shrinks: what takes the room?
+- Packages installed months ago: which ones have a known vulnerability, and which tools are behind?
 
-> One command line tool and one local web page answer all three.
+> One command line tool and one local web page answer all four.
 
 ---
 
@@ -27,14 +29,16 @@ Keep track of a machine and its git repositories.
 
 ## Commands
 
-Command          | Effect
------------------|----------------------------------------------------------------
-`chade init`     | Writes the configuration and creates the store
-`chade discover` | Lists the configuration files present on the system
-`chade snapshot` | Collects, masks the secrets, scans, and commits
-`chade diff`     | Compares the last snapshot with the previous one
-`chade ui`       | Opens the web interface
-`chade report`   | Measures disk and memory, and suggests what to clean
+Command           | Effect
+------------------|--------------------------------------------------------------------------
+`chade init`      | Writes the configuration and creates the store
+`chade discover`  | Lists the configuration files present on the system
+`chade snapshot`  | Collects, masks the secrets, scans, and commits
+`chade diff`      | Compares the last snapshot with the previous one
+`chade ui`        | Opens the web interface
+`chade report`    | Measures disk and memory, and suggests what to clean
+`chade scan`      | Reads the packages on the disk for vulnerabilities and malicious packages
+`chade inventory` | Lists the tools and the dependencies with a newer version
 
 ---
 
@@ -49,9 +53,10 @@ Command          | Effect
 
 ## This demo
 
-A fresh Debian laptop, with two repositories cloned from GitHub and one of its own:
+A fresh Debian laptop, with two repositories cloned from GitHub and two of its own:
 
 1. The first snapshot.
 2. A change on the machine, and its diff.
 3. The web interface: the repositories, a branch and a commit, the store.
-4. The report.
+4. The scan and the updates.
+5. The report.

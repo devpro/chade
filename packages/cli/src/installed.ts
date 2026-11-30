@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
 import { access, constants, readdir, realpath, stat } from 'node:fs/promises'
-import { dirname, posix } from 'node:path'
-import type { InstalledTool, Inventory, Problem } from '@chade/daemon'
+import { dirname, join, posix } from 'node:path'
+import type { InstalledTool, Inventory, Problem, Provisioning } from '@chade/daemon'
 import { NOT_FOUND } from './exec.js'
 import { readGoBuild } from './gobinary.js'
+import { homeOf, managedPath } from './puppet.js'
 import type { Latest, Registries } from './registries.js'
 import type { Host, System } from './system.js'
 import { versionOf } from './tools.js'
@@ -41,6 +42,7 @@ const CATALOG: Record<string, Known> = {
   k9s: { github: 'derailed/k9s' },
   kind: { github: 'kubernetes-sigs/kind' },
   kubectl: { github: 'kubernetes/kubernetes', note: 'kubectl supports clusters of one minor version older or newer' },
+  'kubectl-oidc_login': { github: 'int128/kubelogin', version: ['--version'] },
   kubeseal: { github: 'bitnami/sealed-secrets', note: 'Use the version of the controller of the cluster' },
   kustomize: { github: 'kubernetes-sigs/kustomize', prefix: 'kustomize/' },
   node: { version: ['--version'] },
@@ -50,7 +52,7 @@ const CATALOG: Record<string, Known> = {
   sops: { github: 'getsops/sops' },
   syft: { github: 'anchore/syft' },
   task: { github: 'go-task/task' },
-  terraform: { github: 'hashicorp/terraform' },
+  terraform: { github: 'hashicorp/terraform', version: ['version'] },
   tofu: { github: 'opentofu/opentofu' },
   trivy: { github: 'aquasecurity/trivy' },
   trufflehog: { github: 'trufflesecurity/trufflehog', version: ['--version'] },
@@ -152,10 +154,12 @@ async function aptState(host: Host, system: System): Promise<Inventory['apt'][nu
   return { system: system.id, upgradable: list.stdout.split('\n').filter((line) => line.includes('[upgradable from')).length, ...(stamp ? { date: stamp.mtime.toISOString() } : {}) }
 }
 
-async function installedVersion(host: Host, one: Found, known: Known | undefined, embedded: string | undefined): Promise<string | undefined> {
+// asks the tool only when its build gives no release, because some release builds record (devel) or a pseudo-version, terraform and kubelogin for instance
+async function installedVersion(host: Host, path: string, known: Known | undefined, embedded: string | undefined): Promise<string | undefined> {
   if (embedded !== undefined) return embedded
   if (!known?.version) return undefined
-  const result = await host.run(one.path, known.version, { cwd: host.home, timeoutMs: 20_000 })
+  // disables the check of terraform for a newer version, because the registries give it
+  const result = await host.run(path, known.version, { cwd: host.home, timeoutMs: 20_000, env: { CHECKPOINT_DISABLE: '1' } })
   // A tool writes its version with a prefix of its own, go1.27.3 or jq-1.8.1 for instance.
   const text = `${result.stdout}\n${result.stderr}`.replace(/\b(?:go|jq-)(?=\d)/g, '').replace(/\((?=v?\d)/g, ' ')
   const version = versionOf(text)
@@ -182,7 +186,7 @@ async function readTool(host: Host, system: System, one: Found, extra: Record<st
   if (apt) return { ...tool, source: 'apt', package: apt }
   if (one.real.includes('/.nvm/versions/node/')) tool.source = 'nvm'
   const build = await readGoBuild(one.real)
-  tool.version = await installedVersion(host, one, known, build?.version)
+  tool.version = await installedVersion(host, one.path, known, build?.version)
   try {
     const latest = await newest(one.name, tool.version, known, build?.module, registries)
     if (latest) Object.assign(tool, { latest: latest.version, url: latest.url })
@@ -274,3 +278,27 @@ export async function windowsTools(host: Host, system: System): Promise<ToolResu
 }
 
 export type ExtraTools = Record<string, Known>
+
+// reads the copies of the module in the profile, because winget lists only its own tools, and only the outdated ones
+export async function windowsManaged(host: Host, system: System, provisioning: Provisioning, extra: ExtraTools, registries: Registries): Promise<InstalledTool[]> {
+  const home = await homeOf(host, system)
+  if (!home) return []
+  const tools: InstalledTool[] = []
+  for (const name of Object.keys(provisioning.desired).sort((a, b) => a.localeCompare(b))) {
+    const file = join(home.read, '.local', 'bin', `${name}.exe`)
+    if (!existsSync(file)) continue
+    const known = [extra, CATALOG].find((entries) => Object.hasOwn(entries, name))?.[name]
+    // reads the version in the file first, because a run of a Windows program from WSL is slow
+    const build = await readGoBuild(file)
+    const version = await installedVersion(host, file, known, build?.version)
+    const tool: InstalledTool = { system: system.id, name, source: 'direct', path: managedPath(provisioning, name), ...(version ? { version } : {}) }
+    try {
+      const latest = await newest(name, tool.version, known, build?.module, registries)
+      if (latest) Object.assign(tool, { latest: latest.version, url: latest.url })
+    } catch (error) {
+      tool.note = message(error)
+    }
+    tools.push(tool)
+  }
+  return tools
+}

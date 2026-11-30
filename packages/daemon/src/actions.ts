@@ -1,4 +1,5 @@
 import { aloneIn, BRANCHES, parseBranches, parseChanges, UNPUSHED, type Branch } from './history.js'
+import { profilesDiffer, toolProposal, type Inventory, type Provisioning } from './inventory.js'
 import { GIT_TIMEOUT_MS, parseStatus, repositoryPath, type Root, type Run } from './repositories.js'
 import { RequestError } from './server.js'
 
@@ -186,6 +187,32 @@ const HANDLERS: Record<Action, (context: Context) => Promise<string>> = {
   commit,
   amend,
   delete: remove,
+}
+
+export interface DataChange {
+  provisioning: Provisioning
+  versions: { tool: string; version: string; current: string }[]
+  // stays absent when the data already gives the profiles of the configuration, so that the writer leaves them as they are
+  profiles?: string[]
+}
+
+// accepts only the managed tools of the last inventory and the newest versions it found, so that a request never writes another key or value into the data
+// takes every newer version of the system for a request without a tool, so that one run of the engine updates them all
+export function checkDataChange(inventory: Inventory | undefined, body: unknown): DataChange {
+  const { system, tool, version } = (typeof body === 'object' && body !== null ? body : {}) as { system?: unknown; tool?: unknown; version?: unknown }
+  if (typeof system !== 'string' || (tool !== undefined && (typeof tool !== 'string' || typeof version !== 'string'))) invalid('the request names a system, and a tool and its version or none')
+  const provisioning = inventory?.provisioning?.find((one) => one.system === system)
+  if (!provisioning) invalid(`${system} has no engine of provisioning in the last inventory`)
+  const managed = (inventory?.tools ?? []).filter((one) => one.system === system && one.managed && (tool === undefined || one.name === tool))
+  if (tool !== undefined && managed.length === 0) invalid(`${String(tool)} is not a tool that the engine manages on ${system}`)
+  const versions = managed.flatMap((one) => {
+    const proposal = toolProposal(one)
+    return proposal && one.managed ? [{ tool: one.name, version: proposal, current: one.managed.desired }] : []
+  })
+  if (tool !== undefined && versions[0]?.version !== version) invalid(`${String(version)} is not the newest version of ${String(tool)} that the last inventory found`)
+  const profiles = tool === undefined && profilesDiffer(provisioning) ? provisioning.wanted : undefined
+  if (versions.length === 0 && !profiles && !provisioning.unread) invalid(`the data of ${system} already gives the newest versions and the profiles of the configuration`)
+  return { provisioning, versions, ...(profiles ? { profiles } : {}) }
 }
 
 // Every value that reaches a git command is checked against what git itself lists, or against a strict form,

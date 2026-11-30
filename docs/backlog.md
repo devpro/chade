@@ -40,6 +40,12 @@ What is left to do, in the order agreed.
 - The versions of the technologies, with the end of their support.
 - A proxy for the requests that chade makes itself.
 
+## Provisioning
+
+- `puppet-workstation` publishes the package of the module with its sha256, and gives the install of OpenVox for the user.
+- `puppet-workstation` includes the profiles of `workstation::profiles`.
+- A profile of `puppet-workstation` for each tool of the source Direct, then for the tools of apt, npm and winget, so that one run of Puppet updates each tool of the inventory.
+
 ## Restore
 
 - Restore scripts generated from a snapshot, `winget import` and `code --install-extension` for instance.

@@ -3,12 +3,12 @@ import { DocsPage } from './pages/DocsPage.js'
 import { shot } from './shot.js'
 
 test('the documentation shows the pages of the repository, with tables, code and the headings of the page @layout', async ({ page, docs }, testInfo) => {
-  await expect(docs.pages).toHaveText(['User guide', 'Commands', 'Configuration', 'Web interface', 'System clean-up', 'Packages and images', 'Inventory', 'Contributor guide'])
+  await expect(docs.pages).toHaveText(['User guide', 'Commands', 'Configuration', 'Web interface', 'System clean-up', 'Packages and images', 'Inventory', 'Provisioning', 'Contributor guide'])
   await expect(docs.title).toHaveText('Chade')
   await expect(page.locator('#machine')).toHaveText('E2E-PC')
   await expect(docs.headings.first()).toHaveText('Requirements')
   // A step of a list keeps the block of code under it, and a table its cells.
-  await expect(docs.article.locator('ol > li').nth(1).locator('pre')).toHaveText('npm install --global @devpro/chade')
+  await expect(docs.article.locator('ol > li').nth(0).locator('pre')).toHaveText('npm install --global @devprofr/chade')
   // An image comes from another site, which the page loads nothing from.
   await expect(docs.article.locator('img')).toHaveCount(0)
   await shot(page, testInfo, 'docs')
@@ -48,4 +48,11 @@ test('what the report advises links to its step in the documentation', async ({ 
   const docs = new DocsPage(page)
   await expect(docs.title).toHaveText('System clean-up')
   await expect(docs.heading('Disk image compaction')).toBeInViewport()
+})
+
+test('the provisioning page says how to install, configure and use Puppet', async ({ page, docs }, testInfo) => {
+  await docs.open('Provisioning')
+  await expect(docs.headings).toHaveText(['How it works', 'Install', 'Configure', 'Use', 'IstarCI', 'Files', 'Develop the module', 'Ansible later'])
+  await expect(docs.article.locator('td code', { hasText: /^provisioning\.linux\.profiles$/ })).toBeVisible()
+  await shot(page, testInfo, 'docs-provisioning')
 })

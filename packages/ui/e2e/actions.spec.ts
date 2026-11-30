@@ -46,8 +46,12 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await expect(work.changes.locator('h3')).toHaveText([/^Staged \(1\)/, /^Not staged \(1\)/])
   await work.unstage('draft.txt')
   await expect(work.part('Untracked')).toHaveText(['draft.txt'])
+  // The changes of a file being read follow it into the index.
+  await work.openFile('README.md')
   await work.stage('README.md')
   await expect(work.part('Staged')).toHaveText(['README.md'])
+  await expect(work.comparison.path).toHaveText('README.md')
+  await expect(work.files.filter({ hasText: 'README.md' })).toHaveClass(/selected/)
   await work.page.getByRole('button', { name: 'Stage all new files' }).click()
   await expect(work.part('Staged')).toHaveText(['README.md', 'draft.txt'])
   await expect(work.commitButton).toBeDisabled()
@@ -56,6 +60,9 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await shot(page, testInfo, 'ready-to-commit')
   await work.commitButton.click()
   await expect(work.notice).toHaveText('Committed')
+  // The file has no change left, so its view closes, with no empty view and no error.
+  await expect(work.comparison.view).toBeHidden()
+  await expect(work.history).toBeVisible()
   // The commit is the newest line of the history, the working tree is clean, and the message box is empty for the next one.
   await expect(work.subjects.first()).toHaveText('mainDescribe the work')
   await expect(work.workingTree).toHaveCount(0)

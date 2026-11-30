@@ -1,12 +1,16 @@
 # chade: agent context
 
-CLI (`@devpro/chade` on GitHub Packages, run as `chade`) and local web interface that keep track of a machine and its git repositories:
+CLI (`@devprofr/chade` on npmjs.org, `@devpro/chade` on GitHub Packages, run as `chade`) and local web interface that keep track of a machine and its git repositories:
 it snapshots the configuration of the system into a git repository, the store, one folder per machine, lists every git repository of the machine, and measures what takes disk and memory.
 
 chade is the tool, never the store: the snapshots live in a repository the user chooses, and nothing in this repository holds them.
 
 `chade ui` opens a local web interface over the git repositories of the machine, the store, the report and the documentation:
 `packages/daemon` is its server, `packages/ui` its page, both bundled into the one published package.
+
+**Every action of the interface is also a command of the CLI**, with the same checks and the same result, and the documentation names that command.
+An action that has no command yet is not finished.
+A git action of a repository page is the git command that the table of git actions in `docs/web-interface.md` gives, and chade adds no command for it.
 
 The interface changes a repository only through the actions of `packages/daemon/src/actions.ts`, where every value given to git is checked against what git itself lists.
 

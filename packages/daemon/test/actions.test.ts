@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
-import { createActions, createApi, RequestError, type Root, type Run } from '../src/index.js'
+import { checkDataChange, createActions, createApi, RequestError, toolProposal, toolRefused, type DataChange, type InstalledTool, type Inventory, type Root, type Run } from '../src/index.js'
 
 const env = {
   ...process.env,
@@ -286,4 +286,46 @@ test('one action runs in a repository at a time', async () => {
   const [first, second] = await Promise.all([status({ action: 'fetch' }), status({ action: 'fetch' })])
   assert.deepEqual([first, second].sort(), [200, 409])
   assert.equal(await status({ action: 'fetch' }), 200)
+})
+
+test('a managed tool is offered only a version that the engine accepts', () => {
+  const helm = (desired: string, known?: string[]): InstalledTool => ({ system: 'linux', name: 'helm', source: 'direct', version: desired, latest: '4.3.2', managed: { engine: 'puppet', desired, ...(known ? { known } : {}) } })
+  assert.equal(toolProposal(helm('3.19.0')), '4.3.2')
+  assert.equal(toolProposal(helm('3.19.0', ['3.19.0', '3.22.1', '3.20.0'])), '3.22.1')
+  assert.equal(toolProposal(helm('3.22.1', ['3.19.0', '3.22.1'])), undefined)
+  assert.equal(toolRefused(helm('4.3.2', ['3.19.0', '3.22.1'])), true)
+  assert.equal(toolRefused(helm('3.22.1', ['3.22.1'])), false)
+  assert.equal(toolRefused(helm('4.3.2')), false)
+})
+
+test('the data of provisioning takes only the newest versions of the managed tools that the last inventory found', async () => {
+  const provisioning = { system: 'linux', engine: 'puppet' as const, data: '/s/puppet.yaml', bin: '/h/.local/bin', commands: ['noop', 'apply'], desired: { trivy: '0.76.1', cosign: '3.1.6' }, profiles: ['base'], wanted: ['base', 'security'] }
+  const inventory: Inventory = {
+    machine: 'm',
+    date: '',
+    tools: [
+      { system: 'linux', name: 'trivy', source: 'direct', version: '0.76.1', latest: '0.76.2', managed: { engine: 'puppet', desired: '0.76.1' } },
+      { system: 'linux', name: 'cosign', source: 'direct', version: '3.1.6', latest: '3.1.6', managed: { engine: 'puppet', desired: '3.1.6' } },
+      { system: 'linux', name: 'helm', source: 'direct', version: '3.19.0', latest: '4.3.2' },
+    ],
+    dependencies: [],
+    apt: [],
+    problems: [],
+    provisioning: [provisioning],
+  }
+  assert.deepEqual(checkDataChange(inventory, { system: 'linux' }), { provisioning, versions: [{ tool: 'trivy', version: '0.76.2', current: '0.76.1' }], profiles: ['base', 'security'] })
+  assert.deepEqual(checkDataChange(inventory, { system: 'linux', tool: 'trivy', version: '0.76.2' }).versions, [{ tool: 'trivy', version: '0.76.2', current: '0.76.1' }])
+  for (const [body, reason] of [
+    [{ system: 'linux', tool: 'trivy', version: '0.77.0' }, /not the newest version of trivy/],
+    [{ system: 'linux', tool: 'helm', version: '4.3.2' }, /helm is not a tool that the engine manages/],
+    [{ system: 'windows' }, /windows has no engine of provisioning/],
+    [{ system: 'linux', tool: 'trivy' }, /names a system/],
+  ] as const) assert.throws(() => checkDataChange(inventory, body), reason)
+  assert.throws(() => checkDataChange({ ...inventory, tools: inventory.tools.slice(1), provisioning: [{ ...provisioning, wanted: ['base'] }] }, { system: 'linux' }), /already gives the newest versions/)
+  // writes only the configuration of Hiera, so that Puppet reads a data written by hand
+  assert.deepEqual(checkDataChange({ ...inventory, tools: inventory.tools.slice(1), provisioning: [{ ...provisioning, wanted: ['base'], unread: true }] }, { system: 'linux' }).versions, [])
+  const written: DataChange[] = []
+  const actions = createActions({ version: '0', machine: 'm', roots: async () => [], store: async () => '/s', report: async () => ({}) as never, inventory: { read: async () => inventory, run: async () => inventory }, provision: async (change) => (written.push(change), 'written'), run: async () => ({ code: 0, stdout: '', stderr: '' }) })
+  assert.deepEqual(await actions.provision({ system: 'linux' }), { output: 'written', commands: ['noop', 'apply'] })
+  assert.equal(written.length, 1)
 })

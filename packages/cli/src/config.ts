@@ -40,6 +40,11 @@ export interface InventoryConfig {
   tools: { name: string; github: string }[]
 }
 
+export interface ProvisioningConfig {
+  linux?: { profiles: string[] }
+  windows?: { profiles: string[] }
+}
+
 export interface Config {
   store: string
   machine?: string
@@ -52,6 +57,7 @@ export interface Config {
   inventory?: InventoryConfig
   // The scan, the inventory and the report run once a day while the server of the web interface runs, unless false.
   daily?: boolean
+  provisioning?: ProvisioningConfig
 }
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
@@ -61,7 +67,7 @@ export function configPath(env: NodeJS.ProcessEnv, home: string): string {
 export function parseConfig(text: string, home: string): Config {
   const raw: unknown = parse(text) ?? {}
   if (!isObject(raw)) throw new Error('the configuration is not a YAML mapping')
-  checkKeys(raw, ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily'], 'the configuration')
+  checkKeys(raw, ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning'], 'the configuration')
   if (typeof raw.store !== 'string' || raw.store === '') throw new Error('store is required, the path of the git repository snapshots are written to')
   const store = expandHome(raw.store, home)
   if (!isAbsolute(store)) throw new Error(`store ${raw.store} is not an absolute path`)
@@ -86,7 +92,25 @@ export function parseConfig(text: string, home: string): Config {
     ...(raw.scan === undefined || raw.scan === null ? {} : { scan: parseScan(raw.scan) }),
     ...(raw.inventory === undefined || raw.inventory === null ? {} : { inventory: parseInventory(raw.inventory) }),
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
+    ...(raw.provisioning === undefined || raw.provisioning === null ? {} : { provisioning: parseProvisioning(raw.provisioning) }),
   }
+}
+
+function parseProvisioning(raw: unknown): ProvisioningConfig {
+  if (!isObject(raw)) throw new Error('provisioning is a mapping of linux and windows')
+  checkKeys(raw, ['linux', 'windows'], 'provisioning')
+  const found: ProvisioningConfig = {}
+  for (const kind of ['linux', 'windows'] as const) {
+    const section = raw[kind]
+    if (section === undefined || section === null) continue
+    if (!isObject(section)) throw new Error(`provisioning.${kind} is a mapping of profiles`)
+    checkKeys(section, ['profiles'], `provisioning.${kind}`)
+    const profiles = stringList(section.profiles, `provisioning.${kind}.profiles`)
+    // accepts only the form of a Puppet class name, because each profile becomes a class of the module
+    for (const profile of profiles) if (!/^[a-z][a-z0-9_]*$/.test(profile)) throw new Error(`provisioning.${kind}.profiles: ${profile} is not a name of lower-case letters, digits and underscores`)
+    found[kind] = { profiles: [...new Set(profiles)] }
+  }
+  return found
 }
 
 function parseDaily(raw: unknown): boolean {
