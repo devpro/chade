@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
+import { posix, win32 } from 'node:path'
 import type { IstarciCheck } from '@chade/daemon'
 import { parse } from 'yaml'
 
@@ -89,6 +90,11 @@ export async function checkIstarci(system: IstarciSystem): Promise<IstarciCheck 
   const known = new Set([...system.reviewed.values()].map((one) => one.tool))
   const notes: IstarciCheck['notes'] = []
   for (const pin of pins) {
+    // checks the path first, because IstarCI refuses a path that is not absolute, ~ included, before it reads the file
+    if (!(system.windows ? win32 : posix).isAbsolute(pin.binary)) {
+      notes.push({ level: 'warning', text: `${pin.binary} is not an absolute path, so IstarCI refuses it` })
+      continue
+    }
     const tool = (pin.binary.split(/[\\/]/).at(-1) ?? '').replace(/\.exe$/i, '')
     const actual = await sha256Of(await system.read(pin.binary))
     const pinned = system.reviewed.get(pin.sha256)

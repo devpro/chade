@@ -73,7 +73,8 @@ test('each pin of IstarCI is compared with the file and with the sha256 of the m
       pin(join(bin, 'cosign'), sha256('cosign')) +
       pin(join(home, 'usr', 'zizmor'), sha256(ZIZMOR_OLD)) +
       pin(join(bin, 'poutine'), sha256('other')) +
-      pin(join(bin, 'trivy'), sha256('trivy')),
+      pin(join(bin, 'trivy'), sha256('trivy')) +
+      pin('~/.local/bin/zizmor', sha256(ZIZMOR_NEW)),
   )
   const notes = (await checkIstarci(system))?.notes.map((note) => `${note.level}: ${note.text}`)
   assert.deepEqual(notes, [
@@ -82,6 +83,7 @@ test('each pin of IstarCI is compared with the file and with the sha256 of the m
     `tip: Puppet does not manage ${join(home, 'usr', 'zizmor')}, which IstarCI runs, and Puppet checks ${bin}/zizmor on each run`,
     `warning: ${join(bin, 'poutine')} differs from its pin, so IstarCI refuses it`,
     `warning: ${join(bin, 'trivy')} does not exist, and IstarCI refuses to run it`,
+    'warning: ~/.local/bin/zizmor is not an absolute path, so IstarCI refuses it',
   ])
 
   // a pin that matches the file, but that no reviewed release gives

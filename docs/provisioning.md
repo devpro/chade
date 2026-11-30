@@ -165,7 +165,7 @@ A sha256 taken from the disk trusts whatever is there, so chade compares each pi
 
 When `~/.istarci/config.yml` exists, `%USERPROFILE%\.istarci\config.yml` on Windows, Check, or `chade inventory`, reads each `binary` with its `sha256`, and gives:
 
-- A warning when IstarCI refuses the binary: the file is missing, or it differs from the pin.
+- A warning when IstarCI refuses the binary: its path is not absolute, `~` included, the file is missing, or it differs from the pin.
   When the file is a version that the module knows, the warning gives the sha256 of the module to pin.
 - A warning when the file matches no version that the module knows: its sha256 must not be pinned.
 - A tip when IstarCI runs a copy that Puppet does not manage, and Puppet checks its own copy on each run.
