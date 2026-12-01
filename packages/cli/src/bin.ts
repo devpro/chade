@@ -20,7 +20,7 @@ import { istarciServer } from './istarci.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
 import { diskUsage, formatBytes, readReport, renderReport, report, reportFile, type Report } from './report.js'
-import { applyData, puppetFiles, writePuppetData } from './puppet.js'
+import { applyData, puppetFiles, runLines, writePuppetData } from './puppet.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
@@ -241,19 +241,20 @@ program
     const saved = await readInventory(inventoryFile(configFile()))
     if (!saved) throw new Error('no inventory yet, chade inventory makes one')
     const systems = (saved.provisioning ?? []).map((one) => one.system).filter((one) => options.system === undefined || one === options.system)
-    if (systems.length === 0) throw new Error(`${options.system ?? 'no system'} has no engine of provisioning in the last inventory`)
+    if (systems.length === 0) throw new Error(`${options.system ?? 'no system'} ${options.system ? 'has no' : 'has an'} engine of provisioning in the last inventory, chade inventory makes a new one`)
     for (const system of systems) {
       // reads the inventory again for each system, because the write of one system updates the saved inventory
       const inventory = await readInventory(inventoryFile(configFile()))
+      const commands = inventory?.provisioning?.find((one) => one.system === system)?.commands ?? []
       let change: DataChange
       try {
         change = checkDataChange(inventory, { system })
       } catch (error) {
-        // tells why without a failure, because a system with nothing to write is the usual case
-        log.info((error as Error).message)
+        // tells why without a failure, and still gives the commands, because data written before may not be applied yet
+        log.info([`${system}: ${(error as Error).message}`, ...runLines(commands)].join('\n'))
         continue
       }
-      log.info([`${system}: ${await provision(config, host, change)}`, 'Then run Puppet, the dry run first:', ...change.provisioning.commands.map((command) => `  ${command}`)].join('\n'))
+      log.info([`${system}: ${await provision(config, host, change)}`, ...runLines(change.provisioning.commands)].join('\n'))
     }
   })
 

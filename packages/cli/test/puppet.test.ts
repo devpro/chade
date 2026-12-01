@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import type { InstalledTool, Inventory, Provisioning } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
 import { NOT_FOUND, type Run } from '../src/exec.js'
-import { applyData, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, writePuppetData } from '../src/puppet.js'
+import { applyData, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, runLines, writePuppetData } from '../src/puppet.js'
 import type { Host } from '../src/system.js'
 
 const linuxOnly = { skip: process.platform === 'win32' }
@@ -65,6 +65,12 @@ test('the commands quote a path for the shell of its system', () => {
     "puppet apply --hiera_config /store/m/linux/provisioning/hiera.yaml -e 'include workstation'",
   ])
   assert.equal(puppetCommands(String.raw`\\wsl.localhost\Ubuntu\my store\hiera.yaml`, 'windows')[1], String.raw`puppet apply --hiera_config "\\wsl.localhost\Ubuntu\my store\hiera.yaml" -e "include workstation"`)
+})
+
+test('the dry run and the run have a label each, so that a copy of one line does not take the other', () => {
+  const [dry, apply] = puppetCommands('/s/hiera.yaml', 'linux')
+  assert.deepEqual(runLines([dry ?? '', apply ?? '']), ['Dry run, which changes nothing:', `  ${dry}`, 'Then the run, which changes the system:', `  ${apply}`])
+  assert.deepEqual(runLines([]), [])
 })
 
 test('only the facts of the module go into the snapshot', () => {
