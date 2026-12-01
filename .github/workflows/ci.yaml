@@ -21,20 +21,20 @@ permissions:
 jobs:
   markup-lint:
     name: Markup
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
 
   git-check:
     name: Git
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-git-check.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-git-check.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
     with:
       paths: ". :(exclude)*.md :(exclude)docs"
-      workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
 
   build-test:
     name: Build & Test
     needs: git-check
     if: needs.git-check.outputs.changed == 'true'
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
     with:
       custom-tests: npm run test:pkg && npm run ui:screenshots && mkdir -p report && cp -r packages/ui/e2e/screenshots report/
       job-name: Build & Test
@@ -44,7 +44,7 @@ jobs:
       sonar-project-key: ${{ vars.SONAR_PROJECT_KEY }}
       sonar-project-name: Chade
       test-script: test:coverage
-      workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
 
@@ -52,7 +52,7 @@ jobs:
     name: Build & Test (Windows)
     needs: git-check
     if: needs.git-check.outputs.changed == 'true'
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
     with:
       custom-tests: npm run test:pkg
       extra-vars: |
@@ -63,4 +63,4 @@ jobs:
       job-name: Build & Test (Windows)
       operating-system: windows-latest
       test-script: test:unit
-      workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
