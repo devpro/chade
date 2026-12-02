@@ -452,6 +452,7 @@ const listed: Inventory = {
       system: 'wsl-ubuntu',
       engine: 'puppet',
       module: '0.1.0',
+      install: { command: 'puppet', path: '/home/e2e/.local/share/gem/ruby/3.2.0/bin/puppet', version: '8.34.0', module: '/home/e2e/.puppetlabs/etc/code/modules', report: '/home/e2e/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml' },
       data: '/home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/puppet.yaml',
       bin: '/home/e2e/.local/bin',
       commands: ['noop', ''].map((mode) => `puppet apply${mode ? ' --noop' : ''} --hiera_config /home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/hiera.yaml -e 'include workstation'`),
@@ -461,14 +462,15 @@ const listed: Inventory = {
       istarci: { config: '/home/e2e/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/gitleaks, which IstarCI runs, and Puppet checks /home/e2e/.local/bin/gitleaks on each run' }] },
       run: { date: new Date(Date.now() - 2 * 3600_000).toISOString(), status: 'unchanged', noop: false, total: 20, changed: 0, failed: 0, engineVersion: '8.34.0' },
     },
-    // a data written by hand, which Puppet does not read before chade writes hiera.yaml beside it
+    // a data written by hand, which Puppet does not read before chade writes hiera.yaml beside it, and a Puppet that a new Command Prompt does not find
     {
       system: 'windows',
       engine: 'puppet',
       module: '0.1.0',
+      install: { command: 'C:\\Ruby32-x64\\bin\\puppet.bat', path: 'C:\\Ruby32-x64\\bin\\puppet.bat', version: '8.34.0', module: 'C:/Users/e2e/.puppetlabs/etc/code/modules', report: 'C:/Users/e2e/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml' },
       data: '/home/e2e/store/E2E-PC/windows/provisioning/puppet.yaml',
       bin: 'C:\\Users\\e2e\\.local\\bin',
-      commands: ['noop', ''].map((mode) => `puppet apply${mode ? ' --noop' : ''} --hiera_config \\\\wsl.localhost\\Ubuntu\\home\\e2e\\store\\E2E-PC\\windows\\provisioning\\hiera.yaml -e "include workstation"`),
+      commands: ['noop', ''].map((mode) => `C:\\Ruby32-x64\\bin\\puppet.bat apply${mode ? ' --noop' : ''} --hiera_config \\\\wsl.localhost\\Ubuntu\\home\\e2e\\store\\E2E-PC\\windows\\provisioning\\hiera.yaml -e "include workstation"`),
       desired: { trivy: '0.76.2' },
       profiles: [],
       unread: true,

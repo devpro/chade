@@ -10,6 +10,7 @@ import { NOT_FOUND, run, type Run } from '../src/exec.js'
 import { snapshot, timestamp, type Logger } from '../src/snapshot.js'
 import type { Host } from '../src/system.js'
 import { Windows } from '../src/windows.js'
+import { fakePuppet } from './puppet-fake.js'
 
 // A Linux host stores its files under their Linux path, which a path of Windows is not.
 const linuxOnly = process.platform === 'win32' && 'a Linux host on Windows'
@@ -30,6 +31,12 @@ const log: Logger = { info: () => {}, warn: (message) => warnings.push(message) 
 const fakeRun: Run = async (command, args, options) => {
   if (command === 'apt-mark') return { code: 0, stdout: 'git\ncurl\n', stderr: '' }
   if (command === 'snap') return { code: NOT_FOUND, stdout: '', stderr: '' }
+  // answers for Puppet, because a Puppet of the machine that runs the tests is not the one of the test
+  if (command === 'ruby' || (command === 'bash' && args[1] === 'command -v puppet') || command.endsWith('/bin/puppet')) {
+    const modulepath = join(root, 'puppet', 'modules')
+    const report = join(root, 'puppet', 'state', 'last_run_report.yaml')
+    return fakePuppet({ path: join(root, 'puppet', 'bin', 'puppet'), shell: 'terminal', modulepath, report, userHome: join(root, 'home') })(command, args, options)
+  }
   if (command === 'wslpath') return { code: 0, stdout: join(drive, args[1].slice(3).replaceAll('\\', '/')), stderr: '' }
   if (command === 'cmd.exe' && args[2] === 'echo') {
     const variables: Record<string, string> = { '%USERPROFILE%': 'C:\\Users\\me', '%TEMP%': 'C:\\Temp' }
@@ -107,11 +114,11 @@ test('a file taken out of the configuration leaves the snapshot, and diff compar
 })
 
 test('the data of provisioning stays through a snapshot, and the last run of Puppet goes beside the inventories', { skip: linuxOnly }, async () => {
-  const module = join(root, 'home', '.puppetlabs', 'etc', 'code', 'modules', 'workstation')
+  const module = join(root, 'puppet', 'modules', 'workstation')
   await mkdir(join(module, 'data'), { recursive: true })
   await writeFile(join(module, 'data', 'common.yaml'), 'workstation::versions:\n  trivy: "0.76.2"\n')
   await writeFile(join(module, 'metadata.json'), '{"name":"devpro-workstation","version":"0.1.0"}')
-  const state = join(root, 'home', '.puppetlabs', 'opt', 'puppet', 'cache', 'state')
+  const state = join(root, 'puppet', 'state')
   await mkdir(state, { recursive: true })
   await writeFile(join(state, 'last_run_report.yaml'), "--- !ruby/object:Puppet::Transaction::Report\ntime: '2026-11-29T19:02:18+01:00'\nstatus: unchanged\nnoop: false\n")
   const data = join(store, 'TEST-PC', 'linux', 'provisioning', 'puppet.yaml')

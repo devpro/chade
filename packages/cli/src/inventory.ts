@@ -27,7 +27,7 @@ import { accepts, dependenciesOf, npmRegistries, usesNugetOrg, type Declared, ty
 import { expandHome } from './paths.js'
 import { newestTag, parseImage, Registries, VERSION, type Fetch, type ImageReference } from './registries.js'
 import { repositoryRoots } from './roots.js'
-import { markManaged, readPuppet } from './puppet.js'
+import { markManaged, readPuppet, runLines } from './puppet.js'
 import { pool } from './scan.js'
 import type { Host } from './system.js'
 
@@ -205,8 +205,11 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
   const extra: ExtraTools = Object.fromEntries((config?.inventory?.tools ?? []).map((tool) => [tool.name, { github: tool.github }]))
   for (const system of host.systems) {
     options.log?.(`${system.id}: reading the tools`)
-    const found = system.kind === 'linux' ? await linuxTools(host, system, options.environment ?? environmentOf(host.home, process.env), extra, registries) : await windowsTools(host, system)
     const provisioning = config ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles).catch(() => undefined) : undefined
+    const environment = options.environment ?? environmentOf(host.home, process.env)
+    // reads the folder of the module too, because its data can move it out of the usual folders
+    const direct = provisioning?.bin && system.kind === 'linux' && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct
+    const found = system.kind === 'linux' ? await linuxTools(host, system, { ...environment, direct }, extra, registries) : await windowsTools(host, system)
     if (provisioning) {
       if (system.kind === 'windows') found.tools.push(...(await windowsManaged(host, system, provisioning, extra, registries)))
       markManaged(found.tools, provisioning)
@@ -261,17 +264,24 @@ function runLine(run: ProvisioningRun | undefined): string {
 
 function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   const managed = tools.filter((tool) => tool.system === one.system && tool.managed)
-  const lines = ['', `${ENGINES[one.engine]} on ${one.system}: module ${one.module ?? 'without a version'}, ${runLine(one.run)}`, `  data: ${one.data}`]
+  const lines = ['', `${ENGINES[one.engine]} on ${one.system}: module ${one.module ?? 'without a version'}, ${runLine(one.run)}`]
+  // tells which copy runs and where it keeps its files, because a gem of the user, a package and a run as root each use other folders
+  if (one.install) lines.push(`  command: ${one.install.command}, version ${one.install.version}`, `  module: ${one.install.module}`, `  last run: ${one.install.report}`)
+  // tells how to type puppet in a terminal, because chade found it in the folder of the gems of Ruby and not on the PATH
+  if (one.install && one.install.command !== 'puppet') lines.push(`  the PATH does not have puppet: add ${one.install.command.replace(/[\\/][^\\/]+$/, '')} to the PATH, as docs/provisioning.md says in Install`)
+  lines.push(`  data: ${one.data}`)
   for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
   for (const tool of managed) {
     const proposal = toolProposal(tool)
+    // explains a newer release that the module does not know yet, because chade provision cannot write it
     if (proposal) lines.push(`  ${tool.name} ${proposal} is ${tool.managed?.known ? 'the newest version that the module knows' : 'released'}: chade provision writes it into the data`)
+    else if (tool.managed?.known && toolOutdated(tool)) lines.push(`  ${tool.name} ${tool.latest} is released, the module knows ${tool.managed.known.join(', ') || 'no version for this system'}: a newer release of the module brings it`)
     if (toolRefused(tool)) lines.push(`  ${tool.name} ${tool.managed?.desired} has no sha256 in the module, and Puppet refuses it: the module knows ${tool.managed?.known?.join(', ') || 'no version for this system'}`)
   }
   const profiles = profilesDiffer(one)
   if (profiles) lines.push(`  the configuration asks for the profiles ${one.wanted?.join(', ')}, the data gives ${one.profiles.join(', ') || 'none'}: chade provision writes them into the data`)
   if (one.unread) lines.push(`  ${ENGINES[one.engine]} does not read the data, as hiera.yaml is missing beside it: chade provision writes it`)
-  if (profiles || one.unread || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...one.commands.map((command) => `  ${command}`))
+  if (profiles || one.unread || managed.some((tool) => toolDrift(tool) || toolProposal(tool))) lines.push(...runLines(one.commands).map((line) => `  ${line}`))
   if (one.istarci?.notes.length === 0) lines.push(`  IstarCI: no warning on ${one.istarci.config}`)
   for (const note of one.istarci?.notes ?? []) lines.push(`  IstarCI ${note.level}: ${note.text}`)
   return lines
@@ -290,8 +300,8 @@ export function renderInventory(value: Inventory): string {
     const copy = tool.shadowed ? `, ${tool.path}: another copy runs` : ''
     lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system}${copy})`)
   }
-  for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
+  for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   const updates = updatesOf(value.dependencies)
   lines.push('', `Dependencies: ${value.dependencies.length}, ${value.dependencies.filter(dependencyOutdated).length} with a newer version`)
   for (const update of updates) {

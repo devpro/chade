@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import type { Scan } from '@chade/daemon'
+import type { Inventory, Provisioning, Scan } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
 import { NOT_FOUND, run as realRun, type Run } from '../src/exec.js'
 import { parseGoBuild } from '../src/gobinary.js'
@@ -228,8 +228,8 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.equal(calls.some((call) => call.includes('@corp/private') || call.includes('never')), false)
   assert.equal(asked.some((url) => url.includes('example.test')), false)
   assert.deepEqual(result.problems.map((problem) => problem.reason.split(',')[0]).sort((a, b) => a.localeCompare(b)), ['1 package(s) not read', 'chade does not read the registry internal.example.test'])
-  // runs no tool of a repository, and asks Puppet only for its module path
-  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'docker', 'dpkg', 'git', 'npm', 'puppet'])
+  // runs no tool of a repository, and asks only bash and Ruby where Puppet is
+  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'bash', 'docker', 'dpkg', 'git', 'npm', 'ruby'])
 
   const file = inventoryFile(join(home, 'config.yml'))
   assert.equal(await readInventory(file), undefined)
@@ -253,7 +253,27 @@ test('the text names the copy that does not run, and the data that Puppet does n
     provisioning: [{ system: 'linux', engine: 'puppet', data: '/s/puppet.yaml', bin: '/home/u/.local/bin', commands: ['noop', 'apply'], desired: { trufflehog: '3.100.1' }, profiles: [], unread: true, istarci: { config: '/home/u/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/trufflehog' }] } }],
   })
   assert.match(text, /trufflehog 3\.97\.9 -> 3\.100\.1 \(direct, linux, \/usr\/local\/bin\/trufflehog: another copy runs\)/)
-  assert.match(text, /Puppet does not read the data, as hiera\.yaml is missing beside it: chade provision writes it\n {2}noop\n {2}apply\n {2}IstarCI tip: Puppet does not manage \/usr\/local\/bin\/trufflehog\n/)
+  assert.match(text, /Puppet does not read the data, as hiera\.yaml is missing beside it: chade provision writes it\n {2}Dry run, which changes nothing:\n {4}noop\n {2}Then the run, which changes the system:\n {4}apply\n {2}IstarCI tip: Puppet does not manage \/usr\/local\/bin\/trufflehog\n/)
+})
+
+test('the text tells which Puppet runs, where its files are, and how to put it on the PATH', () => {
+  const install = { command: '/home/u/.local/share/gem/ruby/3.2.0/bin/puppet', path: '/home/u/.local/share/gem/ruby/3.2.0/bin/puppet', version: '8.34.0', module: '/etc/puppetlabs/code/modules', report: '/opt/puppetlabs/puppet/cache/state/last_run_report.yaml' }
+  const value = (more: Partial<Provisioning>): Inventory => ({
+    machine: 'm',
+    date: '',
+    tools: [{ system: 'linux', name: 'task', source: 'direct', path: '/home/u/.local/bin/task', version: '3.54.0', latest: '3.55.0', managed: { engine: 'puppet', desired: '3.54.0', known: ['3.54.0'] } }],
+    dependencies: [],
+    apt: [{ system: 'linux', upgradable: 2 }],
+    problems: [],
+    provisioning: [{ system: 'linux', engine: 'puppet', data: '/s/puppet.yaml', commands: ['noop', 'apply'], desired: { task: '3.54.0' }, profiles: [], ...more }],
+  })
+  const text = renderInventory(value({ install }))
+  assert.match(text, /command: \/home\/u\/\.local\/share\/gem\/ruby\/3\.2\.0\/bin\/puppet, version 8\.34\.0\n {2}module: \/etc\/puppetlabs\/code\/modules\n {2}last run: \/opt\/puppetlabs\//)
+  assert.match(text, /the PATH does not have puppet: add \/home\/u\/\.local\/share\/gem\/ruby\/3\.2\.0\/bin to the PATH/)
+  assert.match(text, /task 3\.55\.0 is released, the module knows 3\.54\.0: a newer release of the module brings it/)
+  // keeps the line of apt out of the part of Puppet
+  assert.ok(text.indexOf('2 apt package(s)') < text.indexOf('Puppet on linux'))
+  assert.doesNotMatch(renderInventory(value({ install: { ...install, command: 'puppet' } })), /the PATH does not have puppet/)
 })
 
 test('the configuration of the inventory is checked', () => {

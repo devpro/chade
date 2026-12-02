@@ -410,7 +410,8 @@ program
     const saved = await readInventory(inventoryFile(configFile()))
     if (!saved) throw new Error('no inventory yet, chade inventory makes one')
     const systems = (saved.provisioning ?? []).map((one) => one.system).filter((one) => options.system === undefined || one === options.system)
-    if (systems.length === 0) throw new Error(`${options.system ?? 'no system'} ${options.system ? 'has no' : 'has an'} engine of provisioning in the last inventory, chade inventory makes a new one`)
+    // names the cause and the next step, because a new inventory alone does not install Puppet
+    if (systems.length === 0) throw new Error(`the last inventory found no Puppet with the module devpro-workstation on ${options.system ?? 'any system'}: docs/provisioning.md gives the install, then chade inventory finds it`)
     for (const system of systems) {
       // reads the inventory again for each system, because the write of one system updates the saved inventory
       const inventory = await readInventory(inventoryFile(configFile()))

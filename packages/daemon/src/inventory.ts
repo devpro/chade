@@ -42,9 +42,12 @@ export interface Provisioning {
   system: string
   engine: Engine
   module?: string
+  // tells which copy of the engine chade reads, as the engine itself gives it, with each path as the system writes it
+  install?: { command: string; path: string; version: string; module: string; report: string }
   data: string
   // uses the separator of the system, because the inventory compares it with the paths of the tools
-  bin: string
+  // stays absent when the module does not give the folder of its tools
+  bin?: string
   // gives the dry run first, and chade never runs them, because chade never changes the system
   commands: string[]
   desired: Record<string, string>

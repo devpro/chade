@@ -10,14 +10,14 @@ and `control`, the lab itself, whose browser shows the web interface.
 
 chade reads git repositories and commits its snapshots with git.
 
-1. Install Git and `less`, its pager, with the package manager:
+1. Install Git and `less`, its pager, and curl and Ruby for Puppet at the end of the demo, with the package manager:
 
    <!-- verify: requires=network timeout=300 expect="git version 2." -->
 
    ```bash exec target=laptop
    export DEBIAN_FRONTEND=noninteractive && \
    apt-get update -q > /dev/null && \
-   apt-get install -y -q git less > /dev/null && \
+   apt-get install -y -q git less curl ruby ruby-dev libffi-dev g++ make unzip > /dev/null && \
    git --version
    ```
 

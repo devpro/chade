@@ -4,7 +4,7 @@ import { dirname, join, posix } from 'node:path'
 import type { InstalledTool, Inventory, Problem, Provisioning } from '@chade/daemon'
 import { NOT_FOUND } from './exec.js'
 import { readGoBuild } from './gobinary.js'
-import { homeOf, managedPath } from './puppet.js'
+import { managedPath } from './puppet.js'
 import type { Latest, Registries } from './registries.js'
 import type { Host, System } from './system.js'
 import { versionOf } from './tools.js'
@@ -281,17 +281,18 @@ export type ExtraTools = Record<string, Known>
 
 // reads the copies of the module in the profile, because winget lists only its own tools, and only the outdated ones
 export async function windowsManaged(host: Host, system: System, provisioning: Provisioning, extra: ExtraTools, registries: Registries): Promise<InstalledTool[]> {
-  const home = await homeOf(host, system)
-  if (!home) return []
+  if (provisioning.bin === undefined) return []
+  const bin = await host.windows?.linuxPath(provisioning.bin)
+  if (bin === undefined) return []
   const tools: InstalledTool[] = []
   for (const name of Object.keys(provisioning.desired).sort((a, b) => a.localeCompare(b))) {
-    const file = join(home.read, '.local', 'bin', `${name}.exe`)
+    const file = join(bin, `${name}.exe`)
     if (!existsSync(file)) continue
     const known = [extra, CATALOG].find((entries) => Object.hasOwn(entries, name))?.[name]
     // reads the version in the file first, because a run of a Windows program from WSL is slow
     const build = await readGoBuild(file)
     const version = await installedVersion(host, file, known, build?.version)
-    const tool: InstalledTool = { system: system.id, name, source: 'direct', path: managedPath(provisioning, name), ...(version ? { version } : {}) }
+    const tool: InstalledTool = { system: system.id, name, source: 'direct', path: managedPath(provisioning, name) ?? file, ...(version ? { version } : {}) }
     try {
       const latest = await newest(name, tool.version, known, build?.module, registries)
       if (latest) Object.assign(tool, { latest: latest.version, url: latest.url })
