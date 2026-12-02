@@ -80,7 +80,8 @@ Fetch, beside the filter, fetches the repositories the list shows, with the tab,
 
 To make a prompt fail, git runs with `GIT_TERMINAL_PROMPT=0`, and the Git Credential Manager with `credential.interactive=never`.
 OpenSSH runs with `-o BatchMode=yes`, added to `core.sshCommand`, unless `core.sshCommand` names another program, plink for instance.
-For a Windows repository, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, which chade cannot read from WSL.
+For a Windows repository, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, which chade does not read.
+[Linux, Windows and WSL](platforms.md#fetch-and-credentials) gives what changes from one platform to another.
 
 ## A repository
 

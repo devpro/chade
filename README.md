@@ -72,6 +72,7 @@ npm install --global @devpro/chade
 - [System clean-up](docs/cleanup.md)
 - [Packages and images](docs/scan.md)
 - [Web interface](docs/web-interface.md)
+- [Linux, Windows and WSL](docs/platforms.md)
 
 ## License
 

@@ -2,6 +2,7 @@ import cleanup from '../../../docs/cleanup.md'
 import commands from '../../../docs/commands.md'
 import configuration from '../../../docs/configuration.md'
 import inventory from '../../../docs/inventory.md'
+import platforms from '../../../docs/platforms.md'
 import provisioning from '../../../docs/provisioning.md'
 import scan from '../../../docs/scan.md'
 import webInterface from '../../../docs/web-interface.md'
@@ -29,6 +30,7 @@ const pages: Page[] = [
   { slug: 'scan', file: 'docs/scan.md', title: 'Packages and images', source: scan },
   { slug: 'inventory', file: 'docs/inventory.md', title: 'Inventory', source: inventory },
   { slug: 'provisioning', file: 'docs/provisioning.md', title: 'Provisioning', source: provisioning },
+  { slug: 'platforms', file: 'docs/platforms.md', title: 'Linux, Windows and WSL', source: platforms },
   { slug: 'contributing', file: 'CONTRIBUTING.md', title: 'Contributor guide', source: contributing },
 ]
 
