@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { checkDataChange, createActions, createApi, startServer, type DataChange, type Inventory } from '@chade/daemon'
+import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { planCleanup, renderPlan, runCleanup } from './clean.js'
@@ -256,6 +256,21 @@ program
       }
       log.info([`${system}: ${await provision(config, host, change)}`, ...runLines(change.provisioning.commands)].join('\n'))
     }
+  })
+
+program
+  .command('fetch')
+  .description('Fetch the git repositories of the repos folders, side by side, and stop at the first one that asks for credentials')
+  .argument('[paths...]', 'paths of repositories, as the web interface lists them, all of them when none is given')
+  .option('--system <id>', 'fetch the repositories of this system only')
+  .action(async (paths: string[], options: { system?: string }) => {
+    const config = await loadConfig()
+    const host = await detectHost({ machine: config.machine })
+    const { jobs, unknown } = await selectRepositories(await repositoryRoots(config, host), options.system, paths.length > 0 ? paths : undefined)
+    if (unknown.length > 0) throw new Error(`${unknown.join(', ')} ${unknown.length === 1 ? 'is not a repository' : 'are not repositories'} under the repos folders`)
+    const results = await fetchRepositories(jobs, run, { onResult: (result) => console.error(`${result.outcome.padEnd(11)} ${result.system} ${result.name}`) })
+    log.info(fetchReport(results))
+    if (results.some((result) => result.outcome !== 'fetched')) process.exitCode = 1
   })
 
 program

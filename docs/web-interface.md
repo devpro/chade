@@ -64,7 +64,23 @@ A chip for each technology keeps the repositories that have it, and several chip
 The address holds the technologies chosen, so a reload or a copied address shows the same list.
 
 The list reads again every 30 seconds while it is looked at, when its tab comes back to the front, and at Refresh.
-It fetches nothing, so a count behind is the one of the last fetch.
+It fetches nothing by itself, so a count behind is the one of the last fetch.
+
+## Fetch the repositories listed
+
+Fetch, beside the filter, fetches the repositories the list shows, with the tab, the filter, the checkbox and the technologies chosen, then reads the list again.
+`chade fetch <path>...` does the same in a terminal, with the paths the list shows, and `chade fetch` fetches all the repositories, or those of one system with `--system <id>`.
+
+- Each repository runs `git fetch --all --prune`, as Fetch on its page does, four repositories at a time.
+- A credential prompt fails at once, rather than waits for a password, a passphrase or a host key that nobody types.
+- The first repository that asks for credentials stops the fetch: the fetches running end, and no other one starts.
+- A `git fetch` in a terminal, in that repository, gives the credentials, and the next Fetch goes on with the others.
+- The notice in the corner, and the terminal, give the count fetched, then each repository that failed and what git answered.
+- A repository where another action runs is not fetched, and is counted as failed.
+
+To make a prompt fail, git runs with `GIT_TERMINAL_PROMPT=0`, and the Git Credential Manager with `credential.interactive=never`.
+OpenSSH runs with `-o BatchMode=yes`, added to `core.sshCommand`, unless `core.sshCommand` names another program, plink for instance.
+For a Windows repository, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, which chade cannot read from WSL.
 
 ## A repository
 
@@ -94,7 +110,7 @@ Changes  | Message, author and date of the commit chosen, and the list of the fi
 
 ## Git actions
 
-The page of a repository changes it through these actions, and no other, the list of the repositories through its Pull and Push.
+The page of a repository changes it through these actions, and no other, the list of the repositories through its Pull, its Push and its Fetch.
 
 Action      | Where                                      | What git runs                                                                      | Icon
 ------------|--------------------------------------------|------------------------------------------------------------------------------------|-----

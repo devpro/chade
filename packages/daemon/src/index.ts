@@ -1,5 +1,6 @@
 export { ACTIONS, checkDataChange, runAction, type ActionRequest, type DataChange } from './actions.js'
 export { createActions, createApi, type ApiOptions } from './api.js'
+export { batchSsh, fetchReport, fetchRepositories, selectRepositories, type FetchJob, type Fetched, type FetchOptions } from './fetch.js'
 export { parseChangedFiles, type ChangedFile, type FilePatch } from './changes.js'
 export {
   parseBranches,

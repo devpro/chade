@@ -25,6 +25,9 @@ const keyOf = (system: string, path: string): string => `${system}\n${path}`
 type Sync = 'pull' | 'push'
 // The pull or push running, one at a time, kept apart from the rows so that a list drawn again meanwhile still shows it turning.
 let running: { key: string; action: Sync } | undefined
+// The repositories the list shows, which Fetch fetches, and whether that fetch runs.
+let listed: Repository[] = []
+let fetching = false
 
 // What the list offers in one click, only when git would do it: a pull when the branch is behind,
 // a push when it is ahead and not behind, or never pushed while the repository has a remote.
@@ -53,6 +56,36 @@ async function runSync(repository: Repository, action: Sync): Promise<void> {
   document.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: key }))
   await list.reload().catch(() => render())
 }
+
+// Fetches the repositories listed, as chade fetch does with their paths, and reads the list again for the new counts.
+async function fetchListed(): Promise<void> {
+  const targets = listed.filter((repository) => repository.error === undefined)
+  if (fetching || targets.length === 0) return
+  fetching = true
+  render()
+  const count = `${targets.length} ${targets.length === 1 ? 'repository' : 'repositories'}`
+  notify(`Fetching ${count}…`, '', 'running')
+  try {
+    const { output, results } = await post<{ output: string; results: { outcome: string }[] }>('fetch', { system: targets[0].system, paths: targets.map((repository) => repository.path) })
+    const [title, ...rest] = output.split('\n')
+    notify(title, rest.join('\n').trim(), results.every((result) => result.outcome === 'fetched') ? 'done' : 'failed')
+  } catch (error) {
+    notify(refused('fetch'), reason(error), 'failed')
+  }
+  fetching = false
+  await list.reload().catch(() => render())
+}
+
+// The button says how many repositories it fetches, as the filter changes them.
+function renderFetch(): void {
+  const button = element<HTMLButtonElement>('fetch-listed')
+  const count = listed.filter((repository) => repository.error === undefined).length
+  button.disabled = fetching || count === 0
+  button.classList.toggle('running', fetching)
+  button.title = `Fetch the ${count} ${count === 1 ? 'repository' : 'repositories'} listed, and stop at the first one that asks for credentials`
+}
+
+element('fetch-listed').addEventListener('click', () => void fetchListed())
 
 function syncButton(repository: Repository, action: Sync): HTMLButtonElement {
   const busy = running?.key === keyOf(repository.system, repository.path) && running.action === action
@@ -205,10 +238,13 @@ function render(): void {
   if (!route().has('page') && !route().has('path')) keepAddress(addressValues())
   const content = element('content')
   if (state.repositories.length === 0) {
+    listed = []
+    renderFetch()
     content.replaceChildren(node('p', 'No repository found. The repos list of each system, in the configuration, names the folders chade looks into.', 'empty'))
     return
   }
-  const listed = ofSystem.filter((repository) => matches(repository, filter) && (!attention || needsAttention(repository)) && [...wanted].every((id) => repository.technologies?.includes(id)))
+  listed = ofSystem.filter((repository) => matches(repository, filter) && (!attention || needsAttention(repository)) && [...wanted].every((id) => repository.technologies?.includes(id)))
+  renderFetch()
   if (listed.length === 0) {
     content.replaceChildren(node('p', 'No repository matches.', 'empty'))
     return
