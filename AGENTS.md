@@ -39,7 +39,11 @@ CONTRIBUTING.md lists the tasks, `task check` runs what CI runs.
 
 Applies to Markdown, code comments, commit messages and prose in scripts.
 
+- **Natural, simple English, in the style of ASD-STE100.**
 - **A comment says why, not what, and the why is timeless.**
+- **A code comment starts with a verb and lower case, without a dot at the end if a single sentence.**
+  "sets X for Y", "uses X, because Y", "does X, so that Y".
+  Not "Read by X as Y, the Z being W".
 - **One thought per line.**
   Every sentence starts on its own line, can be cut if longer than 240 characters but on a natural break (before "and", "so", ",").
 - **No em dash, no en dash.**

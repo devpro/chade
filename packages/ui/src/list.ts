@@ -25,7 +25,7 @@ const keyOf = (system: string, path: string): string => `${system}\n${path}`
 type Sync = 'pull' | 'push'
 // The pull or push running, one at a time, kept apart from the rows so that a list drawn again meanwhile still shows it turning.
 let running: { key: string; action: Sync } | undefined
-// The repositories the list shows, which Fetch fetches, and whether that fetch runs.
+// keeps the repositories that the list shows, for Fetch, and whether Fetch runs
 let listed: Repository[] = []
 let fetching = false
 
@@ -57,7 +57,7 @@ async function runSync(repository: Repository, action: Sync): Promise<void> {
   await list.reload().catch(() => render())
 }
 
-// Fetches the repositories listed, as chade fetch does with their paths, and reads the list again for the new counts.
+// fetches the repositories that the list shows, as chade fetch does with their paths, and reads the list again to show the new counts
 async function fetchListed(): Promise<void> {
   const targets = listed.filter((repository) => repository.error === undefined)
   if (fetching || targets.length === 0) return
@@ -76,7 +76,7 @@ async function fetchListed(): Promise<void> {
   await list.reload().catch(() => render())
 }
 
-// The button says how many repositories it fetches, as the filter changes them.
+// shows on the button how many repositories it fetches, because the filter changes them
 function renderFetch(): void {
   const button = element<HTMLButtonElement>('fetch-listed')
   const count = listed.filter((repository) => repository.error === undefined).length

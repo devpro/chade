@@ -73,7 +73,7 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
         busy.delete('provisioning')
       }
     },
-    // fetches the repositories the page lists, or all of them, each one locked as an action would lock it
+    // fetches the repositories that the page lists, or all of them, and locks each one as an action does
     fetch: async (body) => {
       const { system, paths } = (typeof body === 'object' && body !== null ? body : {}) as { system?: unknown; paths?: unknown }
       if ((system !== undefined && typeof system !== 'string') || (paths !== undefined && (!Array.isArray(paths) || paths.some((path) => typeof path !== 'string')))) {

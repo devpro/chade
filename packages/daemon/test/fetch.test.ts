@@ -34,7 +34,7 @@ async function git(folder: string, ...args: string[]): Promise<string> {
 
 const separator = process.platform === 'win32' ? '\\' : '/'
 
-// Repositories under repos, each a clone of its own remote, with a commit pushed from another clone that they have not fetched yet.
+// creates repositories that clone their own remote, and pushes a commit from another clone, so that a fetch has something to get
 async function machine(names: string[]): Promise<{ root: Root; work: (name: string) => string }> {
   const folder = await mkdtemp(join(tmpdir(), 'chade-fetch-'))
   const repos = join(folder, 'repos')

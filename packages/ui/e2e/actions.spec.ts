@@ -269,7 +269,7 @@ test('Fetch beside the filter fetches the repositories listed, and the list show
   await repositories.filter('work')
   const fetch = page.getByRole('button', { name: 'Fetch', exact: true }).and(page.locator('#fetch-listed'))
   await expect(fetch).toHaveAttribute('title', /^Fetch the 1 repository listed/)
-  // A remote that takes its time, as a fetch over the network does.
+  // delays the answer, as a fetch over the network does, so that the test sees the button while it turns
   await page.route('**/api/fetch', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 600))
     await route.fallback()
