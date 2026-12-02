@@ -8,14 +8,13 @@
 chade init --store ~/system-snapshots
 ```
 
-`chade init` creates the store and writes the configuration, with every inventory of each system of the machine.
+`chade init` creates the store in the folder of `--store`, a new git repository or a folder in one that exists, and writes the configuration, with every inventory of each system of the machine.
 It lists the configuration files and the folders of git repositories that it finds, and asks to add them.
 
-Option           | Effect
------------------|--------------------------------------------------------------------------------------------------------------
-`--store <path>` | Folder of the store, a new git repository, or a folder in one that exists, required
-`--yes`          | Adds what it finds without asking, for a script
-`--force`        | Writes a new configuration over the one that exists
+Option    | Effect
+----------|----------------------------------------------------
+`--yes`   | Adds what it finds without asking, for a script
+`--force` | Writes a new configuration over the one that exists
 
 Without a terminal and without `--yes`, it adds nothing, and `chade discover --add` adds what it finds later.
 
