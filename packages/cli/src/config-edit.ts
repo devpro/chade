@@ -35,7 +35,7 @@ export const CONFIG_KEYS = [
 ]
 
 // The sections that unset also removes whole.
-const SECTIONS = ['linux', 'windows', 'scan', 'inventory', 'provisioning']
+const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning'])
 
 function listKey(key: string): ListKey | undefined {
   const system = /^(linux|windows)\.(files|inventories|repos)$/.exec(key)
@@ -89,7 +89,7 @@ export function normalizePath(value: string, context: EditContext): string {
 function readDocument(text: string): Document {
   const document = parseDocument(text)
   if (document.errors.length > 0) throw new Error(document.errors[0].message)
-  if (document.contents === null) document.contents = document.createNode({}) as unknown as typeof document.contents
+  document.contents ??= document.createNode({}) as unknown as typeof document.contents
   if (!isMap(document.contents)) throw new Error('the configuration is not a YAML mapping')
   return document
 }
@@ -144,15 +144,29 @@ export interface AddOptions {
   github?: string
 }
 
+// gives the command or the repository of a custom entry, and refuses an option that the list does not take
+function extraOf(list: ListKey, key: string, values: string[], options: AddOptions): string | undefined {
+  if (options.command !== undefined && list.entry !== 'command') throw new Error(`--command applies to a custom entry of the inventories or of cleanup, not to ${key}`)
+  if (options.github !== undefined && list.entry !== 'github') throw new Error(`--github applies to inventory.tools, not to ${key}`)
+  if (list.entry === 'github' && options.github === undefined) throw new Error('a tool of inventory.tools needs --github, its repository, owner/name')
+  const extra = list.entry === 'command' ? options.command : options.github
+  if (extra !== undefined && values.length > 1) throw new Error(`--${list.entry} applies to one ${key} entry at a time`)
+  return extra
+}
+
+// finds a value, or a custom entry by its name
+function indexOf(items: unknown[], list: ListKey, value: string, home: string): number {
+  return items.findIndex((item) => {
+    const name = entryName(item)
+    return name !== undefined && sameValue(list, name, value, home)
+  })
+}
+
 // adds values to a list, and leaves a value already there as it is
 export function addToConfig(text: string, key: string, values: string[], options: AddOptions, context: EditContext): ListChange {
   const list = listOf(key)
   if (values.length === 0) throw new Error(`no value to add to ${key}`)
-  const extra = list.entry === 'command' ? options.command : list.entry === 'github' ? options.github : undefined
-  if (options.command !== undefined && list.entry !== 'command') throw new Error(`--command applies to a custom entry of the inventories or of cleanup, not to ${key}`)
-  if (options.github !== undefined && list.entry !== 'github') throw new Error(`--github applies to inventory.tools, not to ${key}`)
-  if (list.entry === 'github' && extra === undefined) throw new Error('a tool of inventory.tools needs --github, its repository, owner/name')
-  if (extra !== undefined && values.length > 1) throw new Error(`--${list.entry} applies to one ${key} entry at a time`)
+  const extra = extraOf(list, key, values, options)
   const document = readDocument(text)
   const path = key.split('.')
   const parent = parentMap(document, path)
@@ -163,11 +177,7 @@ export function addToConfig(text: string, key: string, values: string[], options
   const unchanged: string[] = []
   for (const raw of values) {
     const value = list.values === 'paths' ? normalizePath(raw, context) : raw
-    const present = seq.items.some((item) => {
-      const name = entryName(item)
-      return name !== undefined && sameValue(list, name, value, context.home)
-    })
-    if (present) {
+    if (indexOf(seq.items, list, value, context.home) !== -1) {
       unchanged.push(value)
       continue
     }
@@ -189,12 +199,7 @@ export function removeFromConfig(text: string, key: string, values: string[], co
   const unchanged: string[] = []
   for (const raw of values) {
     const value = list.values === 'paths' ? normalizePath(raw, context) : raw
-    const index = isSeq(seq)
-      ? seq.items.findIndex((item) => {
-          const name = entryName(item)
-          return name !== undefined && sameValue(list, name, value, context.home)
-        })
-      : -1
+    const index = isSeq(seq) ? indexOf(seq.items, list, value, context.home) : -1
     if (index === -1) {
       unchanged.push(value)
       continue
@@ -239,17 +244,22 @@ function scalarValue(key: (typeof SCALARS)[number], value: string, context: Edit
   return value
 }
 
+function listLine(item: unknown): string {
+  if (isScalar(item)) return String(item.value)
+  if (!isMap(item)) return String(item)
+  const extra = item.get('command') ?? item.get('github')
+  return `${String(item.get('name'))}, ${String(extra)}`
+}
+
 // gives the value of a key as YAML, undefined when it is not set
 export function getFromConfig(text: string, key: string): string | undefined {
-  if (!SECTIONS.includes(key)) knownKey(key)
+  if (!SECTIONS.has(key)) knownKey(key)
   const node = readDocument(text).getIn(key.split('.'), true) as Node | undefined
   if (node === undefined || node === null) return undefined
   if (isScalar(node)) return String(node.value)
   // prints a list one value per line, a custom entry with what it runs
   if (isSeq(node)) {
-    return node.items
-      .map((item) => (isMap(item) ? `${String(item.get('name'))}, ${String(item.get('command') ?? item.get('github'))}` : isScalar(item) ? String(item.value) : String(item)))
-      .join('\n')
+    return node.items.map(listLine).join('\n')
   }
   return String(node).trimEnd()
 }
@@ -257,7 +267,7 @@ export function getFromConfig(text: string, key: string): string | undefined {
 // removes a key, or a whole section, and tells whether it was there
 export function unsetInConfig(text: string, key: string, context: EditContext): { text: string; removed: boolean } {
   if (key === 'store') throw new Error('store is required, chade config set store <path> changes it')
-  if (!SECTIONS.includes(key)) knownKey(key)
+  if (!SECTIONS.has(key)) knownKey(key)
   const document = readDocument(text)
   const path = key.split('.')
   if (!document.hasIn(path)) return { text, removed: false }

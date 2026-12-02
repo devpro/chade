@@ -98,6 +98,28 @@ const NEXT_STEPS = [
   'chade config show prints the configuration, and chade config add adds a file or a folder to it.',
 ].join('\n')
 
+// adds what discover finds to a new configuration, after a confirmation, or at once with --yes
+async function withDiscoveries(text: string, yes: boolean): Promise<string> {
+  // asks only where someone can answer, so that a script gets the same configuration at each run
+  if (!yes && !process.stdin.isTTY) {
+    log.info('chade discover lists the configuration files and the folders of git repositories of this machine, and --add adds them')
+    return text
+  }
+  const config = parseConfig(text, home)
+  const discoveries = await discover(config, await detectHost({ machine: config.machine }))
+  if (found(discoveries) === 0) {
+    log.info('Found no known configuration file nor folder of git repositories, chade config add adds them')
+    return text
+  }
+  log.info(`Found on this machine:\n${renderDiscoveries(discoveries)}`)
+  if (!yes && !(await confirm('Add them to the configuration?', true))) {
+    log.info('Added nothing, chade discover --add adds them later')
+    return text
+  }
+  log.info(`Added ${found(discoveries)} files and folders`)
+  return addDiscoveries(text, discoveries)
+}
+
 program
   .command('init')
   .description('Create the store, a git repository, find the configuration files and the folders of git repositories of this machine, and write the configuration')
@@ -120,24 +142,7 @@ program
       await git(run, store, ['init', '--quiet', '--initial-branch=main'])
       log.info(`Created the store ${store}, a new git repository, where each snapshot is a commit`)
     }
-    let text = initialConfig(normalizePath(store, editContext()), systemKinds())
-    // asks only where someone can answer, so that a script gets the same configuration at each run
-    const interactive = Boolean(process.stdin.isTTY)
-    if (options.yes || interactive) {
-      const config = parseConfig(text, home)
-      const discoveries = await discover(config, await detectHost({ machine: config.machine }))
-      if (found(discoveries) === 0) log.info('Found no known configuration file nor folder of git repositories, chade config add adds them')
-      else {
-        log.info(`Found on this machine:\n${renderDiscoveries(discoveries)}`)
-        if (options.yes || (await confirm('Add them to the configuration?', true))) {
-          text = addDiscoveries(text, discoveries)
-          log.info(`Added ${found(discoveries)} files and folders`)
-        }
-        else log.info('Added nothing, chade discover --add adds them later')
-      }
-    } else {
-      log.info('chade discover lists the configuration files and the folders of git repositories of this machine, and --add adds them')
-    }
+    const text = await withDiscoveries(initialConfig(normalizePath(store, editContext()), systemKinds()), Boolean(options.yes))
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, text)
     log.info(`Wrote ${file}`)
@@ -202,7 +207,9 @@ program
 function isMissing(key: string, value: string): boolean {
   if (!/\.(files|repos)$/.test(key) && key !== 'inventory.skip') return false
   const native = process.platform === 'win32'
-  if (key.startsWith('linux.') ? native : key.startsWith('windows.') ? !native || !/^[A-Za-z]:/.test(value) : !(native ? /^[A-Za-z]:/ : /^[/~]/).test(value)) return false
+  // a path of the other system, or one with a variable of Windows, is not read here
+  const readable = native ? /^[A-Za-z]:/.test(value) : /^[/~]/.test(value)
+  if (!readable || key.startsWith(native ? 'linux.' : 'windows.')) return false
   return !existsSync(expandHome(value, home))
 }
 
@@ -283,7 +290,8 @@ configCommand
       if (!(await repositoryRoot(run, store))) throw new Error(`${store} is in no git repository, chade init --force --store ${values[0]} creates a new store`)
     }
     await writeConfigText(setInConfig(await readConfigText(), key, values, editContext()))
-    log.info(`Set ${key}${values.length > 0 ? ` to ${values.join(', ')}` : ' to an empty list'}`)
+    const shown = values.length > 0 ? values.join(', ') : 'an empty list'
+    log.info(`Set ${key} to ${shown}`)
   })
 
 configCommand
