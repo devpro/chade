@@ -29,7 +29,7 @@
 
 ```bash
 npm install --global @devprofr/chade
-chade init
+chade init --store ~/system-snapshots
 chade snapshot
 chade ui
 ```

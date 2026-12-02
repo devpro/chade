@@ -5,15 +5,15 @@
 ## Create it
 
 ```bash
-chade init
+chade init --store ~/system-snapshots
 ```
 
 `chade init` creates the store and writes the configuration, with every inventory of each system of the machine.
 It lists the configuration files and the folders of git repositories that it finds, and asks to add them.
 
 Option           | Effect
------------------|-----------------------------------------------------------------------------------------------------------
-`--store <path>` | Folder of the store, `~/system-snapshots` by default, a new git repository, or a folder in one that exists
+-----------------|--------------------------------------------------------------------------------------------------------------
+`--store <path>` | Folder of the store, a new git repository, or a folder in one that exists, asked in a terminal when not given
 `--yes`          | Adds what it finds without asking, for a script
 `--force`        | Writes a new configuration over the one that exists
 

@@ -30,15 +30,16 @@
 
 ## Configuration
 
-1. Create the store, a git repository, and the configuration file:
+1. Create the store in `~/system-snapshots`, a new git repository where each snapshot is a commit, and the configuration file:
 
    <!-- verify: expect="Wrote " -->
 
    ```bash exec
-   chade init --yes
+   chade init --store ~/system-snapshots --yes
    ```
 
    > [!NOTE]
+   > `--store` names the folder of the store, which can also be a folder in a git repository that exists.
    > chade finds the configuration files of the machine and the folder of the repositories, `~/repos`, and adds them to the configuration.
    > In a terminal, `chade init` alone asks before it adds them, and `--yes` adds them without asking.
 

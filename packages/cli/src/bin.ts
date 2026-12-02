@@ -98,6 +98,16 @@ const NEXT_STEPS = [
   'chade config show prints the configuration, and chade config add adds a file or a folder to it.',
 ].join('\n')
 
+// asks for the folder of the store, which has no default, because the store is the choice of the user
+async function askStore(): Promise<string> {
+  if (!process.stdin.isTTY) throw new Error('--store is required, the folder of the store, a new git repository or a folder in one')
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  const answer = (await prompt.question('Folder of the store, a new git repository or a folder in one: ')).trim()
+  prompt.close()
+  if (answer === '') throw new Error('no folder given for the store, chade init --store <path> gives it')
+  return answer
+}
+
 // adds what discover finds to a new configuration, after a confirmation, or at once with --yes
 async function withDiscoveries(text: string, yes: boolean): Promise<string> {
   // asks only where someone can answer, so that a script gets the same configuration at each run
@@ -123,15 +133,15 @@ async function withDiscoveries(text: string, yes: boolean): Promise<string> {
 program
   .command('init')
   .description('Create the store, a git repository, find the configuration files and the folders of git repositories of this machine, and write the configuration')
-  .option('--store <path>', 'folder the snapshots are written to, a git repository or a folder in one', '~/system-snapshots')
+  .option('--store <path>', 'folder the snapshots are written to, a new git repository or a folder in one, asked in a terminal when not given')
   .option('--yes', 'add what is found to the configuration without asking')
   .option('--force', 'overwrite an existing configuration')
-  .action(async (options: { store: string; yes?: boolean; force?: boolean }) => {
+  .action(async (options: { store?: string; yes?: boolean; force?: boolean }) => {
     const file = configFile()
     // This check prevents damage to other files when the path is incorrect.
     if (!/\.ya?ml$/i.test(file)) throw new Error(`${file} is not a .yml or .yaml file`)
     if (existsSync(file) && !options.force) throw new Error(`${file} already exists, chade config show prints it, and --force writes a new one`)
-    const store = resolve(expandHome(options.store, home))
+    const store = resolve(expandHome(options.store ?? (await askStore()), home))
     const root = await repositoryRoot(run, store)
     if (root) {
       await mkdir(store, { recursive: true })

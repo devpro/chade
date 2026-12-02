@@ -32,10 +32,11 @@ Command line tool and local web interface to get insights on one machine and man
 2. Create the store and the configuration:
 
    ```bash
-   chade init
+   chade init --store ~/system-snapshots
    ```
 
-   chade creates the store, `~/system-snapshots`, a git repository that keeps one commit for each snapshot.
+   `--store` names the folder of the store, a git repository that keeps one commit for each snapshot, in any folder.
+   chade creates the repository, or uses a folder in a repository that exists.
    It then lists the configuration files and the folders of git repositories that it finds on the machine, and asks to add them to the configuration.
 
 3. Take the first snapshot, then open the web interface:

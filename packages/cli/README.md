@@ -12,12 +12,12 @@ chade never changes the system, and changes a git repository only when asked in 
 
 ```bash
 npm install --global @devprofr/chade
-chade init
+chade init --store ~/system-snapshots
 chade snapshot
 chade ui
 ```
 
-`chade init` creates the store, `~/system-snapshots`, and asks to add the configuration files and the folders of git repositories that it finds.
+`chade init` creates the store in the folder that `--store` names, and asks to add the configuration files and the folders of git repositories that it finds.
 `chade config` changes the configuration later, `chade config add linux.repos ~/work` for instance.
 
 ## Documentation
