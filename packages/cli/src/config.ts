@@ -60,6 +60,12 @@ export interface Config {
   provisioning?: ProvisioningConfig
 }
 
+// The JSON Schema of the configuration, which an editor and yamlctl read from the first line of the file.
+export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
+
+// The keys of the top level, which the schema also lists.
+export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning']
+
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
   return env.CHADE_CONFIG ?? join(home, '.chade', 'config.yml')
 }
@@ -67,7 +73,7 @@ export function configPath(env: NodeJS.ProcessEnv, home: string): string {
 export function parseConfig(text: string, home: string): Config {
   const raw: unknown = parse(text) ?? {}
   if (!isObject(raw)) throw new Error('the configuration is not a YAML mapping')
-  checkKeys(raw, ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning'], 'the configuration')
+  checkKeys(raw, TOP_KEYS, 'the configuration')
   if (typeof raw.store !== 'string' || raw.store === '') throw new Error('store is required, the path of the git repository snapshots are written to')
   const store = expandHome(raw.store, home)
   if (!isAbsolute(store)) throw new Error(`store ${raw.store} is not an absolute path`)
@@ -196,11 +202,11 @@ function parseSystem(raw: unknown, kind: Kind): SystemConfig | undefined {
 
 // A section for each system the run captures, in the order of the systems.
 export function initialConfig(store: string, kinds: Kind[]): string {
-  const lines = ['# chade configuration, documented on the Docs page of chade ui', `store: ${store}`]
+  const lines = [`# yaml-language-server: $schema=${SCHEMA_URL}`, '# chade configuration, changed with chade config, documented on the Docs page of chade ui', `store: ${store}`]
   for (const kind of (['linux', 'windows'] as const).filter((known) => kinds.includes(known))) {
     lines.push(
       `${kind}:`,
-      '  # chade discover suggests the files present on this system',
+      `  # chade discover --add adds the files and the folders of repositories found, chade config add ${kind}.files <path> one file`,
       '  files: []',
       `  inventories: [${INVENTORIES[kind].map((inventory) => inventory.name).join(', ')}]`,
       '  repos: []',

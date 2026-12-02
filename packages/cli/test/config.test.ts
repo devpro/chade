@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { configPath, initialConfig, parseConfig } from '../src/config.js'
+import { STEP_NAMES } from '../src/clean.js'
+import { configPath, initialConfig, parseConfig, SCHEMA_URL, TOP_KEYS } from '../src/config.js'
+import { INVENTORIES } from '../src/inventories.js'
 
 const home = '/home/me'
 
@@ -58,4 +61,18 @@ test('the configuration written by init reads back, with a section for each syst
 test('CHADE_CONFIG moves the configuration file', () => {
   assert.equal(configPath({}, home), join(home, '.chade', 'config.yml'))
   assert.equal(configPath({ CHADE_CONFIG: '/tmp/c.yml' }, home), '/tmp/c.yml')
+})
+
+test('the schema gives the keys and the names that the parser accepts', async () => {
+  const schema = JSON.parse(await readFile(new URL('../schema/config.schema.json', import.meta.url), 'utf8')) as {
+    $id: string
+    properties: Record<string, unknown>
+    $defs: Record<string, { enum?: string[] }>
+  }
+  assert.equal(schema.$id, SCHEMA_URL)
+  assert.deepEqual(Object.keys(schema.properties), TOP_KEYS)
+  assert.deepEqual(schema.$defs.linuxInventory.enum, INVENTORIES.linux.map((inventory) => inventory.name))
+  assert.deepEqual(schema.$defs.windowsInventory.enum, INVENTORIES.windows.map((inventory) => inventory.name))
+  assert.deepEqual(schema.$defs.cleanupStep.enum, STEP_NAMES)
+  assert.ok(initialConfig('/s', ['linux']).startsWith(`# yaml-language-server: $schema=${SCHEMA_URL}\n`))
 })

@@ -126,9 +126,6 @@ chade is published on npmjs.org as `@devprofr/chade`.
    npm install --global "@devprofr/chade@${CHADE_VERSION}" --no-fund --no-update-notifier
    ```
 
-   > [!NOTE]
-   > The same package is on GitHub Packages as `@devpro/chade`, for a machine that cannot install from npmjs.org, with a GitHub token that has the `read:packages` scope.
-
 2. Check the version:
 
    <!-- verify: expect="0." -->

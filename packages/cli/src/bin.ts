@@ -13,7 +13,8 @@ import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopD
 import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, type Config } from './config.js'
 import { single, startDaily } from './daily.js'
 import { diff } from './diff.js'
-import { discover } from './discover.js'
+import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
+import { discover, type Discovery } from './discover.js'
 import { run, runInherit } from './exec.js'
 import { inventory, inventoryFile, readInventory, renderInventory, saveInventory } from './inventory.js'
 import { istarciServer } from './istarci.js'
@@ -57,31 +58,91 @@ async function loadConfig(): Promise<Config> {
   }
 }
 
+const editContext = (): EditContext => ({ home, cwd: process.cwd() })
+
+// asks a question in the terminal, and gives the default answer to an empty line
+async function confirm(question: string, byDefault: boolean): Promise<boolean> {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  const answer = (await prompt.question(`${question} ${byDefault ? '[Y/n]' : '[y/N]'} `)).trim()
+  prompt.close()
+  return answer === '' ? byDefault : /^y(es)?$/i.test(answer)
+}
+
+function found(discoveries: Discovery[]): number {
+  return discoveries.reduce((sum, one) => sum + one.files.length + one.repos.length, 0)
+}
+
+// lists what discover found under the keys that the configuration gives it
+function renderDiscoveries(discoveries: Discovery[]): string {
+  const lines: string[] = []
+  for (const { system, files, repos } of discoveries) {
+    if (files.length > 0) lines.push(`  ${system.kind}.files, configuration files:`, ...files.map((file) => `    ${file}`))
+    if (repos.length > 0) lines.push(`  ${system.kind}.repos, folders of git repositories:`, ...repos.map((repo) => `    ${repo.path}, ${repo.repositories} ${repo.repositories === 1 ? 'repository' : 'repositories'}`))
+  }
+  return lines.join('\n')
+}
+
+function addDiscoveries(text: string, discoveries: Discovery[]): string {
+  let result = text
+  for (const { system, files, repos } of discoveries) {
+    if (files.length > 0) result = addToConfig(result, `${system.kind}.files`, files, {}, editContext()).text
+    if (repos.length > 0) result = addToConfig(result, `${system.kind}.repos`, repos.map((repo) => repo.path), {}, editContext()).text
+  }
+  return result
+}
+
+const NEXT_STEPS = [
+  'Next:',
+  '  chade snapshot   commits the first snapshot of this machine into the store',
+  '  chade ui         opens the web interface',
+  'chade config show prints the configuration, and chade config add adds a file or a folder to it.',
+].join('\n')
+
 program
   .command('init')
-  .description('Write the configuration and create the store, a git repository, when it does not exist')
-  .requiredOption('--store <path>', 'folder the snapshots are written to, a git repository or a folder in one')
+  .description('Create the store, a git repository, find the configuration files and the folders of git repositories of this machine, and write the configuration')
+  .option('--store <path>', 'folder the snapshots are written to, a git repository or a folder in one', '~/system-snapshots')
+  .option('--yes', 'add what is found to the configuration without asking')
   .option('--force', 'overwrite an existing configuration')
-  .action(async (options: { store: string; force?: boolean }) => {
+  .action(async (options: { store: string; yes?: boolean; force?: boolean }) => {
     const file = configFile()
     // This check prevents damage to other files when the path is incorrect.
     if (!/\.ya?ml$/i.test(file)) throw new Error(`${file} is not a .yml or .yaml file`)
-    if (existsSync(file) && !options.force) throw new Error(`${file} already exists, --force overwrites it`)
+    if (existsSync(file) && !options.force) throw new Error(`${file} already exists, chade config show prints it, and --force writes a new one`)
     const store = resolve(expandHome(options.store, home))
     const root = await repositoryRoot(run, store)
     if (root) {
       await mkdir(store, { recursive: true })
       log.info(root === store ? `Using the git repository ${root} as the store` : `Using ${store} as the store, in the git repository ${root}`)
     } else {
-      if (existsSync(store) && readdirSync(store).length > 0) throw new Error(`${store} is neither empty nor in a git repository`)
+      if (existsSync(store) && readdirSync(store).length > 0) throw new Error(`${store} is neither empty nor in a git repository, --store chooses another folder`)
       await mkdir(store, { recursive: true })
       await git(run, store, ['init', '--quiet', '--initial-branch=main'])
-      log.info(`Created the store ${store}, a new git repository`)
+      log.info(`Created the store ${store}, a new git repository, where each snapshot is a commit`)
+    }
+    let text = initialConfig(normalizePath(store, editContext()), systemKinds())
+    // asks only where someone can answer, so that a script gets the same configuration at each run
+    const interactive = Boolean(process.stdin.isTTY)
+    if (options.yes || interactive) {
+      const config = parseConfig(text, home)
+      const discoveries = await discover(config, await detectHost({ machine: config.machine }))
+      if (found(discoveries) === 0) log.info('Found no known configuration file nor folder of git repositories, chade config add adds them')
+      else {
+        log.info(`Found on this machine:\n${renderDiscoveries(discoveries)}`)
+        if (options.yes || (await confirm('Add them to the configuration?', true))) {
+          text = addDiscoveries(text, discoveries)
+          log.info(`Added ${found(discoveries)} files and folders`)
+        }
+        else log.info('Added nothing, chade discover --add adds them later')
+      }
+    } else {
+      log.info('chade discover lists the configuration files and the folders of git repositories of this machine, and --add adds them')
     }
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, initialConfig(store, systemKinds()))
+    await writeFile(file, text)
     log.info(`Wrote ${file}`)
-    log.info('chade discover suggests files for it, and the store keeps system details: its remote, if any, stays private.')
+    log.info('The store keeps details of the system: its remote, if any, stays private.')
+    log.info(NEXT_STEPS)
   })
 
 program
@@ -118,22 +179,122 @@ program
 
 program
   .command('discover')
-  .description('Suggest configuration files that exist on this system and are not in the configuration yet')
-  .action(async () => {
+  .description('List the configuration files and the folders of git repositories of this system that are not in the configuration yet')
+  .option('--add', 'add them to the configuration')
+  .action(async (options: { add?: boolean }) => {
     const config = await loadConfig()
     const host = await detectHost({ machine: config.machine })
     const discoveries = await discover(config, host)
-    if (discoveries.every((discovery) => discovery.files.length === 0)) {
-      log.info('Nothing to add, every known file is already in the configuration')
+    if (found(discoveries) === 0) {
+      log.info('Nothing to add, every known file and folder is already in the configuration')
       return
     }
-    log.info(`# Files to add to ${configFile()}, under the files of their system`)
-    for (const { system, files } of discoveries) {
-      if (files.length === 0) continue
-      log.info(`${system.kind}:\n  files:`)
-      const quoted = system.kind === 'windows' ? files.map((file) => `'${file}'`) : files
-      for (const file of quoted) log.info(`    - ${file}`)
+    log.info(`${options.add ? 'Adding' : 'Not in the configuration yet'}:\n${renderDiscoveries(discoveries)}`)
+    if (!options.add) {
+      log.info('chade discover --add adds them all, chade config add <key> <value> adds one of them')
+      return
     }
+    await writeFile(configFile(), addDiscoveries(await readConfigText(), discoveries))
+    log.info(`Wrote ${configFile()}`)
+  })
+
+// tells a path that is not there, a mistake in its name for instance, where this process can read it without the help of Windows
+function isMissing(key: string, value: string): boolean {
+  if (!/\.(files|repos)$/.test(key) && key !== 'inventory.skip') return false
+  const native = process.platform === 'win32'
+  if (key.startsWith('linux.') ? native : key.startsWith('windows.') ? !native || !/^[A-Za-z]:/.test(value) : !(native ? /^[A-Za-z]:/ : /^[/~]/).test(value)) return false
+  return !existsSync(expandHome(value, home))
+}
+
+async function readConfigText(): Promise<string> {
+  const file = configFile()
+  if (!existsSync(file)) throw new Error(`no configuration at ${file}, chade init creates it`)
+  return readFile(file, 'utf8')
+}
+
+// writes a change of the configuration, which the edit checked with the parser of every command
+async function writeConfigText(text: string): Promise<void> {
+  await writeFile(configFile(), text)
+}
+
+const configCommand = program
+  .command('config')
+  .description('Show or change the configuration, without editing the file')
+  .addHelpText('after', `\nKeys: ${CONFIG_KEYS.join(', ')}\nThe Docs page of chade ui, Configuration, tells what each key does.`)
+
+configCommand
+  .command('show', { isDefault: true })
+  .description('Print the path and the content of the configuration')
+  .action(async () => {
+    const text = await readConfigText()
+    log.info(`# ${configFile()}\n${text.trimEnd()}`)
+  })
+
+configCommand
+  .command('get')
+  .description('Print the value of a key, one line per value of a list, exit code 1 when it is not set')
+  .argument('<key>', 'key to read, store or linux.repos for instance')
+  .action(async (key: string) => {
+    const value = getFromConfig(await readConfigText(), key)
+    if (value === undefined) process.exitCode = 1
+    else if (value !== '') log.info(value)
+  })
+
+configCommand
+  .command('add')
+  .description('Add values to a list of the configuration, such as linux.files or linux.repos')
+  .argument('<key>', 'list to add to, linux.files for instance')
+  .argument('<values...>', 'values to add, paths for files and repos, names for the others')
+  .option('--command <command>', 'command of a custom inventory or of a custom cleanup step, with its name as the value')
+  .option('--github <repository>', 'repository on GitHub, owner/name, of a tool of inventory.tools')
+  .action(async (key: string, values: string[], options: { command?: string; github?: string }) => {
+    const change = addToConfig(await readConfigText(), key, values, options, editContext())
+    if (change.changed.length > 0) await writeConfigText(change.text)
+    for (const value of change.changed) {
+      log.info(`Added ${value} to ${key}`)
+      if (isMissing(key, value)) log.warn(`${value} does not exist on this system, chade reads it once it does`)
+    }
+    for (const value of change.unchanged) log.info(`${value} is already in ${key}`)
+  })
+
+configCommand
+  .command('remove')
+  .description('Remove values from a list of the configuration, a custom entry by its name')
+  .argument('<key>', 'list to remove from, linux.files for instance')
+  .argument('<values...>', 'values to remove')
+  .action(async (key: string, values: string[]) => {
+    const change = removeFromConfig(await readConfigText(), key, values, editContext())
+    if (change.changed.length > 0) await writeConfigText(change.text)
+    for (const value of change.changed) log.info(`Removed ${value} from ${key}`)
+    for (const value of change.unchanged) log.info(`${value} is not in ${key}`)
+    if (change.unchanged.length > 0) process.exitCode = 1
+  })
+
+configCommand
+  .command('set')
+  .description('Give a value to a key, or replace a whole list with the values given, none for an empty list')
+  .argument('<key>', 'key to set, machine or linux.inventories for instance')
+  .argument('[values...]', 'value of the key, or the values of the list')
+  .action(async (key: string, values: string[]) => {
+    if (key === 'store') {
+      if (values.length !== 1) throw new Error('store takes one value')
+      const store = resolve(expandHome(values[0], home))
+      // keeps chade snapshot working, which commits into the store
+      if (!(await repositoryRoot(run, store))) throw new Error(`${store} is in no git repository, chade init --force --store ${values[0]} creates a new store`)
+    }
+    await writeConfigText(setInConfig(await readConfigText(), key, values, editContext()))
+    log.info(`Set ${key}${values.length > 0 ? ` to ${values.join(', ')}` : ' to an empty list'}`)
+  })
+
+configCommand
+  .command('unset')
+  .description('Remove a key, or a whole section such as windows, to go back to the default')
+  .argument('<key>', 'key or section to remove')
+  .action(async (key: string) => {
+    const change = unsetInConfig(await readConfigText(), key, editContext())
+    if (!change.removed) return log.info(`${key} is not set`)
+    await writeConfigText(change.text)
+    log.info(`Removed ${key}`)
   })
 
 program
@@ -280,7 +441,7 @@ program
   .option('--yes', 'run without asking, for a timer or a script')
   .action(async (options: { dryRun?: boolean; yes?: boolean }) => {
     const config = await loadConfig()
-    if (config.cleanup.length === 0) throw new Error(`cleanup in ${configFile()} lists no step, chade report says which ones are worth it`)
+    if (config.cleanup.length === 0) throw new Error('cleanup lists no step, chade report says which ones are worth it, and chade config add cleanup <step> adds one')
     const host = await detectHost({ machine: config.machine })
     const planned = await planCleanup(config.cleanup, host, process.getuid?.() === 0)
     log.info(`Clean-up of ${host.machine}:\n${renderPlan(planned)}`)
@@ -289,10 +450,7 @@ program
     if (!options.yes) {
       // A script without a terminal cannot answer, and a step that removes data never runs on a guess.
       if (!process.stdin.isTTY) throw new Error('no terminal to confirm the clean-up, --yes runs it without asking')
-      const prompt = createInterface({ input: process.stdin, output: process.stdout })
-      const answer = await prompt.question(`Run ${runnable.length} step(s)? [y/N] `)
-      prompt.close()
-      if (!/^y(es)?$/i.test(answer.trim())) return log.info('Nothing was run')
+      if (!(await confirm(`Run ${runnable.length} step(s)?`, false))) return log.info('Nothing was run')
     }
     const disk = process.platform === 'win32' ? 'C:\\' : '/'
     const before = await diskUsage(disk)

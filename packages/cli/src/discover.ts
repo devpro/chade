@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { access, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { findRepositories } from '@chade/daemon'
 import type { Config } from './config.js'
 import { expandHome } from './paths.js'
 import type { Host, System } from './system.js'
@@ -36,9 +37,28 @@ export const WINDOWS_CANDIDATES = [
   String.raw`%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`,
 ]
 
+// Folders where people usually clone their repositories.
+export const LINUX_REPOSITORY_FOLDERS = ['~/repos', '~/projects', '~/src', '~/source', '~/code', '~/git', '~/dev', '~/workspace', '~/work']
+
+export const WINDOWS_REPOSITORY_FOLDERS = [
+  String.raw`%USERPROFILE%\source\repos`,
+  String.raw`%USERPROFILE%\repos`,
+  String.raw`%USERPROFILE%\projects`,
+  String.raw`%USERPROFILE%\src`,
+  String.raw`%USERPROFILE%\code`,
+  String.raw`%USERPROFILE%\git`,
+  String.raw`%USERPROFILE%\dev`,
+]
+
+export interface RepositoryFolder {
+  path: string
+  repositories: number
+}
+
 export interface Discovery {
   system: System
   files: string[]
+  repos: RepositoryFolder[]
 }
 
 // Lines of dpkg --verify are a status like "??5??????", a "c" for a configuration file, then the path, and the 5 says its checksum changed.
@@ -55,7 +75,7 @@ export async function discover(config: Config, host: Host): Promise<Discovery[]>
   for (const system of host.systems) {
     const configured = config[system.kind]?.files ?? []
     const files = system.kind === 'linux' ? await discoverLinux(configured, host) : await discoverWindows(configured, host)
-    discoveries.push({ system, files })
+    discoveries.push({ system, files, repos: await discoverRepos(config[system.kind]?.repos ?? [], system, host) })
   }
   return discoveries
 }
@@ -83,6 +103,25 @@ async function discoverWindows(configured: string[], host: Host): Promise<string
     const expanded = await windows.expand(candidate).catch(() => undefined)
     if (!expanded || isCovered(expanded.toLowerCase(), taken, '\\')) continue
     if (await hasReadableFile(await windows.linuxPath(expanded))) found.push(candidate)
+  }
+  return found
+}
+
+// A folder counts when it holds a git repository where the web interface looks for them.
+async function discoverRepos(configured: string[], system: System, host: Host): Promise<RepositoryFolder[]> {
+  const windows = system.kind === 'windows' ? host.windows : undefined
+  if (system.kind === 'windows' && !windows) return []
+  const separator = windows ? '\\' : '/'
+  const expand = async (path: string): Promise<string | undefined> => (windows ? windows.expand(path).then((one) => one.toLowerCase(), () => undefined) : expandHome(path, host.home))
+  const taken: string[] = []
+  for (const folder of configured) taken.push((await expand(folder)) ?? folder)
+  const found: RepositoryFolder[] = []
+  for (const candidate of windows ? WINDOWS_REPOSITORY_FOLDERS : LINUX_REPOSITORY_FOLDERS) {
+    const expanded = await expand(candidate)
+    if (!expanded || isCovered(expanded, taken, separator)) continue
+    const folder = windows ? await windows.linuxPath(await windows.expand(candidate)) : expanded
+    const repositories = (await findRepositories(folder)).length
+    if (repositories > 0) found.push({ path: candidate, repositories })
   }
   return found
 }

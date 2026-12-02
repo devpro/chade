@@ -12,13 +12,13 @@ chade never changes the system, and changes a git repository only when asked in 
 
 ```bash
 npm install --global @devprofr/chade
-chade init --store ~/system-snapshots
-chade discover
+chade init
 chade snapshot
 chade ui
 ```
 
-The same package is on GitHub Packages as `@devpro/chade`, which `~/.npmrc` reaches with `@devpro:registry=https://npm.pkg.github.com` and `//npm.pkg.github.com/:_authToken=<token>`, the token having the `read:packages` scope.
+`chade init` creates the store, `~/system-snapshots`, and asks to add the configuration files and the folders of git repositories that it finds.
+`chade config` changes the configuration later, `chade config add linux.repos ~/work` for instance.
 
 ## Documentation
 

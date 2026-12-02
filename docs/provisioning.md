@@ -34,7 +34,14 @@ Then Check, on the Updates page, or `chade inventory`, shows the line of Puppet 
 
 ## Configure
 
-The [configuration](configuration.md) of chade gives the profiles of each system:
+The [configuration](configuration.md) of chade gives the profiles of each system, which `chade config` adds:
+
+```bash
+chade config add provisioning.linux.profiles base security
+chade config add provisioning.windows.profiles base
+```
+
+The configuration then holds:
 
 ```yaml
 provisioning:
@@ -158,7 +165,7 @@ puppet module install --ignore-dependencies <clone>/pkg/devpro-workstation-<vers
 ```
 
 A test in a temporary home leaves the gems and the modules of the user as they are, with `HOME`, and `USERPROFILE` on Windows, set to an empty folder for the steps of [Install](#install).
-chade then needs a configuration in this home, `.chade/config.yml`, with a `store` that is a git repository.
+chade then needs a configuration in this home, which `chade init` writes.
 
 ## Ansible later
 

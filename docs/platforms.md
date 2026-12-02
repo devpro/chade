@@ -8,6 +8,7 @@ This page lists what changes from one platform to another, and links to the page
 - On WSL, the machine has two systems, Windows and the distribution, and each one gets its own folder in the store, its own tab and its own tools.
 - The folder of a system in the store is `windows` for the Windows host, the name of the distribution on WSL, and `linux` on Linux, see [configuration](configuration.md).
 - A Windows path in the configuration starts with a drive letter or a variable such as `%USERPROFILE%`, between single quotes.
+- The keys of a system are under its kind, `linux.repos` or `windows.repos`, so `chade config add windows.repos '%USERPROFILE%\source\repos'` adds a folder of Windows, from WSL as well.
 - A custom inventory or a custom clean-up step runs with `sh -c` on Linux and `cmd.exe /c` on Windows.
 
 ## Repositories

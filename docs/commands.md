@@ -3,42 +3,48 @@
 `--config <path>` applies to every command.
 `chade init` writes the configuration only to a `.yml` or `.yaml` file.
 
-Command                     | Effect
-----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-`chade init --store <path>` | Writes the [configuration](configuration.md), creates the store folder, and a git repository when the folder is in none
-`chade discover`            | Prints the known configuration files present on the system and missing from the configuration, and the Debian configuration files changed since their installation
-`chade snapshot`            | Collects, redacts, writes and commits the snapshot
-`chade diff [rev]`          | Compares the last snapshot with the previous one, or with `rev`
-`chade ui`                  | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
-`chade daemon <action>`     | `start`, `stop`, `status` or `run` the server of the web interface
-`chade report`              | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
-`chade clean`               | Runs the `cleanup` steps of the configuration after a confirmation
-`chade scan`                | Reads the packages and container images on the disk for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
-`chade inventory`           | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
-`chade fetch [path...]`     | Fetches the git repositories, all of them or those of the paths, and stops at the first one that asks for credentials, see [web interface](web-interface.md#fetch-the-repositories-listed)
-`chade provision`           | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, and `hiera.yaml` when it is missing, from the last inventory, without running Puppet, see [provisioning](provisioning.md)
+Command                 | Effect
+------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+`chade init`            | Creates the store, a git repository, lists the configuration files and the folders of git repositories of the machine, and writes the [configuration](configuration.md) with them after a confirmation
+`chade config <action>` | `show`, `get`, `set`, `add`, `remove` or `unset` a key of the configuration, as [configuration](configuration.md#change-it) says
+`chade discover`        | Lists the known configuration files and folders of git repositories of the system that the configuration does not have, and the Debian configuration files changed since their installation
+`chade snapshot`        | Collects, redacts, writes and commits the snapshot
+`chade diff [rev]`      | Compares the last snapshot with the previous one, or with `rev`
+`chade ui`              | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
+`chade daemon <action>` | `start`, `stop`, `status` or `run` the server of the web interface
+`chade report`          | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
+`chade clean`           | Runs the `cleanup` steps of the configuration after a confirmation
+`chade scan`            | Reads the packages and container images on the disk for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
+`chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
+`chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at the first one that asks for credentials, see [web interface](web-interface.md#fetch-the-repositories-listed)
+`chade provision`       | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, and `hiera.yaml` when it is missing, from the last inventory, without running Puppet, see [provisioning](provisioning.md)
 
 ## Options
 
-Command           | Option             | Effect
-------------------|--------------------|--------------------------------------------------------------------
-`chade init`      | `--force`          | Overwrites an existing configuration
-`chade snapshot`  | `--dry-run`        | Lists what would be written, without writing or committing
-`chade snapshot`  | `--push`           | Pushes the repository of the store after the commit
-`chade snapshot`  | `--no-secret-scan` | Commits without the gitleaks scan
-`chade diff`      | `--since <date>`   | Compares with the last snapshot before that date
-`chade diff`      | `--stat`           | Lists the files only
-`chade diff`      | `--machine <name>` | Reads another machine folder
-`chade ui`        | `--no-open`        | Prints the address without opening it
-`chade ui`        | `--port <number>`  | Chooses the port of a server it starts
-`chade daemon`    | `--port <number>`  | Chooses the port of `start`
-`chade report`    | `--json`           | Prints the report as JSON
-`chade clean`     | `--dry-run`        | Shows the steps without running them
-`chade clean`     | `--yes`            | Runs the steps without asking, for a timer or a script
-`chade scan`      | `--json`           | Prints the scan as JSON
-`chade scan`      | `--packages`       | Reads the packages only
-`chade scan`      | `--images`         | Reads the container images only
-`chade scan`      | `--offline`        | Downloads no vulnerability database, and reads those on the machine
-`chade inventory` | `--json`           | Prints the inventory as JSON
-`chade provision` | `--system <id>`    | Writes the data of this system only
-`chade fetch`     | `--system <id>`    | Fetches the repositories of this system only
+Command            | Option                  | Effect
+-------------------|-------------------------|--------------------------------------------------------------------
+`chade init`       | `--store <path>`        | Chooses the folder of the store, `~/system-snapshots` by default
+`chade init`       | `--yes`                 | Adds what it finds without asking
+`chade init`       | `--force`               | Overwrites an existing configuration
+`chade discover`   | `--add`                 | Adds what it finds to the configuration
+`chade config add` | `--command <command>`   | Gives the command of a custom inventory or clean-up step
+`chade config add` | `--github <owner/name>` | Gives the repository of a tool of `inventory.tools`
+`chade snapshot`   | `--dry-run`             | Lists what would be written, without writing or committing
+`chade snapshot`   | `--push`                | Pushes the repository of the store after the commit
+`chade snapshot`   | `--no-secret-scan`      | Commits without the gitleaks scan
+`chade diff`       | `--since <date>`        | Compares with the last snapshot before that date
+`chade diff`       | `--stat`                | Lists the files only
+`chade diff`       | `--machine <name>`      | Reads another machine folder
+`chade ui`         | `--no-open`             | Prints the address without opening it
+`chade ui`         | `--port <number>`       | Chooses the port of a server it starts
+`chade daemon`     | `--port <number>`       | Chooses the port of `start`
+`chade report`     | `--json`                | Prints the report as JSON
+`chade clean`      | `--dry-run`             | Shows the steps without running them
+`chade clean`      | `--yes`                 | Runs the steps without asking, for a timer or a script
+`chade scan`       | `--json`                | Prints the scan as JSON
+`chade scan`       | `--packages`            | Reads the packages only
+`chade scan`       | `--images`              | Reads the container images only
+`chade scan`       | `--offline`             | Downloads no vulnerability database, and reads those on the machine
+`chade inventory`  | `--json`                | Prints the inventory as JSON
+`chade provision`  | `--system <id>`         | Writes the data of this system only
+`chade fetch`      | `--system <id>`         | Fetches the repositories of this system only

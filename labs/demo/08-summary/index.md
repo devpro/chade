@@ -1,6 +1,6 @@
 # What we saw
 
-- `chade init`, `chade discover` and a short configuration file are all it takes to start.
+- `chade init` finds what to keep, and `chade config` changes it, without editing a file.
 - `chade snapshot` commits the configuration of the machine, secrets masked, and `chade diff` tells what changed.
 - `chade ui` shows every repository of the machine in one page, and works on them without a terminal.
 - `chade scan` finds the vulnerable and malicious packages on the disk, and `chade inventory` what has a newer version.
@@ -29,18 +29,9 @@
 
 ```bash
 npm install --global @devprofr/chade
-chade init --store ~/system-snapshots
-chade discover
+chade init
 chade snapshot
 chade ui
-```
-
-A machine that cannot install from npmjs.org takes `@devpro/chade` from GitHub Packages, with a GitHub token that has the `read:packages` scope:
-
-```bash
-npm config set @devpro:registry https://npm.pkg.github.com
-npm config set //npm.pkg.github.com/:_authToken <token>
-npm install --global @devpro/chade
 ```
 
 ---

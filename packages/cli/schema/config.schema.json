@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json",
+  "title": "chade configuration",
+  "description": "Configuration of chade, ~/.chade/config.yml, documented in docs/configuration.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["store"],
+  "properties": {
+    "store": {
+      "description": "Folder the snapshots are written to, the root of a git repository or a subfolder of one.",
+      "type": "string",
+      "pattern": "^(/|~|[A-Za-z]:[\\\\/])"
+    },
+    "machine": {
+      "description": "Name of the machine folder in the store, detected when absent.",
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}$)[\\w.-]+$"
+    },
+    "linux": { "$ref": "#/$defs/linuxSystem" },
+    "windows": { "$ref": "#/$defs/windowsSystem" },
+    "redact": {
+      "description": "Regular expressions of key names whose values are masked, on top of the defaults.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "cleanup": {
+      "description": "Steps that chade clean runs, built-in names or a custom one with a name and a command.",
+      "type": ["array", "null"],
+      "items": {
+        "anyOf": [
+          { "$ref": "#/$defs/cleanupStep" },
+          { "$ref": "#/$defs/custom" }
+        ]
+      }
+    },
+    "scan": {
+      "description": "Settings of chade scan.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "unusedDays": {
+          "description": "Days without a commit, a change or an install after which the installed folders of a repository are called unused.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "skip": {
+          "description": "Parts that the scan leaves out.",
+          "type": ["array", "null"],
+          "items": { "enum": ["packages", "images"] }
+        }
+      }
+    },
+    "inventory": {
+      "description": "Settings of chade inventory.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "skip": {
+          "description": "Repositories, or folders of repositories, that the inventory leaves out.",
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "tools": {
+          "description": "Tools that the catalog of chade does not have, with their repository on GitHub.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "github"],
+            "properties": {
+              "name": { "type": "string" },
+              "github": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" }
+            }
+          }
+        }
+      }
+    },
+    "daily": {
+      "description": "false stops the daily scan, inventory and report of the server of the web interface.",
+      "type": "boolean"
+    },
+    "provisioning": {
+      "description": "Profiles of Puppet that the Updates page and chade provision write into the data of the store.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "linux": { "$ref": "#/$defs/profiles" },
+        "windows": { "$ref": "#/$defs/profiles" }
+      }
+    }
+  },
+  "$defs": {
+    "custom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^(?!\\.{1,2}$)[\\w.-]+$" },
+        "command": { "type": "string" }
+      }
+    },
+    "repos": {
+      "description": "Folders searched for git repositories, three levels deep.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "linuxSystem": {
+      "description": "Linux, or the WSL distribution, which is not captured without this section.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "Absolute paths of files, a folder stands for every file under it.",
+          "type": ["array", "null"],
+          "items": { "type": "string", "pattern": "^[/~]" }
+        },
+        "inventories": {
+          "description": "Built-in inventory names, or a custom one with a name and a command.",
+          "type": ["array", "null"],
+          "items": {
+            "anyOf": [
+              { "$ref": "#/$defs/linuxInventory" },
+              { "$ref": "#/$defs/custom" }
+            ]
+          }
+        },
+        "repos": { "$ref": "#/$defs/repos" }
+      }
+    },
+    "windowsSystem": {
+      "description": "The Windows host, which is not captured without this section.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "Absolute paths of files, from a drive letter or a variable such as %USERPROFILE%.",
+          "type": ["array", "null"],
+          "items": { "type": "string", "pattern": "^([A-Za-z]:[\\\\/]|%[^%]+%)" }
+        },
+        "inventories": {
+          "description": "Built-in inventory names, or a custom one with a name and a command.",
+          "type": ["array", "null"],
+          "items": {
+            "anyOf": [
+              { "$ref": "#/$defs/windowsInventory" },
+              { "$ref": "#/$defs/custom" }
+            ]
+          }
+        },
+        "repos": { "$ref": "#/$defs/repos" }
+      }
+    },
+    "linuxInventory": {
+      "enum": ["apt-manual", "snap", "vscode-extensions", "npm-global", "dotnet-tools", "git-config", "crontab", "systemd-services", "systemd-user-services"]
+    },
+    "windowsInventory": {
+      "enum": ["winget", "vscode-extensions", "wsl-distros", "git-config", "scheduled-tasks"]
+    },
+    "cleanupStep": {
+      "enum": ["docker-images", "docker-volumes", "docker-build-cache", "npm-cache", "nuget-cache", "pnpm-store", "journal", "snap-revisions", "fstrim"]
+    },
+    "profiles": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "description": "Profiles of the system, classes workstation::profile::<name> of the module.",
+          "type": ["array", "null"],
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+        }
+      }
+    }
+  }
+}

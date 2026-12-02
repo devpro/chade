@@ -41,6 +41,7 @@ chade clean
 ```
 
 The clean-up runs the steps listed under `cleanup` in the [configuration](configuration.md), and only those.
+`chade config add cleanup <step>` adds a step, and `chade config add cleanup <name> --command <command>` a custom one.
 It shows each step with its commands, asks for a confirmation, then runs them one after the other, with their output.
 
 Step                 | Command

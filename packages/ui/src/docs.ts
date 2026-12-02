@@ -1,6 +1,7 @@
 import cleanup from '../../../docs/cleanup.md'
 import commands from '../../../docs/commands.md'
 import configuration from '../../../docs/configuration.md'
+import installation from '../../../docs/installation.md'
 import inventory from '../../../docs/inventory.md'
 import platforms from '../../../docs/platforms.md'
 import provisioning from '../../../docs/provisioning.md'
@@ -23,6 +24,7 @@ interface Page {
 // The documentation of the repository, bundled with the interface, so the two never drift apart and it reads without a network.
 const pages: Page[] = [
   { slug: 'guide', file: 'README.md', title: 'User guide', source: readme },
+  { slug: 'installation', file: 'docs/installation.md', title: 'Installation', source: installation },
   { slug: 'commands', file: 'docs/commands.md', title: 'Commands', source: commands },
   { slug: 'configuration', file: 'docs/configuration.md', title: 'Configuration', source: configuration },
   { slug: 'web-interface', file: 'docs/web-interface.md', title: 'Web interface', source: webInterface },

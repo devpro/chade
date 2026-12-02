@@ -118,7 +118,7 @@ The same names go to the same registries when the user runs `npm outdated` or `d
 [Shared data](inventory.md#shared-data) lists what each registry receives.
 
 Scanner     | Database                                                                          | Updated
-------------|-----------------------------------------------------------------------------------|---------------------------------
+------------|-----------------------------------------------------------------------------------|------------------------------------------------------
 osv-scanner | The OSV database of each ecosystem it meets, `~/.cache/osv-scalibr`, about 1.3 GB | By each scan
 trivy       | The database of Aqua, `~/.cache/trivy`, its Java database only for a jar          | Once per scan
 grype       | The database of Anchore, `~/.cache/grype`                                         | Once before the images, and by grype for the packages
@@ -137,11 +137,11 @@ A malicious package may have run at its install, so it is removed rather than up
 The packages of an image do not change while its ID is the same, so the scan does not read all of it again.
 The findings are never kept.
 
-Scanner     | Between two scans                                                                            | At each scan
-------------|----------------------------------------------------------------------------------------------|-------------------------------------------------------------
-osv-scanner | The list of the packages of each image, in `image-lists`, beside the configuration           | Matches the lists of all the images, one call per database
-trivy       | Its own cache of the layers, in `~/.cache/trivy`                                             | Matches each image, and reads the layers it does not know
-grype       | Nothing, as its list does not give the same findings for a Go binary                         | Reads each image
+Scanner     | Between two scans                                                                  | At each scan
+------------|------------------------------------------------------------------------------------|-----------------------------------------------------------
+osv-scanner | The list of the packages of each image, in `image-lists`, beside the configuration | Matches the lists of all the images, one call per database
+trivy       | Its own cache of the layers, in `~/.cache/trivy`                                   | Matches each image, and reads the layers it does not know
+grype       | Nothing, as its list does not give the same findings for a Go binary               | Reads each image
 
 A list is kept with the ID of the image, and the name and the version of osv-scanner, so a new version reads the image again.
 A list that cannot be read makes chade read the image again, and the list of an image that Docker no longer holds is deleted.
@@ -186,6 +186,11 @@ Key          | Content
 -------------|------------------------------------------------------------------------------------------------------------
 `unusedDays` | Days without a commit, a change or an install after which a folder of a repository is unused, 30 by default
 `skip`       | Parts the scan leaves out, `packages` or `images`, which `--packages` and `--images` override
+
+```bash
+chade config set scan.unusedDays 60
+chade config add scan.skip images
+```
 
 ## Limits
 

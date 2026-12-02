@@ -34,7 +34,7 @@ Command               | Effect
 The server stops with the session of the user or the machine, and the next `chade ui` starts it again.
 A `chade ui` of another version of chade replaces the server an earlier version started.
 The folder of the configuration holds its state, `daemon.json`, and its output, `daemon.log`.
-The configuration is read at each read of the repositories, so a folder added to `repos` shows without a restart.
+The configuration is read at each read of the repositories, so a folder that `chade config add linux.repos <folder>` adds shows without a restart.
 
 ## Repositories
 
@@ -271,11 +271,11 @@ While the server runs, it scans the disk, makes the inventory and measures the r
 It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
 A run asked from a page while the daily one goes is that same run.
 The steps of each run show on [Logs](#logs), and its start and its end go to `daemon.log`, beside the configuration.
-`daily: false` in the [configuration](configuration.md) stops them, from the next start of the server.
+`chade config set daily false` stops them, from the next start of the server, as [configuration](configuration.md) says.
 
 ## Docs
 
-Docs shows the [user guide](../README.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md) and the [contributor guide](../CONTRIBUTING.md).
+Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md) and the [contributor guide](../CONTRIBUTING.md).
 The pages are bundled with the interface, so they match the version installed and read without a network.
 Each block of code has a button that copies it.
 An image is not shown, as the interface loads nothing from another site.
