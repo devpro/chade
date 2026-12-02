@@ -149,34 +149,48 @@ const runPuppet = (host: Host, system: System, command: string, args: string[]) 
 // takes the last line, because Ruby can write a warning before the value
 const lastLine = (result: Result): string | undefined => (result.code === 0 ? result.stdout.trim().split(/\r?\n/).at(-1)?.trim() || undefined : undefined)
 
+interface FoundPuppet {
+  command: string
+  path: string
+  version: string
+}
+
+async function versionOf(host: Host, system: System, path: string): Promise<string | undefined> {
+  const line = lastLine(await runPuppet(host, system, path, ['--version']))
+  return line && /^\d+\.\d+/.test(line) ? line : undefined
+}
+
 // takes the command that a new terminal of the user runs, because the user types puppet there: bash reads ~/.bashrc only when it is interactive
-// then tries the PATH of chade and the folders of the gems that Ruby gives, so that chade still finds a copy that the user has not put on the PATH
-async function puppetCommand(host: Host, system: System): Promise<{ command: string; path: string; version: string } | undefined> {
-  const versionOf = async (path: string): Promise<string | undefined> => {
-    const line = lastLine(await runPuppet(host, system, path, ['--version']))
-    return line && /^\d+\.\d+/.test(line) ? line : undefined
-  }
-  const windows = system.kind === 'windows'
-  if (windows) {
+// then tries the PATH of chade with a bash that is not interactive, and gives the full path, because a terminal of the user does not find it
+async function terminalPuppet(host: Host, system: System): Promise<FoundPuppet | undefined> {
+  if (system.kind === 'windows') {
     // runs puppet through cmd.exe, which finds it on the Path as a new Command Prompt does
-    const version = await versionOf('puppet')
-    if (version) return { command: 'puppet', path: 'puppet', version }
-  } else {
-    for (const flags of ['-ic', '-c']) {
-      const path = lastLine(await host.run('bash', [flags, 'command -v puppet'], { cwd: host.home, timeoutMs: 60_000 }))
-      const version = path?.startsWith('/') ? await versionOf(path) : undefined
-      if (path && version) return { command: flags === '-ic' ? 'puppet' : path, path, version }
-    }
+    const version = await versionOf(host, system, 'puppet')
+    return version ? { command: 'puppet', path: 'puppet', version } : undefined
   }
+  for (const flags of ['-ic', '-c']) {
+    const path = lastLine(await host.run('bash', [flags, 'command -v puppet'], { cwd: host.home, timeoutMs: 60_000 }))
+    const version = path?.startsWith('/') ? await versionOf(host, system, path) : undefined
+    if (path && version) return { command: flags === '-ic' ? 'puppet' : path, path, version }
+  }
+  return undefined
+}
+
+// looks in the folders of the gems that Ruby gives, so that chade still finds a copy that the user has not put on the PATH
+async function gemPuppet(host: Host, system: System): Promise<FoundPuppet | undefined> {
   // writes the Ruby code without spaces, because cmd.exe takes it as one argument then
   const gems = await runPuppet(host, system, 'ruby', ['-e', 'puts(Gem.bindir(Gem.user_dir),Gem.bindir)'])
   if (gems.code !== 0) return undefined
   for (const folder of new Set(gems.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))) {
-    const path = windows ? `${folder.replaceAll('/', '\\')}\\puppet.bat` : posix.join(folder, 'puppet')
-    const version = await versionOf(path)
+    const path = system.kind === 'windows' ? String.raw`${folder.replaceAll('/', '\\')}\puppet.bat` : posix.join(folder, 'puppet')
+    const version = await versionOf(host, system, path)
     if (version) return { command: path, path, version }
   }
   return undefined
+}
+
+async function puppetCommand(host: Host, system: System): Promise<FoundPuppet | undefined> {
+  return (await terminalPuppet(host, system)) ?? (await gemPuppet(host, system))
 }
 
 // asks Puppet for each folder, and returns nothing without Puppet, so that chade works as it does without it

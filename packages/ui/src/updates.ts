@@ -240,7 +240,8 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   // keeps the button on the line of the engine, so that the panel adds no line to the page
   const line = node('div', '', 'provisioning-line')
   const { install } = provisioning
-  const summary = node('p', `${engine}${install ? ` ${install.version}` : ''}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line')
+  const name = install ? `${engine} ${install.version}` : engine
+  const summary = node('p', `${name}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line')
   // keeps the folders in the tooltip, because they matter only to find which copy of the engine runs
   if (install) summary.title = [`Command: ${install.command}`, `Modules: ${install.module}`, `Last run: ${install.report}`].join('\n')
   line.append(summary)
