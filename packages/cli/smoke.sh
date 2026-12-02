@@ -61,7 +61,7 @@ printf 'secret: hunter2\n' > "$HOME/.app.conf"
 if $windows; then
   kind=windows other=linux file='%USERPROFILE%\.app.conf' command=ver kernel='Microsoft Windows'
 else
-  kind=linux other=windows file='~/.app.conf' command='uname -s' kernel='Linux'
+  kind=linux other=windows file="$HOME/.app.conf" command='uname -s' kernel='Linux'
 fi
 "$chade" config unset "$other" >/dev/null || fail "chade config unset $other failed"
 "$chade" config set machine smoke >/dev/null || fail 'chade config set machine failed'
@@ -71,6 +71,7 @@ fi
 "$chade" config add "$kind.repos" "$(native "$tmp")" >/dev/null || fail "chade config add $kind.repos failed"
 "$chade" config add cleanup hello --command 'echo cleaned by the smoke test' >/dev/null || fail 'chade config add cleanup failed'
 outputs '^smoke$' 'chade config get machine does not give the machine set' config get machine
+$windows || outputs '^~/.app.conf$' 'chade config add does not write a path of the home with ~' config get linux.files
 if "$chade" config add "$kind.inventories" brew >/dev/null 2>&1; then fail 'chade config add accepts an unknown inventory'; fi
 
 "$chade" snapshot --no-secret-scan >/dev/null || fail 'chade snapshot failed'
