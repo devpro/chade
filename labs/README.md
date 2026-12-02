@@ -2,9 +2,9 @@
 
 Interactive labs of chade, written for [sidelab](https://github.com/devpro/sidelab).
 
-Lab           | Covers
---------------|------------------------------------------------------------------------------------------------------------------------
-[demo](demo/) | Getting started on a fresh Debian machine: first snapshot, a diff, the web interface, the scan, the updates, the report
+## Catalog
+
+- [demo](demo/)
 
 ## Shape of a lab
 

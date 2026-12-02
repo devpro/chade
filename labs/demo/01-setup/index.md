@@ -1,6 +1,7 @@
 # Setup
 
-The lab has two machines: `laptop`, a Debian 12 virtual machine where chade runs, and `control`, the lab itself, whose browser shows the web interface.
+The lab has two machines: `laptop`, a Debian 12 virtual machine where chade runs,
+and `control`, the lab itself, whose browser shows the web interface.
 
 > [!NOTE]
 > These steps are shown on purpose, so nothing is done by "magic" and this demo can be reproduced on any Debian or Ubuntu machine.
@@ -125,6 +126,10 @@ chade is published on npmjs.org as `@devprofr/chade`.
    ```bash exec target=laptop
    npm install --global "@devprofr/chade@${CHADE_VERSION}" --no-fund --no-update-notifier
    ```
+
+   > [!NOTE]
+   > The same package is on GitHub Packages as `@devpro/chade`, for a machine that cannot install from npmjs.org,
+   > with a GitHub token that has the `read:packages` scope.
 
 2. Check the version:
 

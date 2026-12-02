@@ -23,7 +23,7 @@ Command                 | Effect
 
 Command            | Option                  | Effect
 -------------------|-------------------------|--------------------------------------------------------------------
-`chade init`       | `--store <path>`        | Names the folder of the store, asked in a terminal when not given
+`chade init`       | `--store <path>`        | Names the folder of the store, required
 `chade init`       | `--yes`                 | Adds what it finds without asking
 `chade init`       | `--force`               | Overwrites an existing configuration
 `chade discover`   | `--add`                 | Adds what it finds to the configuration

@@ -13,7 +13,7 @@ It lists the configuration files and the folders of git repositories that it fin
 
 Option           | Effect
 -----------------|--------------------------------------------------------------------------------------------------------------
-`--store <path>` | Folder of the store, a new git repository, or a folder in one that exists, asked in a terminal when not given
+`--store <path>` | Folder of the store, a new git repository, or a folder in one that exists, required
 `--yes`          | Adds what it finds without asking, for a script
 `--force`        | Writes a new configuration over the one that exists
 
