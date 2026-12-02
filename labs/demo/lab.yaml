@@ -28,6 +28,6 @@ env:
   GIT_USER_EMAIL: ada@example.com
   GITLEAKS_VERSION: 8.30.1  # ref. https://github.com/gitleaks/gitleaks/releases
   OSV_SCANNER_VERSION: 2.7.1  # ref. https://github.com/google/osv-scanner/releases
-  CHADE_VERSION: 0.1.9  # ref. https://www.npmjs.com/package/@devprofr/chade
+  CHADE_VERSION: 0.1.11  # ref. https://www.npmjs.com/package/@devprofr/chade
   COWSAY_VERSION: 1.5.0  # ref. https://www.npmjs.com/package/cowsay, stays one version behind, because the inventory then lists it
   EXPRESS_VERSION: 4.17.1  # ref. https://www.npmjs.com/package/express, stays on an old version, because the scan then finds known vulnerabilities

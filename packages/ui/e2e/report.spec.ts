@@ -86,6 +86,11 @@ test('Refresh measures again, and the page reading itself again does not', async
 
 test('the report opened by its address names the machine at once, and without the address that signs in says how to sign in', async ({ page, server }) => {
   const report = new ReportPage(page)
+  // delays the measure, so that the test sees the page while it measures
+  await page.route('**/api/report*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.fallback()
+  })
   await page.goto(server.url.replace('#', '#report?'))
   await expect(page.locator('#machine')).toHaveText('E2E-PC')
   await expect(report.state).toHaveText('Measuring the machine, which can take a minute…')

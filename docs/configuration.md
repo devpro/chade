@@ -1,6 +1,75 @@
 # Configuration
 
-`~/.chade/config.yml`, or the file `CHADE_CONFIG` or `--config` names, which `chade init` writes.
+`~/.chade/config.yml`, or the file `CHADE_CONFIG` or `--config` names.
+
+## Create it
+
+```bash
+chade init --store ~/system-snapshots
+```
+
+`chade init` creates the store in the folder of `--store`, a new git repository or a folder in one that exists, and writes the configuration, with every inventory of each system of the machine.
+It lists the configuration files and the folders of git repositories that it finds, and asks to add them.
+
+Option    | Effect
+----------|----------------------------------------------------
+`--yes`   | Adds what it finds without asking, for a script
+`--force` | Writes a new configuration over the one that exists
+
+Without a terminal and without `--yes`, it adds nothing, and `chade discover --add` adds what it finds later.
+
+## Change it
+
+`chade config` changes the configuration, as `git config` does, so the file is never edited by hand:
+
+Command                                | Effect
+---------------------------------------|-------------------------------------------------------------------------------
+`chade config show`                    | Prints the path and the content of the configuration
+`chade config get <key>`               | Prints the value of a key, one line for each value of a list
+`chade config set <key> <value>`       | Gives a value to a key
+`chade config set <key> [<value>...]`  | Replaces a whole list, and empties it without a value
+`chade config add <key> <value>...`    | Adds values to a list, and keeps a value that is already there
+`chade config remove <key> <value>...` | Removes values from a list, a custom entry by its name
+`chade config unset <key>`             | Removes a key, or a whole section such as `windows`, to go back to the default
+`chade discover --add`                 | Adds the configuration files and the folders of git repositories found
+
+A key is a path in the file, `linux.repos` or `scan.unusedDays` for instance.
+A custom inventory or clean-up step takes its command with `--command`, and a tool of `inventory.tools` its repository with `--github`.
+Each change is checked as every command checks the file, and a change that chade refuses leaves the file as it was.
+
+```bash
+chade config add linux.repos ~/repos ~/work
+chade config add linux.files /etc/wsl.conf ~/.bashrc
+chade config add windows.files '%USERPROFILE%\.wslconfig'
+chade config set linux.inventories apt-manual npm-global git-config
+chade config add linux.inventories pip --command "pip list --user"
+chade config add cleanup npm-cache docker-images
+chade config add cleanup jetbrains-cache --command "rm -rf ~/.cache/JetBrains"
+chade config add inventory.tools mytool --github owner/mytool
+chade config add provisioning.linux.profiles base security
+chade config set store ~/notes/machines
+chade config set daily false
+chade config unset windows
+```
+
+A Linux path is written from the home with `~`, and a relative path is read from the current folder.
+A Windows path is written between single quotes in the shell, so that it keeps its backslashes.
+`chade config set store` takes a folder in a git repository only, and `chade init --force --store <path>` creates a new store.
+
+## Schema
+
+The first line of the file names its [JSON Schema](../packages/cli/schema/config.schema.json), which the package also holds:
+
+```yaml
+# yaml-language-server: $schema=https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json
+```
+
+An editor with the YAML language server, such as VS Code with the YAML extension of Red Hat, then completes and checks the keys.
+[yamlctl](https://github.com/devpro/yamlctl) checks the file against it from the command line:
+
+```bash
+npx yamlctl -C ~/.chade check
+```
 
 ## Example
 

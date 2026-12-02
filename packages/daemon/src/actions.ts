@@ -24,7 +24,7 @@ export interface ActionRequest {
 }
 
 // A fetch, a pull or a push waits for a remote, where the other commands only touch the disk.
-const NETWORK_TIMEOUT_MS = 120_000
+export const NETWORK_TIMEOUT_MS = 120_000
 const MAX_OUTPUT = 4000
 
 // What a command printed, trimmed for a person to read, and as it is for a parser, where a leading space means something.

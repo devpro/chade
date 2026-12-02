@@ -20,103 +20,28 @@ WSL and its Windows host are two systems, each with its own Puppet and its own d
 
 ## Install
 
+Each system needs, one time and as the user, Puppet and the module `devpro-workstation`, in `~/.puppetlabs/etc/code/modules`.
 Puppet is OpenVox 8, installed as gems of Ruby in the folders of the user, without a Puppet agent and without a package of OpenVox.
-The packages of OpenVox, from apt or as an MSI, install for all the users, with root access or an administrator.
-Each system needs, one time:
+[The install of puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#install) gives each step, on Linux, on Windows, and on Windows with WSL:
 
-1. Ruby 3.2 or later, with the tools that build the native extensions of the gems fiddle and racc.
-2. The gem `openvox` 8, in the gems of the user.
-3. The module `devpro-workstation` and the modules that it needs, in the modules of the user, `~/.puppetlabs/etc/code/modules`.
-4. The commands of the gems of the user and `~/.local/bin` first on the `PATH`, so that `puppet` runs, and the tools of Puppet run before the copies of apt or winget.
+1. Ruby and OpenVox, with the commands of the gems of the user and `~/.local/bin` first on the `PATH`.
+2. puppet-archive and puppetlabs-stdlib, after a check of their sha256, as the module is not on the Forge.
+3. The package of the latest release, after a check of its signature with cosign.
 
-The module is not on the Forge, and the latest release of [puppet-workstation](https://github.com/devpro/puppet-workstation/releases) gives its package.
-`puppet module install` takes the modules that it needs, puppet-archive and puppetlabs-stdlib, from the Forge.
-
-### Linux
-
-Ubuntu has no Ruby, and this step is the only one with root access:
-
-```bash
-sudo apt install ruby ruby-dev libffi-dev g++ make
-```
-
-Then as the user:
-
-```bash
-gem install --user-install openvox -v '~> 8.0'
-bin="$(ruby -e 'puts Gem.bindir(Gem.user_dir)')"
-echo "export PATH=\"$bin:\$HOME/.local/bin:\$PATH\"" >> ~/.profile
-. ~/.profile
-version=$(curl -fsSL https://api.github.com/repos/devpro/puppet-workstation/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-curl -fsSLO "https://github.com/devpro/puppet-workstation/releases/download/v${version}/devpro-workstation-${version}.tar.gz"
-puppet module install "devpro-workstation-${version}.tar.gz"
-```
-
-### Windows
-
-Each step is in the Command Prompt.
-RubyInstaller installs Ruby for the user only, without an administrator, and adds its `bin` folder to the `Path` of the user:
-
-```bat
-winget install --id RubyInstallerTeam.RubyWithDevKit.3.2 --scope user
-```
-
-Then in a new Command Prompt, so that the `Path` has Ruby:
-
-```bat
-ridk exec bash -lc "pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-libffi"
-gem install openvox -v "~> 8.0"
-gem install ffi -v "~> 1.17"
-gem install minitar -v "~> 0.9"
-```
-
-- gem installs into the folder of Ruby, which belongs to the user, and puts `puppet.bat` in its `bin` folder, which is on the `Path`.
-  `--user-install` is for a Ruby of the system, as on Linux, and on Windows it puts the commands in a folder that is not on the `Path`.
-- libffi is an MSYS2 package of the Ruby DevKit, which builds fiddle, and the first run of `ridk` also sets up MSYS2, so it takes longer.
-- OpenVox loads ffi on Windows, but its gem for Windows does not depend on it.
-- `puppet module install` extracts a module with minitar on Windows, as it does not use `tar` there.
-
-`%USERPROFILE%\.local\bin` must come first on the `Path` of the user, so that the tools of Puppet run before the copies of winget.
-The window of the environment variables of the account, which `rundll32 sysdm.cpl,EditEnvironmentVariables` opens, adds it to `Path` and moves it up to the first place.
-
-Then the module, from the latest release:
-
-```bat
-for /f %t in ('curl -fsSLo NUL -w "%{url_effective}" https://github.com/devpro/puppet-workstation/releases/latest') do set tag=%~nxt
-set version=%tag:~1%
-curl -fsSLO https://github.com/devpro/puppet-workstation/releases/download/%tag%/devpro-workstation-%version%.tar.gz
-puppet module install devpro-workstation-%version%.tar.gz
-```
-
-The first line reads the tag of the latest release, `v<version>`, from the address that GitHub gives for `releases/latest`.
-
-### Windows with WSL
-
-WSL and Windows each need the steps above: the steps of Linux in WSL, the steps of Windows on Windows.
-Each has its own Ruby, its own gems and its own modules.
-
-### Check
-
-On each system, in a new terminal:
-
-```bash
-puppet --version
-puppet module list
-```
-
-The version is 8, and the list has `devpro-workstation`, in `~/.puppetlabs/etc/code/modules`.
+WSL and its Windows host are two systems, and each needs these steps.
 Then Check, on the Updates page, or `chade inventory`, shows the line of Puppet in the Tools tab.
-
-### Update
-
-- OpenVox: the same `gem install` takes the newest version 8.
-- The module: `puppet module uninstall devpro-workstation`, then the lines of the module above again, which take the latest release.
-
-`docs/usage.md` of [puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md), in From a release, gives the check of the signature of the package with cosign, before its install.
+[The update](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#update) of OpenVox and of the module takes the same steps.
 
 ## Configure
 
-The [configuration](configuration.md) of chade gives the profiles of each system:
+The [configuration](configuration.md) of chade gives the profiles of each system, which `chade config` adds:
+
+```bash
+chade config add provisioning.linux.profiles base security
+chade config add provisioning.windows.profiles base
+```
+
+The configuration then holds:
 
 ```yaml
 provisioning:
@@ -131,7 +56,7 @@ Key                             | Content
 `provisioning.linux.profiles`   | The profiles of the Linux or WSL system, names of lower-case letters, digits and underscores
 `provisioning.windows.profiles` | The profiles of the Windows system
 
-A profile is a class `workstation::profile::<name>` of the module, and `docs/usage.md` of `puppet-workstation` lists them.
+A profile is a class `workstation::profile::<name>` of the module, and the README of [puppet-workstation](https://github.com/devpro/puppet-workstation) lists them.
 Without `provisioning`, chade writes no profile, and the module applies its role, `workstation::role::base`.
 The module always adds the profile `base`, because the other profiles install into its folders, and it refuses an unknown profile.
 
@@ -152,11 +77,14 @@ The module always adds the profile `base`, because the other profiles install in
    ```
 
    The first line shows what Puppet would change, and the second does it.
+   `chade provision` gives a label to each line, so that the user copies one line at a time, because a copy of the two lines runs Puppet before anyone reads the dry run.
+   For Windows, the lines go into a Command Prompt, with the path of the store through `\\wsl.localhost`.
 5. Check again shows the new versions, and the last run of Puppet.
 6. A commit of the store keeps the change of the data, from the page of the repository of the store, or with the next `chade snapshot`.
 
 `chade inventory` gives the same information in a terminal: the drift of each tool, the newer versions, and the two lines.
 `chade provision` writes from the last inventory, as the button does, and `--system <id>` keeps one system.
+It gives the two lines of each system, also when the data has nothing new, because data written before may not be applied yet.
 
 ## IstarCI
 
@@ -233,11 +161,11 @@ A copy of `.vendor/modules` of the clone of WSL in a folder of Windows works, an
 To test the install of a release before it exists, `task build` of the clone makes the same package as a release, in `pkg`:
 
 ```bash
-puppet module install <clone>/pkg/devpro-workstation-<version>.tar.gz
+puppet module install --ignore-dependencies <clone>/pkg/devpro-workstation-<version>.tar.gz
 ```
 
 A test in a temporary home leaves the gems and the modules of the user as they are, with `HOME`, and `USERPROFILE` on Windows, set to an empty folder for the steps of [Install](#install).
-chade then needs a configuration in this home, `.chade/config.yml`, with a `store` that is a git repository.
+chade then needs a configuration in this home, which `chade init` writes.
 
 ## Ansible later
 

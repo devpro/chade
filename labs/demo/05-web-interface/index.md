@@ -11,7 +11,7 @@
    ```
 
    > [!NOTE]
-   > On a desktop, `chade ui` opens the browser itself, the one of Windows on WSL.
+   > On a desktop, `chade ui` opens the browser itself.
    > The token after `#` signs the browser in, and changes at each start of the server.
 
 ## Repositories

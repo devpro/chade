@@ -89,7 +89,7 @@ These rules keep private names on the machine:
 - A Go tool is looked for only when its module is on `github.com` or `golang.org/x`.
 
 A private name with no registry of its own in the repository goes to the public registry, as it does with `npm install`.
-`inventory.skip` leaves a repository out, and `daily: false` stops the daily runs.
+`inventory.skip` leaves a repository out, and `chade config set daily false` stops the daily runs.
 
 ## Configuration
 
@@ -106,6 +106,11 @@ Key     | Content
 --------|------------------------------------------------------------------------
 `skip`  | Repositories, or folders of repositories, that the inventory leaves out
 `tools` | Tools that the catalog does not have, with their repository on GitHub
+
+```bash
+chade config add inventory.skip ~/repos/labs
+chade config add inventory.tools mytool --github owner/mytool
+```
 
 ## Limits
 

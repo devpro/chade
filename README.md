@@ -23,47 +23,42 @@ Command line tool and local web interface to get insights on one machine and man
 
 ## Quick start
 
-1. Install chade.
+1. Install chade from npmjs.org:
 
    ```bash
    npm install --global @devprofr/chade
    ```
 
-2. Create the store and the configuration file, `~/.chade/config.yml`.
+2. Create the store and the configuration:
 
    ```bash
    chade init --store ~/system-snapshots
    ```
 
-3. List the configuration files present on the system, to add under `files` in the configuration.
+   `--store` names the folder of the store, a git repository that keeps one commit for each snapshot, in any folder.
+   chade creates the repository, or uses a folder in a repository that exists.
+   It then lists the configuration files and the folders of git repositories that it finds on the machine, and asks to add them to the configuration.
 
-   ```bash
-   chade discover
-   ```
-
-4. Take a snapshot, then open the web interface.
+3. Take the first snapshot, then open the web interface:
 
    ```bash
    chade snapshot
    chade ui
    ```
 
-### From GitHub Packages
-
-The same package is on GitHub Packages as `@devpro/chade`, for a machine that cannot install it from npmjs.org.
-npm reaches it with a GitHub token that has the `read:packages` scope, in `~/.npmrc`:
-
-```ini
-@devpro:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=<token>
-```
+`chade config` changes the configuration later, as `git config` does:
 
 ```bash
-npm install --global @devpro/chade
+chade config show
+chade config add linux.repos ~/work
+chade config set store ~/notes/machines
 ```
+
+[Installation](docs/installation.md) gives the other ways to install chade, and [configuration](docs/configuration.md) every key.
 
 ## Documentation
 
+- [Installation](docs/installation.md)
 - [Configuration](docs/configuration.md)
 - [Contributor guide](CONTRIBUTING.md)
 - [Commands](docs/commands.md)
@@ -72,6 +67,7 @@ npm install --global @devpro/chade
 - [System clean-up](docs/cleanup.md)
 - [Packages and images](docs/scan.md)
 - [Web interface](docs/web-interface.md)
+- [Linux, Windows and WSL](docs/platforms.md)
 
 ## License
 

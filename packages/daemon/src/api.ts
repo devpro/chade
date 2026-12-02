@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { checkDataChange, runAction, type ActionRequest, type DataChange } from './actions.js'
+import { fetchReport, fetchRepositories, selectRepositories } from './fetch.js'
 import { branchLoss, repositoryDetail, repositoryDiff, repositoryFilePatch } from './history.js'
 import { existsSync } from 'node:fs'
 import { pathKey, readChecks, readRepositories, type IstarciServer, type RepositoryCheck } from './istarci.js'
@@ -42,6 +43,7 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
   // A scan asked while one runs is that one, as two would read the same disk twice at once.
   let scanning: Promise<Scan> | undefined
   let listing: Promise<Inventory> | undefined
+  let fetching = false
   return {
     scan: async () => {
       if (!options.scan) throw new RequestError(404, 'this server does not scan')
@@ -69,6 +71,29 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
         return { output: await options.provision(change), commands: change.provisioning.commands }
       } finally {
         busy.delete('provisioning')
+      }
+    },
+    // fetches the repositories that the page lists, or all of them, and locks each one as an action does
+    fetch: async (body) => {
+      const { system, paths } = (typeof body === 'object' && body !== null ? body : {}) as { system?: unknown; paths?: unknown }
+      if ((system !== undefined && typeof system !== 'string') || (paths !== undefined && (!Array.isArray(paths) || paths.some((path) => typeof path !== 'string')))) {
+        throw new RequestError(400, 'the request names a system and the paths of its repositories, or none of them for all the repositories')
+      }
+      const { jobs, unknown } = await selectRepositories(await options.roots(), system, paths as string[] | undefined)
+      if (unknown.length > 0) throw new RequestError(404, `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a repository' : 'are not repositories'} under the repos folders`)
+      if (fetching) throw new RequestError(409, 'a fetch of the repositories is running')
+      fetching = true
+      try {
+        const lock = (system: string, path: string): (() => void) | undefined => {
+          const key = `${system}\n${path}`
+          if (busy.has(key)) return undefined
+          busy.add(key)
+          return () => busy.delete(key)
+        }
+        const results = await fetchRepositories(jobs, options.run, { lock })
+        return { output: fetchReport(results), results }
+      } finally {
+        fetching = false
       }
     },
     action: async (body) => {

@@ -10,7 +10,8 @@
 │   ├── backlog.md            what is left to do
 │   ├── cleanup.md            report, clean, and the clean-up steps the report links to
 │   ├── commands.md           commands and their options
-│   ├── configuration.md      configuration, store, inventories and secrets
+│   ├── configuration.md      configuration, chade config, store, inventories and secrets
+│   ├── installation.md       install from npmjs.org or GitHub Packages
 │   ├── inventory.md          chade inventory, tools and dependencies
 │   ├── provisioning.md       chade provision, installs and upgrades with Puppet
 │   ├── scan.md               chade scan, packages and images on the disk
@@ -18,6 +19,7 @@
 ├── packages/
 │   ├── cli/                  chade, the published package
 │   │   ├── bin/chade.js      entry point of the chade command
+│   │   ├── schema/           JSON Schema of the configuration, published with the package
 │   │   ├── src/              sources, bundled into dist/bin.js
 │   │   ├── test/             unit tests
 │   │   └── smoke.sh          packaging smoke test
@@ -159,7 +161,7 @@ The Windows inventories only run for real on WSL.
 
 ```bash
 task run -- --config /tmp/chade/config.yml init --store /tmp/chade/store
-task run -- --config /tmp/chade/config.yml discover
+task run -- --config /tmp/chade/config.yml config show
 task run -- --config /tmp/chade/config.yml snapshot
 ```
 
@@ -172,8 +174,8 @@ The Windows section also runs for real with the Node.js and git of Windows, from
 
 ```bash
 task build
-scripts/run_on_windows.sh init --store '%TEMP%\chade-wintest\store'
-scripts/run_on_windows.sh discover
+scripts/run_on_windows.sh init --store '%TEMP%\chade-wintest\store' --yes
+scripts/run_on_windows.sh config show
 scripts/run_on_windows.sh snapshot
 scripts/run_on_windows.sh report
 scripts/run_on_windows.sh clean --dry-run
@@ -182,7 +184,7 @@ scripts/run_on_windows.sh --remove
 ```
 
 The configuration `init` writes has a `windows` section only, and the store gets a single `windows` folder, the same one a run from WSL writes.
-The configuration is `%TEMP%\chade-wintest\cfg\config.yml`, `/mnt/c/Users/<user>/AppData/Local/Temp/chade-wintest/cfg/config.yml` from WSL, edited there to add files or `cleanup` steps.
+The configuration is `%TEMP%\chade-wintest\cfg\config.yml`, and `scripts/run_on_windows.sh config add cleanup npm-cache` adds a step, as on any machine.
 The report has no Linux section, and `clean --dry-run` shows the Linux steps of `cleanup` as skipped.
 `--remove` deletes the copy, its configuration and its store.
 
@@ -241,10 +243,10 @@ It skips the Windows job, which `scripts/run_on_windows.sh --check` runs on the 
 `.github/workflows/pkg.yaml` publishes the CLI on every push to `main`, to each registry that does not have the version of `packages/cli/package.json` yet.
 A release is a change of that version, `task dev:bump` for the next patch version.
 
-Registry          | Name              | Sign-in
-------------------|-------------------|-------------------------------------------------------------------------------
-npmjs.org         | `@devprofr/chade` | npm trusted publishing, for the `devpro/chade` repository and the `pkg.yaml` workflow
-GitHub Packages   | `@devpro/chade`   | The token of the run
+Registry        | Name              | Sign-in
+----------------|-------------------|--------------------------------------------------------------------------------------
+npmjs.org       | `@devprofr/chade` | npm trusted publishing, for the `devpro/chade` repository and the `pkg.yaml` workflow
+GitHub Packages | `@devpro/chade`   | The token of the run
 
 GitHub Packages takes only the scope of the owner of the repository, and `@devpro` on npmjs.org belongs to another user.
 So `package.json` holds the name on npmjs.org, and the job of GitHub Packages changes it before it publishes.

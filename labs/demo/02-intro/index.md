@@ -31,8 +31,8 @@ Keep track of a machine and its git repositories.
 
 Command           | Effect
 ------------------|--------------------------------------------------------------------------
-`chade init`      | Writes the configuration and creates the store
-`chade discover`  | Lists the configuration files present on the system
+`chade init`      | Creates the store, finds what to keep, and writes the configuration
+`chade config`    | Shows and changes the configuration, as `git config` does
 `chade snapshot`  | Collects, masks the secrets, scans, and commits
 `chade diff`      | Compares the last snapshot with the previous one
 `chade ui`        | Opens the web interface

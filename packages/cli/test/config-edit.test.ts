@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { addToConfig, getFromConfig, removeFromConfig, setInConfig, unsetInConfig } from '../src/config-edit.js'
+import { initialConfig, parseConfig } from '../src/config.js'
+
+const home = '/home/me'
+const context = { home, cwd: '/home/me/work' }
+const start = initialConfig('/home/me/system-snapshots', ['linux'])
+
+test('add writes paths from the home with ~, one per line, and keeps the comments', () => {
+  const change = addToConfig(start, 'linux.files', ['/home/me/.bashrc', '~/.gitconfig', 'notes.txt'], {}, context)
+  assert.deepEqual(change.changed, ['~/.bashrc', '~/.gitconfig', '~/work/notes.txt'])
+  assert.match(change.text, /files:\n {4}- ~\/\.bashrc\n {4}- ~\/\.gitconfig\n/)
+  assert.match(change.text, /# chade discover --add adds/)
+  assert.deepEqual(parseConfig(change.text, home).linux?.files, ['~/.bashrc', '~/.gitconfig', '~/work/notes.txt'])
+})
+
+test('add leaves a value already there, the same path written another way included', () => {
+  const once = addToConfig(start, 'linux.repos', ['~/repos'], {}, context).text
+  const again = addToConfig(once, 'linux.repos', ['/home/me/repos', '/srv/git'], {}, context)
+  assert.deepEqual(again.unchanged, ['~/repos'])
+  assert.deepEqual(parseConfig(again.text, home).linux?.repos, ['~/repos', '/srv/git'])
+})
+
+test('add creates the section and the list that are missing', () => {
+  const text = addToConfig('store: /s\n', 'provisioning.linux.profiles', ['base', 'security'], {}, context).text
+  assert.deepEqual(parseConfig(text, home).provisioning, { linux: { profiles: ['base', 'security'] } })
+  const windows = addToConfig('store: /s\nwindows:\n', 'windows.files', [String.raw`%USERPROFILE%\.wslconfig`], {}, context).text
+  assert.match(windows, /- '%USERPROFILE%\\\.wslconfig'/)
+})
+
+test('a custom entry takes its command or its repository', () => {
+  const inventory = addToConfig(start, 'linux.inventories', ['pip'], { command: 'pip list --user' }, context).text
+  assert.deepEqual(parseConfig(inventory, home).linux?.inventories.at(-1), { name: 'pip', command: 'pip list --user' })
+  const step = addToConfig(start, 'cleanup', ['jetbrains'], { command: 'rm -rf ~/.cache/JetBrains' }, context).text
+  assert.deepEqual(parseConfig(step, home).cleanup, [{ name: 'jetbrains', command: 'rm -rf ~/.cache/JetBrains' }])
+  const tool = addToConfig(start, 'inventory.tools', ['task'], { github: 'go-task/task' }, context).text
+  assert.deepEqual(parseConfig(tool, home).inventory?.tools, [{ name: 'task', github: 'go-task/task' }])
+  assert.throws(() => addToConfig(start, 'inventory.tools', ['task'], {}, context), /needs --github/)
+  assert.throws(() => addToConfig(start, 'linux.files', ['~/a'], { command: 'ls' }, context), /--command applies/)
+})
+
+test('a value that chade refuses leaves the configuration as it is', () => {
+  assert.throws(() => addToConfig(start, 'linux.inventories', ['brew'], {}, context), /brew is not one of/)
+  assert.throws(() => addToConfig(start, 'cleanup', ['everything'], {}, context), /everything is not one of/)
+  assert.throws(() => addToConfig(start, 'linux.color', ['red'], {}, context), /not a key of the configuration/)
+  assert.throws(() => addToConfig(start, 'machine', ['laptop'], {}, context), /not a list, chade config set/)
+})
+
+test('remove takes a value, or a custom entry by its name', () => {
+  const text = addToConfig(start, 'cleanup', ['journal'], {}, context).text
+  const custom = addToConfig(text, 'cleanup', ['jetbrains'], { command: 'rm -rf ~/.cache/JetBrains' }, context).text
+  const change = removeFromConfig(custom, 'cleanup', ['jetbrains', 'docker-images'], context)
+  assert.deepEqual(change.changed, ['jetbrains'])
+  assert.deepEqual(change.unchanged, ['docker-images'])
+  assert.deepEqual(parseConfig(change.text, home).cleanup, ['journal'])
+})
+
+test('set gives a value, or replaces a list', () => {
+  assert.equal(parseConfig(setInConfig(start, 'machine', ['laptop'], context), home).machine, 'laptop')
+  assert.equal(parseConfig(setInConfig(start, 'daily', ['false'], context), home).daily, false)
+  assert.equal(parseConfig(setInConfig(start, 'scan.unusedDays', ['60'], context), home).scan?.unusedDays, 60)
+  // an absolute path of the platform, under the current drive on Windows
+  assert.equal(parseConfig(setInConfig(start, 'store', ['/home/me/notes/machines'], context), home).store, resolve('/home/me/notes/machines'))
+  assert.deepEqual(parseConfig(setInConfig(start, 'linux.inventories', ['apt-manual', 'git-config'], context), home).linux?.inventories, ['apt-manual', 'git-config'])
+  assert.deepEqual(parseConfig(setInConfig(start, 'linux.inventories', [], context), home).linux?.inventories, [])
+  assert.throws(() => setInConfig(start, 'daily', ['maybe'], context), /true or false/)
+  assert.throws(() => setInConfig(start, 'machine', ['a', 'b'], context), /takes one value/)
+})
+
+test('get prints a value, a list one line per value, nothing when not set', () => {
+  const text = addToConfig(addToConfig(start, 'linux.repos', ['~/repos', '~/src'], {}, context).text, 'cleanup', ['jetbrains'], { command: 'rm -rf x' }, context).text
+  assert.equal(getFromConfig(text, 'store'), '/home/me/system-snapshots')
+  assert.equal(getFromConfig(text, 'linux.repos'), '~/repos\n~/src')
+  assert.equal(getFromConfig(text, 'cleanup'), 'jetbrains, rm -rf x')
+  assert.equal(getFromConfig(text, 'machine'), undefined)
+})
+
+test('unset removes a key or a section, and keeps the store', () => {
+  const both = initialConfig('/s', ['windows', 'linux'])
+  const change = unsetInConfig(both, 'windows', context)
+  assert.equal(change.removed, true)
+  assert.equal(parseConfig(change.text, home).windows, undefined)
+  assert.equal(unsetInConfig(change.text, 'windows', context).removed, false)
+  assert.throws(() => unsetInConfig(both, 'store', context), /store is required/)
+})
+
+test('a relative path is read from the current folder, of Windows as well', () => {
+  const windows = { home: String.raw`C:\Users\me`, cwd: String.raw`C:\Users\me\source` }
+  const change = addToConfig('store: /s\nwindows:\n', 'windows.repos', ['repos'], {}, windows)
+  assert.deepEqual(change.changed, [String.raw`C:\Users\me\source\repos`])
+})

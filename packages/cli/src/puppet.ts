@@ -110,6 +110,13 @@ export function puppetCommands(hiera: string, kind: System['kind']): string[] {
   return ['puppet apply --noop', 'puppet apply'].map((command) => `${command} --hiera_config ${quoted(hiera, kind)} -e ${code}`)
 }
 
+// gives each command its own label, so that a copy of the dry run does not also take the run that changes the system
+export function runLines(commands: string[]): string[] {
+  const [dry, apply] = commands
+  if (dry === undefined || apply === undefined) return []
+  return ['Dry run, which changes nothing:', `  ${dry}`, 'Then the run, which changes the system:', `  ${apply}`]
+}
+
 const readText = (path: string): Promise<string | undefined> => readFile(path, 'utf8').catch(() => undefined)
 
 // gives two paths, because WSL reads the files of Windows through /mnt

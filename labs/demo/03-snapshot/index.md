@@ -30,43 +30,39 @@
 
 ## Configuration
 
-1. Create the store, a git repository, and the configuration file:
+1. Create the store in `~/system-snapshots`, a new git repository where each snapshot is a commit, and the configuration file:
 
    <!-- verify: expect="Wrote " -->
 
    ```bash exec
-   chade init --store ~/system-snapshots
+   chade init --store ~/system-snapshots --yes
    ```
 
-2. List the configuration files present on the system:
+   > [!NOTE]
+   > `--store` names the folder of the store, which can also be a folder in a git repository that exists.
+   > chade finds the configuration files of the machine and the folder of the repositories, `~/repos`, and adds them to the configuration.
+   > In a terminal, `chade init` alone asks before it adds them, and `--yes` adds them without asking.
 
-   <!-- verify: expect=".gitconfig" -->
+2. Keep three inventories, and add a clean-up step:
+
+   <!-- verify: expect="Added npm-cache" -->
 
    ```bash exec
-   chade discover
+   chade config set linux.inventories apt-manual npm-global git-config && \
+   chade config add cleanup npm-cache
    ```
 
-3. Keep the files of the user, three inventories, and the folder of the repositories:
+3. Show the configuration:
+
+   <!-- verify: expect="~/repos" -->
 
    ```bash exec
-   cat > ~/.chade/config.yml <<'EOF'
-   store: ~/system-snapshots
-   linux:
-     files:
-       - ~/.bashrc
-       - ~/.gitconfig
-       - ~/.npmrc
-     inventories: [apt-manual, npm-global, git-config]
-     repos:
-       - ~/repos
-   cleanup:
-     - npm-cache
-   EOF
-   cat ~/.chade/config.yml
+   chade config show
    ```
 
    > [!TIP]
-   > The whole configuration is in `docs/configuration.md`, and in the Docs page of the web interface.
+   > `chade config` changes any key, as `git config` does, so the file is never edited by hand.
+   > Each key is in `docs/configuration.md`, and in the Docs page of the web interface.
 
 ## Snapshot
 
@@ -77,9 +73,17 @@
    ```
 
    > [!NOTE]
-   > The token lands in `~/.npmrc`, a file chade is about to snapshot: we will see what becomes of it.
+   > The token lands in `~/.npmrc`, a new file, which chade is about to snapshot: we will see what becomes of it.
 
-2. Take the first snapshot:
+2. Find the new file, and add it to the configuration:
+
+   <!-- verify: expect=".npmrc" -->
+
+   ```bash exec
+   chade discover --add
+   ```
+
+3. Take the first snapshot:
 
    <!-- verify: timeout=120 expect="Committed" -->
 
@@ -87,7 +91,7 @@
    chade snapshot
    ```
 
-3. See what the commit holds, one folder for the machine and one for its system:
+4. See what the commit holds, one folder for the machine and one for its system:
 
    <!-- verify: expect="laptop/linux/" -->
 
@@ -95,7 +99,7 @@
    git -C ~/system-snapshots show --stat --format="%s%n"
    ```
 
-4. Look for the npm token in the store:
+5. Look for the npm token in the store:
 
    <!-- verify: expect="_authToken=xxx" -->
 

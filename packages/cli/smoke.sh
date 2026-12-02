@@ -56,28 +56,23 @@ esac
 grep -q '^store: ' "$CHADE_CONFIG" || fail 'chade init did not write the store in the configuration'
 
 # A single section, with a fixed machine name, so a run on WSL never reaches the Windows host.
+# The commands of chade config set it up, as a person would, without editing the file.
 printf 'secret: hunter2\n' > "$HOME/.app.conf"
 if $windows; then
-  section="windows:
-  files: ['%USERPROFILE%\\.app.conf']
-  inventories: [{ name: kernel, command: ver }]
-  repos: ['$(native "$tmp")']"
-  kernel='Microsoft Windows'
+  kind=windows other=linux file='%USERPROFILE%\.app.conf' command=ver kernel='Microsoft Windows'
 else
-  section="linux:
-  files: [~/.app.conf]
-  inventories: [{ name: kernel, command: uname -s }]
-  repos: [$tmp]"
-  kernel='Linux'
+  kind=linux other=windows file="$HOME/.app.conf" command='uname -s' kernel='Linux'
 fi
-cat > "$CHADE_CONFIG" <<CONFIG
-store: '$(native "$tmp/store")'
-machine: smoke
-$section
-cleanup:
-  - name: hello
-    command: echo cleaned by the smoke test
-CONFIG
+"$chade" config unset "$other" >/dev/null || fail "chade config unset $other failed"
+"$chade" config set machine smoke >/dev/null || fail 'chade config set machine failed'
+"$chade" config add "$kind.files" "$file" >/dev/null || fail "chade config add $kind.files failed"
+"$chade" config set "$kind.inventories" >/dev/null || fail "chade config set $kind.inventories failed"
+"$chade" config add "$kind.inventories" kernel --command "$command" >/dev/null || fail "chade config add $kind.inventories failed"
+"$chade" config add "$kind.repos" "$(native "$tmp")" >/dev/null || fail "chade config add $kind.repos failed"
+"$chade" config add cleanup hello --command 'echo cleaned by the smoke test' >/dev/null || fail 'chade config add cleanup failed'
+outputs '^smoke$' 'chade config get machine does not give the machine set' config get machine
+$windows || outputs '^~/.app.conf$' 'chade config add does not write a path of the home with ~' config get linux.files
+if "$chade" config add "$kind.inventories" brew >/dev/null 2>&1; then fail 'chade config add accepts an unknown inventory'; fi
 
 "$chade" snapshot --no-secret-scan >/dev/null || fail 'chade snapshot failed'
 # The folder is linux, wsl-<distribution> on WSL, or windows, where a file lands under its drive letter.
@@ -124,4 +119,4 @@ outputs '^Stopped the server' 'chade daemon stop did not stop the server' daemon
 ui=
 if "$chade" daemon status >/dev/null; then fail 'the server still answers after chade daemon stop'; fi
 
-echo "smoke: $tarball installs, links chade, initializes a store, snapshots, redacts, diffs, cleans, reports and serves the interface (v$version)"
+echo "smoke: $tarball installs, links chade, initializes a store, configures it, snapshots, redacts, diffs, cleans, reports and serves the interface (v$version)"
