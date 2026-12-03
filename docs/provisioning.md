@@ -15,7 +15,7 @@ Without it, chade works as it does without this page: the inventory, the store a
 5. The user runs Puppet with the line that the page gives, and Puppet installs each version of the data.
 
 chade never runs Puppet, because chade never changes the system.
-Puppet runs as the user, without root access, and installs the tools in `~/.local/bin`, `%USERPROFILE%\.local\bin` on Windows.
+Puppet runs as the user, without root access, and installs the tools in the folder of the module, `~/.local/bin` by default, `%USERPROFILE%\.local\bin` on Windows.
 WSL and its Windows host are two systems, each with its own Puppet and its own data.
 
 ## Install
@@ -30,6 +30,27 @@ Puppet is OpenVox 8, installed as gems of Ruby in the folders of the user, witho
 
 WSL and its Windows host are two systems, and each needs these steps.
 Then Check, on the Updates page, or `chade inventory`, shows the line of Puppet in the Tools tab.
+
+## Detect
+
+chade finds Puppet as the user does, and then asks Puppet itself how it is set up.
+So a gem of the user, a package of the system, a run as root and a `puppet.conf` of the user all work, with no folder that chade assumes.
+
+1. The command: the `puppet` that a new terminal of the user runs, a new interactive bash on Linux, which reads `~/.bashrc`, and the `Path` of `cmd.exe` on Windows.
+   Without it, chade tries its own `PATH`, then the folders of the gems that Ruby gives, and says that the `PATH` does not have Puppet.
+2. The folders: `puppet config print modulepath` and `puppet config print lastrunreport`.
+3. The home of the user: the fact `user_home` of the module, which gives the folder of the tools, `workstation::bin_dir` of the module or of the data.
+
+`chade inventory` gives what it found, under the line of Puppet:
+
+```text
+Puppet on linux: module 0.1.0, last run 2026-12-02T22:16:45.456Z, unchanged, 0 changed, 0 failed
+  command: puppet, version 8.34.0
+  module: /home/<user>/.puppetlabs/etc/code/modules
+  last run: /home/<user>/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml
+```
+
+The Updates page gives the version of Puppet on its line, and the command and the folders when the pointer is on it.
 [The update](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#update) of OpenVox and of the module takes the same steps.
 
 ## Configure
@@ -132,14 +153,16 @@ workstation::versions:
 
 chade reads:
 
-What                   | Where
------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-The module             | The folders of `puppet config print modulepath`, or the default folders of the user without `puppet`
-The default versions   | `data/common.yaml` of the module
-The accepted versions  | `workstation::checksums` of `data/common.yaml`, for the platform of the system: `linux-amd64`, `linux-arm64` or `windows-amd64`, and `workstation::cosign::version` for cosign
-The data of the system | `provisioning/puppet.yaml` of the store
-The last run           | `~/.puppetlabs/opt/puppet/cache/state/last_run_report.yaml`, in `%USERPROFILE%` on Windows
-The installed version  | The file of the tool, or its command, as for each tool of the [inventory](inventory.md)
+What                    | Where
+------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+The command             | The `puppet` of a new terminal of the user, else the `PATH` of chade, else the folders of the gems of Ruby
+The module              | The folders of `puppet config print modulepath`
+The default versions    | `data/common.yaml` of the module
+The accepted versions   | `workstation::checksums` of `data/common.yaml`, for the platform of the system: `linux-amd64`, `linux-arm64` or `windows-amd64`, and `workstation::cosign::version` for cosign
+The data of the system  | `provisioning/puppet.yaml` of the store
+The last run            | The file of `puppet config print lastrunreport`
+The folder of the tools | `workstation::bin_dir` of the data or of the module, with the fact `user_home`
+The installed version   | The file of the tool, or its command, as for each tool of the [inventory](inventory.md)
 
 The report of Puppet does not give the installed versions, as Puppet 8 leaves the unchanged resources out of the report.
 

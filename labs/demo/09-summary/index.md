@@ -5,6 +5,7 @@
 - `chade ui` shows every repository of the machine in one page, and works on them without a terminal.
 - `chade scan` finds the vulnerable and malicious packages on the disk, and `chade inventory` what has a newer version.
 - `chade report` tells what takes disk and memory, and how to clean it.
+- With Puppet, optional, `chade provision` writes the newer versions into the data of the store, and Puppet installs them.
 
 ---
 

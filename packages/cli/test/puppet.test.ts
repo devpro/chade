@@ -6,8 +6,9 @@ import { test } from 'node:test'
 import type { InstalledTool, Inventory, Provisioning } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
 import { NOT_FOUND, type Run } from '../src/exec.js'
-import { applyData, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, runLines, writePuppetData } from '../src/puppet.js'
+import { applyData, binDir, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, runLines, writePuppetData } from '../src/puppet.js'
 import type { Host } from '../src/system.js'
+import { fakePuppet } from './puppet-fake.js'
 
 const linuxOnly = { skip: process.platform === 'win32' }
 
@@ -153,35 +154,61 @@ test('the saved inventory takes the new data at once', () => {
   assert.equal(inventory.provisioning?.[0].unread, undefined)
 })
 
-test('a system without the module has no engine of provisioning', linuxOnly, async () => {
-  const home = await mkdtemp(join(tmpdir(), 'chade-puppet-home-'))
-  const run: Run = async () => ({ code: NOT_FOUND, stdout: '', stderr: '' })
-  const host: Host = { machine: 'm', home, run, systems: [{ kind: 'linux', id: 'linux' }] }
-  assert.equal(await readPuppet(host, host.systems[0], join(home, 'store')), undefined)
-  // reads the module from the default folder, because the command of Puppet is not on the PATH here
-  const module = join(home, '.puppetlabs', 'etc', 'code', 'modules', 'workstation')
+test('Puppet gives its own folders, and a gem of the user that no terminal finds is found through Ruby', linuxOnly, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'chade-puppet-home-'))
+  const home = join(root, 'home')
+  const none: Run = async () => ({ code: NOT_FOUND, stdout: '', stderr: '' })
+  const hostWith = (run: Run): Host => ({ machine: 'm', home, run, systems: [{ kind: 'linux', id: 'linux' }] })
+  assert.equal(await readPuppet(hostWith(none), { kind: 'linux', id: 'linux' }, join(root, 'store')), undefined)
+  // uses folders that differ from the defaults of a user, as a run as root or a puppet.conf gives them
+  const modules = join(root, 'etc', 'code', 'modules')
+  const report = join(root, 'cache', 'state', 'last_run_report.yaml')
+  const gems = join(home, '.local', 'share', 'gem', 'ruby', '3.2.0', 'bin')
+  const command = join(gems, 'puppet')
+  const host = hostWith(fakePuppet({ path: command, modulepath: `${join(root, 'missing')}:${modules}`, report, userHome: home, gems }))
+  const system = host.systems[0]
+  assert.equal(await readPuppet(host, system, join(root, 'store')), undefined)
+  const module = join(modules, 'workstation')
   await mkdir(join(module, 'data'), { recursive: true })
-  await writeFile(join(module, 'data', 'common.yaml'), MODULE)
+  await writeFile(join(module, 'data', 'common.yaml'), `${MODULE}workstation::bin_dir: "%{facts.user_home}/tools"\n`)
   await writeFile(join(module, 'metadata.json'), '{"name":"other-workstation","version":"9.9.9"}')
-  assert.equal(await readPuppet(host, host.systems[0], join(home, 'store')), undefined)
+  assert.equal(await readPuppet(host, system, join(root, 'store')), undefined)
   await writeFile(join(module, 'metadata.json'), '{"name":"devpro-workstation","version":"0.1.0"}')
-  const state = join(home, '.puppetlabs', 'opt', 'puppet', 'cache', 'state')
-  await mkdir(state, { recursive: true })
-  await writeFile(join(state, 'last_run_report.yaml'), REPORT)
-  const found = await readPuppet(host, host.systems[0], join(home, 'store'), ['base'])
+  await mkdir(dirname(report), { recursive: true })
+  await writeFile(report, REPORT)
+  const found = await readPuppet(host, system, join(root, 'store'), ['base'])
   assert.equal(found?.module, '0.1.0')
-  assert.equal(found?.bin, join(home, '.local', 'bin'))
+  assert.deepEqual(found?.install, { command, path: command, version: '8.34.0', module: modules, report })
+  assert.equal(found?.bin, join(home, 'tools'))
+  assert.match(found?.commands[0] ?? '', new RegExp(`^${command} apply --noop `))
   assert.deepEqual(found?.desired, { trivy: '0.76.2', cosign: '3.1.6' })
   assert.deepEqual([found?.profiles, found?.wanted, found?.run?.changed], [[], ['base'], 3])
   assert.equal(found?.unread, undefined)
   // a data written by hand, without the configuration of Hiera that chade writes beside it
-  const files = puppetFiles(join(home, 'store'), 'm', 'linux')
+  const files = puppetFiles(join(root, 'store'), 'm', 'linux')
   await mkdir(dirname(files.data), { recursive: true })
   await writeFile(files.data, 'workstation::versions:\n  trivy: "0.76.1"\n')
-  assert.equal((await readPuppet(host, host.systems[0], join(home, 'store')))?.unread, true)
+  assert.equal((await readPuppet(host, system, join(root, 'store')))?.unread, true)
   assert.equal(await writePuppetData(files, { provisioning: provisioning({ data: files.data }), versions: [] }), `${files.hiera} written, so that Puppet reads ${files.data}`)
   assert.equal(await readFile(files.data, 'utf8'), 'workstation::versions:\n  trivy: "0.76.1"\n')
-  assert.equal((await readPuppet(host, host.systems[0], join(home, 'store')))?.unread, undefined)
+  assert.equal((await readPuppet(host, system, join(root, 'store')))?.unread, undefined)
+  // takes the copy that a new terminal finds first, as the user types puppet there, and its commands keep the short name
+  const answers = { path: command, modulepath: modules, report, userHome: home, gems: join(root, 'other') }
+  const inTerminal = await readPuppet(hostWith(fakePuppet({ ...answers, shell: 'terminal' })), system, join(root, 'store'))
+  assert.deepEqual([inTerminal?.install?.command, inTerminal?.install?.path], ['puppet', command])
+  assert.match(inTerminal?.commands[1] ?? '', /^puppet apply --hiera_config /)
+  // gives the full path of a copy that only the PATH of chade has, because a terminal of the user does not find it
+  const onPath = await readPuppet(hostWith(fakePuppet({ ...answers, shell: 'path' })), system, join(root, 'store'))
+  assert.equal(onPath?.install?.command, command)
+})
+
+test('the folder of the tools is the one of the module, with the home that Puppet gives', () => {
+  const module = 'workstation::bin_dir: "%{facts.user_home}/.local/bin"\n'
+  assert.equal(binDir(module, undefined, '/home/u', 'linux'), '/home/u/.local/bin')
+  assert.equal(binDir(module, 'workstation::bin_dir: /opt/tools\n', '/home/u', 'linux'), '/opt/tools')
+  assert.equal(binDir(module, undefined, 'C:/Users/u', 'windows'), String.raw`C:\Users\u\.local\bin`)
+  assert.equal(binDir(module, undefined, undefined, 'linux'), undefined)
+  assert.equal(binDir('workstation::versions: {}\n', undefined, '/home/u', 'linux'), undefined)
 })
 
 test('the configuration gives the profiles of each system', () => {

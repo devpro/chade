@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import { isNewer, VERSION_FORM, type DataChange, type InstalledTool, type Inventory, type Provisioning, type ProvisioningRun } from '@chade/daemon'
 import { isMap, isScalar, parse, parseDocument, Scalar, type Document } from 'yaml'
+import type { Result } from './exec.js'
 import { checkIstarci, reviewedBinaries } from './istarci-pins.js'
 import type { Host, System } from './system.js'
 
@@ -9,14 +10,6 @@ import type { Host, System } from './system.js'
 
 // keeps this folder through each snapshot, because chade and the user write it, and the system does not
 export const PROVISIONING = 'provisioning'
-
-// lists the environment first, because Puppet run as the user looks in this order
-const MODULE_FOLDERS = [
-  ['.puppetlabs', 'etc', 'code', 'environments', 'production', 'modules'],
-  ['.puppetlabs', 'etc', 'code', 'modules'],
-]
-
-const REPORT = ['.puppetlabs', 'opt', 'puppet', 'cache', 'state', 'last_run_report.yaml']
 
 // keeps only the facts of the module, because the other facts hold network addresses and keys
 export const FACTS = ['user_home', 'workstation_sha256']
@@ -105,9 +98,10 @@ function quoted(value: string, kind: System['kind']): string {
   return `'${escaped}'`
 }
 
-export function puppetCommands(hiera: string, kind: System['kind']): string[] {
+export function puppetCommands(hiera: string, kind: System['kind'], puppet = 'puppet'): string[] {
   const code = kind === 'windows' ? '"include workstation"' : "'include workstation'"
-  return ['puppet apply --noop', 'puppet apply'].map((command) => `${command} --hiera_config ${quoted(hiera, kind)} -e ${code}`)
+  const command = quoted(puppet, kind)
+  return [`${command} apply --noop`, `${command} apply`].map((line) => `${line} --hiera_config ${quoted(hiera, kind)} -e ${code}`)
 }
 
 // gives each command its own label, so that a copy of the dry run does not also take the run that changes the system
@@ -132,59 +126,147 @@ export async function homeOf(host: Host, system: System): Promise<Home | undefin
   return path === undefined ? undefined : { path, read: await host.windows.linuxPath(path) }
 }
 
-const puppet = (host: Host, system: System, args: string[]) =>
-  system.kind === 'windows' && host.windows ? host.windows.exec(['puppet', ...args], { timeoutMs: 60_000 }) : host.run('puppet', args, { cwd: host.home, timeoutMs: 60_000 })
-
-// asks Puppet for the module path, so that a basemodulepath of puppet.conf counts, a working copy of the module for instance
-async function modulePath(host: Host, system: System, home: Home): Promise<string[]> {
-  const result = await puppet(host, system, ['config', 'print', 'modulepath'])
-  const line = result.code === 0 ? result.stdout.trim().split(/\r?\n/).at(-1) : undefined
-  if (!line) return MODULE_FOLDERS.map((folder) => join(home.read, ...folder))
-  const folders = line.split(system.kind === 'windows' ? ';' : ':').filter(Boolean)
-  return system.kind === 'windows' && host.windows ? Promise.all(folders.map((folder) => (host.windows as NonNullable<Host['windows']>).linuxPath(folder))) : folders
+// gives each path as the system writes it and as chade reads it, because WSL reads the files of Windows through /mnt
+async function bothPaths(host: Host, system: System, path: string): Promise<Home> {
+  return { path, read: system.kind === 'windows' && host.windows ? await host.windows.linuxPath(path) : path }
 }
 
-// checks the name in metadata.json, because another module can have the same folder name
-async function installedModule(host: Host, system: System, home: Home): Promise<{ data: string; version?: string } | undefined> {
-  for (const folder of await modulePath(host, system, home)) {
-    const data = await readText(join(folder, 'workstation', 'data', 'common.yaml'))
-    if (data === undefined) continue
-    const metadata = mapping(JSON.parse((await readText(join(folder, 'workstation', 'metadata.json'))) ?? '{}'))
-    if (metadata.name !== MODULE_NAME) continue
-    return { data, ...(typeof metadata.version === 'string' ? { version: metadata.version } : {}) }
+// describes the copy of Puppet that runs, as Puppet and Ruby give it, because a gem of the user, a package, a run as root and puppet.conf each change the folders
+export interface PuppetInstall {
+  // gives puppet when a new terminal of the user finds it, else the full path, so that each command that chade prints runs as it is
+  command: string
+  // gives the file that chade runs
+  path: string
+  version: string
+  modules: Home[]
+  report: Home
+  userHome?: string
+}
+
+const runPuppet = (host: Host, system: System, command: string, args: string[]) =>
+  system.kind === 'windows' && host.windows ? host.windows.exec([command, ...args], { timeoutMs: 60_000 }) : host.run(command, args, { cwd: host.home, timeoutMs: 60_000 })
+
+// takes the last line, because Ruby can write a warning before the value
+const lastLine = (result: Result): string | undefined => (result.code === 0 ? result.stdout.trim().split(/\r?\n/).at(-1)?.trim() || undefined : undefined)
+
+interface FoundPuppet {
+  command: string
+  path: string
+  version: string
+}
+
+async function versionOf(host: Host, system: System, path: string): Promise<string | undefined> {
+  const line = lastLine(await runPuppet(host, system, path, ['--version']))
+  return line && /^\d+\.\d+/.test(line) ? line : undefined
+}
+
+// takes the command that a new terminal of the user runs, because the user types puppet there: bash reads ~/.bashrc only when it is interactive
+// then tries the PATH of chade with a bash that is not interactive, and gives the full path, because a terminal of the user does not find it
+async function terminalPuppet(host: Host, system: System): Promise<FoundPuppet | undefined> {
+  if (system.kind === 'windows') {
+    // runs puppet through cmd.exe, which finds it on the Path as a new Command Prompt does
+    const version = await versionOf(host, system, 'puppet')
+    return version ? { command: 'puppet', path: 'puppet', version } : undefined
+  }
+  for (const flags of ['-ic', '-c']) {
+    const path = lastLine(await host.run('bash', [flags, 'command -v puppet'], { cwd: host.home, timeoutMs: 60_000 }))
+    const version = path?.startsWith('/') ? await versionOf(host, system, path) : undefined
+    if (path && version) return { command: flags === '-ic' ? 'puppet' : path, path, version }
   }
   return undefined
 }
 
-// returns nothing without the module, so that chade works as it does without Puppet
+// looks in the folders of the gems that Ruby gives, so that chade still finds a copy that the user has not put on the PATH
+async function gemPuppet(host: Host, system: System): Promise<FoundPuppet | undefined> {
+  // writes the Ruby code without spaces, because cmd.exe takes it as one argument then
+  const gems = await runPuppet(host, system, 'ruby', ['-e', 'puts(Gem.bindir(Gem.user_dir),Gem.bindir)'])
+  if (gems.code !== 0) return undefined
+  for (const folder of new Set(gems.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))) {
+    const path = system.kind === 'windows' ? String.raw`${folder.replaceAll('/', '\\')}\puppet.bat` : posix.join(folder, 'puppet')
+    const version = await versionOf(host, system, path)
+    if (version) return { command: path, path, version }
+  }
+  return undefined
+}
+
+async function puppetCommand(host: Host, system: System): Promise<FoundPuppet | undefined> {
+  return (await terminalPuppet(host, system)) ?? (await gemPuppet(host, system))
+}
+
+// asks Puppet for each folder, and returns nothing without Puppet, so that chade works as it does without it
+export async function puppetInstall(host: Host, system: System): Promise<PuppetInstall | undefined> {
+  if (system.kind === 'windows' && !host.windows) return undefined
+  const found = await puppetCommand(host, system)
+  if (!found) return undefined
+  const print = async (setting: string) => lastLine(await runPuppet(host, system, found.path, ['config', 'print', setting]))
+  // asks one setting at a time, because Puppet gives an empty module path when it prints several settings without an environment
+  const [modulepath, report, facts] = await Promise.all([print('modulepath'), print('lastrunreport'), runPuppet(host, system, found.path, ['facts', 'show', 'user_home', '--render-as', 'json'])])
+  if (!modulepath || !report) return undefined
+  const folders = modulepath.split(system.kind === 'windows' ? ';' : ':').filter(Boolean)
+  const userHome = facts.code === 0 ? (JSON.parse(keptFacts(facts.stdout) ?? '{}') as { user_home?: unknown }).user_home : undefined
+  return {
+    ...found,
+    modules: await Promise.all(folders.map((folder) => bothPaths(host, system, folder))),
+    report: await bothPaths(host, system, report),
+    ...(typeof userHome === 'string' ? { userHome } : {}),
+  }
+}
+
+// checks the name in metadata.json, because another module can have the same folder name
+async function installedModule(install: PuppetInstall): Promise<{ data: string; version?: string; folder: string } | undefined> {
+  for (const folder of install.modules) {
+    const data = await readText(join(folder.read, 'workstation', 'data', 'common.yaml'))
+    if (data === undefined) continue
+    const metadata = mapping(JSON.parse((await readText(join(folder.read, 'workstation', 'metadata.json'))) ?? '{}'))
+    if (metadata.name !== MODULE_NAME) continue
+    return { data, folder: folder.path, ...(typeof metadata.version === 'string' ? { version: metadata.version } : {}) }
+  }
+  return undefined
+}
+
+// reads the folder of the tools as the module gives it, with the fact that Puppet gives, so that data that moves it counts
+export function binDir(module: string, machine: string | undefined, userHome: string | undefined, kind: System['kind']): string | undefined {
+  const key = 'workstation::bin_dir'
+  const raw = mapping(machine === undefined ? {} : parse(machine))[key] ?? mapping(parse(module))[key]
+  if (typeof raw !== 'string') return undefined
+  const value = userHome === undefined ? raw : raw.replaceAll('%{facts.user_home}', userHome)
+  if (value.includes('%{')) return undefined
+  return kind === 'windows' ? value.replaceAll('/', '\\') : value
+}
+
 export async function readPuppet(host: Host, system: System, store: string, wanted?: string[]): Promise<Provisioning | undefined> {
-  const home = await homeOf(host, system)
-  const module = home ? await installedModule(host, system, home).catch(() => undefined) : undefined
-  if (!home || !module) return undefined
+  const install = await puppetInstall(host, system)
+  const module = install ? await installedModule(install).catch(() => undefined) : undefined
+  if (!install || !module) return undefined
   const files = puppetFiles(store, host.machine, system.id)
   const machine = await readText(files.data)
   const hiera = system.kind === 'windows' && host.windows ? await host.windows.windowsPath(files.hiera) : files.hiera
-  const report = await readText(join(home.read, ...REPORT))
+  const report = await readText(install.report.read)
   const run = report === undefined ? undefined : parseReport(report)
-  const separator = system.kind === 'windows' ? '\\' : '/'
-  const bin = [home.path, '.local', 'bin'].join(separator)
+  const bin = binDir(module.data, machine, install.userHome, system.kind)
   const desired = desiredVersions(module.data, machine)
   const windows = system.kind === 'windows' ? host.windows : undefined
-  const istarci = await checkIstarci({
-    config: [home.path, '.istarci', 'config.yml'].join(separator),
-    read: async (path) => (windows ? windows.linuxPath(path) : path),
-    windows: system.kind === 'windows',
-    bin,
-    reviewed: reviewedBinaries(module.data, platformOf(system.kind)),
-    managed: new Set(Object.keys(desired)),
-  })
+  const home = await homeOf(host, system)
+  const separator = system.kind === 'windows' ? '\\' : '/'
+  const istarci =
+    home === undefined || bin === undefined
+      ? undefined
+      : await checkIstarci({
+          config: [home.path, '.istarci', 'config.yml'].join(separator),
+          read: async (path) => (windows ? windows.linuxPath(path) : path),
+          windows: system.kind === 'windows',
+          bin,
+          reviewed: reviewedBinaries(module.data, platformOf(system.kind)),
+          managed: new Set(Object.keys(desired)),
+        })
   return {
     system: system.id,
     engine: 'puppet',
     ...(module.version ? { module: module.version } : {}),
+    install: { command: install.command, path: install.path, version: install.version, module: module.folder, report: install.report.path },
     data: files.data,
-    bin,
-    commands: puppetCommands(hiera, system.kind),
+    ...(bin ? { bin } : {}),
+    commands: puppetCommands(hiera, system.kind, install.command),
     desired,
     known: knownVersions(module.data, platformOf(system.kind)),
     profiles: profilesOf(machine),
@@ -238,25 +320,26 @@ export function keptFacts(text: string): string | undefined {
 }
 
 export async function puppetSnapshot(host: Host, system: System): Promise<{ run?: string; facts?: string }> {
-  const home = await homeOf(host, system)
-  if (!home || !(await installedModule(host, system, home).catch(() => undefined))) return {}
-  const report = await readText(join(home.read, ...REPORT))
+  const install = await puppetInstall(host, system)
+  if (!install || !(await installedModule(install).catch(() => undefined))) return {}
+  const report = await readText(install.report.read)
   const run = report === undefined ? undefined : parseReport(report)
-  const args = ['facts', 'show', ...FACTS, '--render-as', 'json']
-  const facts = await puppet(host, system, args)
+  const facts = await runPuppet(host, system, install.path, ['facts', 'show', ...FACTS, '--render-as', 'json'])
   const kept = facts.code === 0 ? keptFacts(facts.stdout) : undefined
   return { ...(run ? { run: JSON.stringify(run, null, 2) } : {}), ...(kept ? { facts: kept } : {}) }
 }
 
-export function managedPath(provisioning: Provisioning, name: string): string {
-  return provisioning.bin.includes('\\') ? `${provisioning.bin}\\${name}.exe` : posix.join(provisioning.bin, name)
+export function managedPath(provisioning: Provisioning, name: string): string | undefined {
+  const { bin } = provisioning
+  if (bin === undefined) return undefined
+  return bin.includes('\\') ? `${bin}\\${name}.exe` : posix.join(bin, name)
 }
 
 // marks only the copy in the folder of the module, because another copy belongs to its own source
 export function markManaged(tools: InstalledTool[], provisioning: Provisioning): void {
   for (const tool of tools) {
     const desired = provisioning.desired[tool.name]
-    if (tool.system !== provisioning.system || desired === undefined || tool.path !== managedPath(provisioning, tool.name)) continue
+    if (tool.system !== provisioning.system || desired === undefined || tool.path === undefined || tool.path !== managedPath(provisioning, tool.name)) continue
     const known = provisioning.known?.[tool.name]
     tool.managed = { engine: provisioning.engine, desired, ...(known ? { known } : {}) }
     // removes the command of the source, because a newer version goes into the data through the interface

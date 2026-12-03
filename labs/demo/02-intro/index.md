@@ -30,7 +30,7 @@ Keep track of a machine and its git repositories.
 ## Commands
 
 Command           | Effect
-------------------|--------------------------------------------------------------------------
+------------------|----------------------------------------------------------------------------
 `chade init`      | Creates the store, finds what to keep, and writes the configuration
 `chade config`    | Shows and changes the configuration, as `git config` does
 `chade snapshot`  | Collects, masks the secrets, scans, and commits
@@ -39,6 +39,7 @@ Command           | Effect
 `chade report`    | Measures disk and memory, and suggests what to clean
 `chade scan`      | Reads the packages on the disk for vulnerabilities and malicious packages
 `chade inventory` | Lists the tools and the dependencies with a newer version
+`chade provision` | Writes the newer versions of the tools of Puppet into the data of the store
 
 ---
 
@@ -60,3 +61,4 @@ A fresh Debian laptop, with two repositories cloned from GitHub and two of its o
 3. The web interface: the repositories, a branch and a commit, the store.
 4. The scan and the updates.
 5. The report.
+6. Puppet, optional: found by itself, and the tools it installs.

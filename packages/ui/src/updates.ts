@@ -239,9 +239,16 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   const engine = ENGINES[provisioning.engine]
   // keeps the button on the line of the engine, so that the panel adds no line to the page
   const line = node('div', '', 'provisioning-line')
-  line.append(node('p', `${engine}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line'))
+  const { install } = provisioning
+  const name = install ? `${engine} ${install.version}` : engine
+  const summary = node('p', `${name}, module ${provisioning.module ?? 'without a version'}, ${runText(provisioning)}`, 'apt-line')
+  // keeps the folders in the tooltip, because they matter only to find which copy of the engine runs
+  if (install) summary.title = [`Command: ${install.command}`, `Modules: ${install.module}`, `Last run: ${install.report}`].join('\n')
+  line.append(summary)
   line.append(...writeButton(provisioning, proposals, profiles))
   panel.append(line)
+  // tells how to type the command in a terminal, because chade found it in the folder of the gems of Ruby and not on the PATH
+  if (install && install.command !== 'puppet') panel.append(node('p', `The PATH does not have puppet: add ${install.command.replace(/[\\/][^\\/]+$/, '')} to the PATH`, 'tool-note'))
   if (provisioning.unread) panel.append(node('p', `${engine} does not read the data, as hiera.yaml is missing beside it`, 'tool-note'))
   const shown = written?.system === system ? written : undefined
   if (shown) panel.append(node('p', shown.output, 'tool-note'))
