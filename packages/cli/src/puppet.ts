@@ -267,9 +267,11 @@ export function binDir(module: string, machine: string | undefined, userHome: st
 }
 
 // asks for the newest release of the module only with a module of a release, and goes on without it when GitHub does not answer
-async function releaseOf(module: { version?: string; clone: boolean }, kind: System['kind'], newest?: () => Promise<string>): Promise<Provisioning['release']> {
-  if (module.clone || !newest) return undefined
-  return moduleRelease(module.version, await newest().catch(() => undefined), kind)
+// gives the part of the engine to spread, so that an engine without a newer release has no key release
+async function releaseOf(module: { version?: string; clone: boolean }, kind: System['kind'], newest?: () => Promise<string>): Promise<Pick<Provisioning, 'release'>> {
+  if (module.clone || !newest) return {}
+  const release = moduleRelease(module.version, await newest().catch(() => undefined), kind)
+  return release ? { release } : {}
 }
 
 export async function readPuppet(host: Host, system: System, store: string, wanted?: string[], newest?: () => Promise<string>): Promise<Provisioning | undefined> {
@@ -283,7 +285,6 @@ export async function readPuppet(host: Host, system: System, store: string, want
   const run = report === undefined ? undefined : parseReport(report)
   const bin = binDir(module.data, machine, install.userHome, system.kind)
   const desired = desiredVersions(module.data, machine)
-  const release = await releaseOf(module, system.kind, newest)
   const windows = system.kind === 'windows' ? host.windows : undefined
   const home = await homeOf(host, system)
   const separator = system.kind === 'windows' ? '\\' : '/'
@@ -314,7 +315,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
     ...(machine !== undefined && (await readText(files.hiera)) === undefined ? { unread: true } : {}),
     ...(run ? { run } : {}),
     ...(istarci ? { istarci } : {}),
-    ...(release ? { release } : {}),
+    ...(await releaseOf(module, system.kind, newest)),
   }
 }
 
