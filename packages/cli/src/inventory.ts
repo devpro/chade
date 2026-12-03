@@ -27,7 +27,7 @@ import { accepts, dependenciesOf, npmRegistries, usesNugetOrg, type Declared, ty
 import { expandHome } from './paths.js'
 import { newestTag, parseImage, Registries, VERSION, type Fetch, type ImageReference } from './registries.js'
 import { repositoryRoots } from './roots.js'
-import { markManaged, readPuppet, runLines } from './puppet.js'
+import { markManaged, MODULE_REPOSITORY, readPuppet, releaseLines, runLines } from './puppet.js'
 import { pool } from './scan.js'
 import type { Host } from './system.js'
 
@@ -205,7 +205,8 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
   const extra: ExtraTools = Object.fromEntries((config?.inventory?.tools ?? []).map((tool) => [tool.name, { github: tool.github }]))
   for (const system of host.systems) {
     options.log?.(`${system.id}: reading the tools`)
-    const provisioning = config ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles).catch(() => undefined) : undefined
+    const newest = async () => (await registries.github(MODULE_REPOSITORY)).version
+    const provisioning = config ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles, newest).catch(() => undefined) : undefined
     const environment = options.environment ?? environmentOf(host.home, process.env)
     // reads the folder of the module too, because its data can move it out of the usual folders
     const direct = provisioning?.bin && system.kind === 'linux' && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct
@@ -286,7 +287,7 @@ function versionLines(tool: InstalledTool): string[] {
 function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   const managed = tools.filter((tool) => tool.system === one.system && tool.managed)
   const lines = ['', `${ENGINES[one.engine]} on ${one.system}: module ${one.module ?? 'without a version'}, ${runLine(one.run)}`]
-  lines.push(...installLines(one), `  data: ${one.data}`)
+  lines.push(...installLines(one), `  data: ${one.data}`, ...releaseLines(one.release).map((line) => `  ${line}`))
   for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
   for (const tool of managed) lines.push(...versionLines(tool))
   const profiles = profilesDiffer(one)

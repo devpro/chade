@@ -70,7 +70,7 @@ test('the repositories selected are fetched, and a path that names none is given
   assert.equal((await selectRepositories([root])).jobs.length, 2)
 })
 
-test('a repository that asks for credentials stops the fetch, and the others are not started', async () => {
+test('a first repository that asks for credentials stops the fetch, and the others are not started', async () => {
   const root: Root = { system: 'linux', folder: '/nowhere', path: '/repos', separator: '/', git: 'git' }
   const jobs: FetchJob[] = Array.from({ length: 10 }, (_, index) => ({ root, relative: [`r${index}`] }))
   const fetched: string[] = []
@@ -85,11 +85,53 @@ test('a repository that asks for credentials stops the fetch, and the others are
   }
   const results = await fetchRepositories(jobs, fake)
   assert.equal(results[0].outcome, 'credentials')
-  assert.ok(results.slice(1).some((result) => result.outcome === 'skipped'))
-  assert.equal(fetched.length, results.filter((result) => result.outcome !== 'skipped').length)
+  assert.deepEqual(fetched, ['/repos/r0'])
+  assert.ok(results.slice(1).every((result) => result.outcome === 'skipped'))
   const report = fetchReport(results)
-  assert.match(report, /^Fetched \d of 10 repositories, 1 failed, \d not started\n/)
+  assert.match(report, /^Fetched 0 of 10 repositories, 1 failed, 9 not started\n/)
   assert.match(report, /r0 asks for credentials, so the fetch stopped/)
+})
+
+test('the repositories are fetched one at a time until one is fetched, and a request for credentials after it stops nothing', async () => {
+  const root: Root = { system: 'linux', folder: '/nowhere', path: '/repos', separator: '/', git: 'git' }
+  const jobs: FetchJob[] = Array.from({ length: 10 }, (_, index) => ({ root, relative: [`r${index}`] }))
+  let running = 0
+  let most = 0
+  const fake: Run = async (_command, args) => {
+    if (args.includes('config')) return { code: 1, stdout: '', stderr: '' }
+    const path = args[1]
+    running++
+    most = Math.max(most, running)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    running--
+    if (path === '/repos/r0') return { code: 128, stdout: '', stderr: "fatal: repository 'https://example.test/r0.git/' not found" }
+    if (path === '/repos/r1') assert.equal(most, 1)
+    if (path === '/repos/r5') return { code: 128, stdout: '', stderr: 'git@example.test: Permission denied (publickey).' }
+    return { code: 0, stdout: '', stderr: '' }
+  }
+  const results = await fetchRepositories(jobs, fake)
+  assert.deepEqual(results.map((result) => result.outcome), ['failed', 'fetched', 'fetched', 'fetched', 'fetched', 'credentials', 'fetched', 'fetched', 'fetched', 'fetched'])
+  assert.ok(most > 1)
+  const report = fetchReport(results)
+  assert.match(report, /^Fetched 8 of 10 repositories, 2 failed\n/)
+  assert.match(report, /r5 asks for credentials\. A git fetch/)
+})
+
+test('a cancelled fetch stops the fetches running and starts no other one', async () => {
+  const root: Root = { system: 'linux', folder: '/nowhere', path: '/repos', separator: '/', git: 'git' }
+  const jobs: FetchJob[] = Array.from({ length: 10 }, (_, index) => ({ root, relative: [`r${index}`] }))
+  const controller = new AbortController()
+  const fake: Run = async (_command, args, options) => {
+    if (args.includes('config')) return { code: 1, stdout: '', stderr: '' }
+    if (args[1] === '/repos/r0') return { code: 0, stdout: '', stderr: '' }
+    // waits, as a prompt in a window does, until the fetch is cancelled
+    await new Promise((resolve) => options?.signal?.addEventListener('abort', resolve, { once: true }))
+    return { code: 143, stdout: '', stderr: '' }
+  }
+  const fetching = fetchRepositories(jobs, fake, { signal: controller.signal, onResult: (result) => result.path === '/repos/r0' && setTimeout(() => controller.abort(), 5) })
+  const results = await fetching
+  assert.deepEqual(results.map((result) => result.outcome), ['fetched', 'cancelled', 'cancelled', 'cancelled', 'cancelled', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped'])
+  assert.match(fetchReport(results), /^Fetched 1 of 10 repositories, 4 cancelled, 5 not started$/)
 })
 
 test('a real remote that asks for a password fails at once, as a request for credentials', async () => {
@@ -121,6 +163,7 @@ test('the fetch route refuses a path that is no repository, and gives what was f
   const actions = createActions(options)
   await assert.rejects(actions.fetch({ system: 'linux', paths: [join(root.path, 'none')] }), (error: RequestError) => error.status === 404)
   await assert.rejects(actions.fetch({ paths: 'one' }), (error: RequestError) => error.status === 400)
+  await assert.rejects(actions['cancel-fetch']({}), (error: RequestError) => error.status === 409)
   const { output } = (await actions.fetch({ system: 'linux', paths: [work('one')] })) as { output: string }
   assert.equal(output, 'Fetched 1 of 1 repository')
 })

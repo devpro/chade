@@ -58,10 +58,13 @@ test('one button writes the newer versions of Puppet into the data, and the page
   await expect(managed.locator('td').nth(4)).toBeEmpty()
   await expect(updates.rows.nth(1)).toContainText('another copy runs')
   await expect(panel).toContainText('IstarCI tip: Puppet does not manage /usr/local/bin/gitleaks, which IstarCI runs')
+  // gives the line of the newer module, which chade does not run
+  await expect(panel).toContainText('The module 0.1.2 is released, and this line installs it:')
+  await expect(panel.locator('.command code').first()).toHaveText('curl -fsSL https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts/install.sh | bash')
   await shot(page, testInfo, 'updates-puppet')
   await panel.getByRole('button', { name: 'Write 1 newer version and the profiles into the data' }).click()
   await expect(panel).toContainText('trivy 0.76.2, the profiles base, security written to /home/e2e/store/E2E-PC/wsl-ubuntu/provisioning/puppet.yaml')
-  await expect(panel.locator('.command code')).toHaveText([/^puppet apply --noop /, /^puppet apply --hiera_config /])
+  await expect(panel.locator('.command code')).toHaveText([/^curl -fsSL /, /^puppet apply --noop /, /^puppet apply --hiera_config /])
   await expect(panel.getByRole('button', { name: /^Write/ })).toHaveCount(0)
   await expect(managed).toContainText('The data asks for 0.76.2')
   await shot(page, testInfo, 'updates-puppet-written')
@@ -73,6 +76,7 @@ test('a data that Puppet does not read gets its hiera.yaml from one button', asy
   await updates.open('Tools')
   const panel = updates.content.locator('.provisioning')
   await expect(panel).toContainText('Puppet does not read the data, as hiera.yaml is missing beside it')
+  await expect(panel).not.toContainText('is released')
   // gives the full path in the commands, and how to put Puppet on the PATH, because a new Command Prompt does not find it
   await expect(panel).toContainText(String.raw`The PATH does not have puppet: add C:\Ruby32-x64\bin to the PATH`)
   await expect(panel.locator('.command code')).toHaveText([/^C:\\Ruby32-x64\\bin\\puppet\.bat apply --noop /, /^C:\\Ruby32-x64\\bin\\puppet\.bat apply --hiera_config /])

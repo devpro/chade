@@ -43,7 +43,8 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
   // A scan asked while one runs is that one, as two would read the same disk twice at once.
   let scanning: Promise<Scan> | undefined
   let listing: Promise<Inventory> | undefined
-  let fetching = false
+  // the fetch of the repositories running, which cancel-fetch stops
+  let fetching: AbortController | undefined
   return {
     scan: async () => {
       if (!options.scan) throw new RequestError(404, 'this server does not scan')
@@ -82,7 +83,8 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
       const { jobs, unknown } = await selectRepositories(await options.roots(), system, paths as string[] | undefined)
       if (unknown.length > 0) throw new RequestError(404, `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a repository' : 'are not repositories'} under the repos folders`)
       if (fetching) throw new RequestError(409, 'a fetch of the repositories is running')
-      fetching = true
+      const controller = new AbortController()
+      fetching = controller
       try {
         const lock = (system: string, path: string): (() => void) | undefined => {
           const key = `${system}\n${path}`
@@ -90,11 +92,17 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
           busy.add(key)
           return () => busy.delete(key)
         }
-        const results = await fetchRepositories(jobs, options.run, { lock })
+        const results = await fetchRepositories(jobs, options.run, { lock, signal: controller.signal })
         return { output: fetchReport(results), results }
       } finally {
-        fetching = false
+        fetching = undefined
       }
+    },
+    // stops the fetch of the repositories, as Ctrl+C does for chade fetch, and the fetch route gives what was fetched
+    'cancel-fetch': () => {
+      if (!fetching) return Promise.reject(new RequestError(409, 'no fetch of the repositories is running'))
+      fetching.abort()
+      return Promise.resolve({ output: 'Fetch cancelled' })
     },
     action: async (body) => {
       if (typeof body !== 'object' || body === null) throw new RequestError(400, 'the request names a repository and an action')

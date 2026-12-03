@@ -267,7 +267,8 @@ test('Fetch beside the filter fetches the repositories listed, and the list show
   execFileSync('git', ['-C', elsewhere, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Fetched from the list'])
   execFileSync('git', ['-C', elsewhere, 'push', '--quiet'])
   await repositories.filter('work')
-  const fetch = page.getByRole('button', { name: 'Fetch', exact: true }).and(page.locator('#fetch-listed'))
+  const fetch = page.locator('#fetch-listed')
+  await expect(fetch).toHaveText('Fetch')
   await expect(fetch).toHaveAttribute('title', /^Fetch the 1 repository listed/)
   // delays the answer, as a fetch over the network does, so that the test sees the button while it turns
   await page.route('**/api/fetch', async (route) => {
@@ -277,10 +278,12 @@ test('Fetch beside the filter fetches the repositories listed, and the list show
   await fetch.click()
   await expect(work.notice).toHaveText('Fetching 1 repository…')
   await expect(fetch).toHaveClass(/running/)
+  await expect(fetch).toHaveText('Cancel')
+  await expect(fetch).toBeEnabled()
   await shot(page, testInfo, 'list-fetching')
   await expect(work.notice).toHaveText('Fetched 1 of 1 repository')
   await expect(row.upstream).toHaveText('↓ 1Pull')
-  await expect(fetch).toBeEnabled()
+  await expect(fetch).toHaveText('Fetch')
   await row.sync('Pull').click()
   await expect(work.notice).toHaveText('Pulled work')
   await repositories.filter('')

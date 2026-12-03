@@ -249,6 +249,9 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
   panel.append(line)
   // tells how to type the command in a terminal, because chade found it in the folder of the gems of Ruby and not on the PATH
   if (install && install.command !== 'puppet') panel.append(node('p', `The PATH does not have puppet: add ${install.command.replace(/[\\/][^\\/]+$/, '')} to the PATH`, 'tool-note'))
+  // gives the line of the newer module for this system, which chade never runs
+  const { release } = provisioning
+  if (release) panel.append(node('p', `The module ${release.version} is released, and this line installs it:`, 'tool-note'), commandLine(release.command))
   if (provisioning.unread) panel.append(node('p', `${engine} does not read the data, as hiera.yaml is missing beside it`, 'tool-note'))
   const shown = written?.system === system ? written : undefined
   if (shown) panel.append(node('p', shown.output, 'tool-note'))

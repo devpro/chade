@@ -71,11 +71,15 @@ It fetches nothing by itself, so a count behind is the one of the last fetch.
 Fetch, beside the filter, fetches the repositories the list shows, with the tab, the filter, the checkbox and the technologies chosen, then reads the list again.
 `chade fetch <path>...` does the same in a terminal, with the paths the list shows, and `chade fetch` fetches all the repositories, or those of one system with `--system <id>`.
 
-- Each repository runs `git fetch --all --prune`, as Fetch on its page does, four repositories at a time.
+- Each repository runs `git fetch --all --prune`, as Fetch on its page does.
+- The repositories are fetched one at a time until one is fetched, then four at a time.
 - A credential prompt fails at once, rather than waits for a password, a passphrase or a host key that nobody types.
-- The first repository that asks for credentials stops the fetch: the fetches running end, and no other one starts.
+- A repository that asks for credentials before the first one is fetched stops the fetch, and no other one starts.
+- After a first repository is fetched, the credentials work, so a repository that asks for credentials then fails alone and the others go on.
 - A `git fetch` in a terminal, in that repository, gives the credentials, and the next Fetch goes on with the others.
-- The notice in the corner, and the terminal, give the count fetched, then each repository that failed and what git answered.
+- While the fetch runs, the button is Cancel, and `Ctrl+C` does the same for `chade fetch`: the fetches running stop, and no other one starts.
+- Cancel is for a prompt that chade cannot refuse, a window for instance, which would otherwise wait until the timeout, two minutes.
+- The notice in the corner, and the terminal, give the count fetched, cancelled and not started, then each repository that failed and what git answered.
 - A repository where another action runs is not fetched, and is counted as failed.
 
 To make a prompt fail, git runs with `GIT_TERMINAL_PROMPT=0`, and the Git Credential Manager with `credential.interactive=never`.
@@ -248,7 +252,8 @@ An update that fixes a known vulnerability comes first, then patch, minor and ma
 A chip keeps one size of change, or the updates that fix a vulnerability.
 Opened, an update lists each file that uses it, with the version in use and the command or the text that updates it.
 Tools shows the tools with a newer version, and Also up to date adds the others.
-With [Puppet](provisioning.md), Tools also shows the last run, and a button that writes the newer versions of the tools of Puppet into the data of the store, as `chade provision` does, then the lines that update them.
+With [Puppet](provisioning.md), Tools also shows the last run, and a button that writes the newer versions of the tools of Puppet into the data of the store, as `chade provision` does, then the lines that update them,
+and the line that installs a newer release of the module.
 The address holds the tab, the system and the chip chosen.
 Check asks the registries again behind the page, and Refresh reads the inventory that a terminal saved since.
 The page updates no tool and no package.
