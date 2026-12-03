@@ -108,13 +108,14 @@ export async function fetchRepositories(jobs: FetchJob[], run: Run, options: Fet
     return result
   }
   const more = (): boolean => next < jobs.length && !options.signal?.aborted
-  while (more()) {
+  let stopped = false
+  while (!stopped && more()) {
     const { outcome } = await fetchNext()
-    if (outcome === 'credentials') return results
     if (outcome === 'fetched') break
+    stopped = outcome === 'credentials'
   }
   const worker = async (): Promise<void> => {
-    while (more()) await fetchNext()
+    while (!stopped && more()) await fetchNext()
   }
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, worker))
   return results

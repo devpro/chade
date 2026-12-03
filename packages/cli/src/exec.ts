@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { join } from 'node:path'
 
 export interface Result {
   code: number
@@ -62,7 +63,8 @@ function runStoppable(command: string, args: string[], options: RunOptions, sign
 function killTree(child: ChildProcess): void {
   if (child.pid === undefined) return
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined)
+    // names taskkill by its full path, so that a folder of the PATH cannot give another program
+    execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined)
     return
   }
   try {

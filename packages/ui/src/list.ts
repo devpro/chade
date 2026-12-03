@@ -89,9 +89,8 @@ function renderFetch(): void {
   button.disabled = !fetching && count === 0
   button.classList.toggle('running', fetching)
   button.textContent = fetching ? 'Cancel' : 'Fetch'
-  button.title = fetching
-    ? 'Stop the fetches running, and start no other one'
-    : `Fetch the ${count} ${count === 1 ? 'repository' : 'repositories'} listed, the first ones one at a time until one is fetched, then four at a time`
+  const repositories = count === 1 ? 'repository' : 'repositories'
+  button.title = fetching ? 'Stop the fetches running, and start no other one' : `Fetch the ${count} ${repositories} listed, the first ones one at a time until one is fetched, then four at a time`
 }
 
 element('fetch-listed').addEventListener('click', () => void (fetching ? cancelFetch() : fetchListed()))

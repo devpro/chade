@@ -99,10 +99,10 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
       }
     },
     // stops the fetch of the repositories, as Ctrl+C does for chade fetch, and the fetch route gives what was fetched
-    'cancel-fetch': async () => {
-      if (!fetching) throw new RequestError(409, 'no fetch of the repositories is running')
+    'cancel-fetch': () => {
+      if (!fetching) return Promise.reject(new RequestError(409, 'no fetch of the repositories is running'))
       fetching.abort()
-      return { output: 'Fetch cancelled' }
+      return Promise.resolve({ output: 'Fetch cancelled' })
     },
     action: async (body) => {
       if (typeof body !== 'object' || body === null) throw new RequestError(400, 'the request names a repository and an action')
