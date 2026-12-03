@@ -267,6 +267,11 @@ export function binDir(module: string, machine: string | undefined, userHome: st
 }
 
 // asks for the newest release of the module only with a module of a release, and goes on without it when GitHub does not answer
+async function releaseOf(module: { version?: string; clone: boolean }, kind: System['kind'], newest?: () => Promise<string>): Promise<Provisioning['release']> {
+  if (module.clone || !newest) return undefined
+  return moduleRelease(module.version, await newest().catch(() => undefined), kind)
+}
+
 export async function readPuppet(host: Host, system: System, store: string, wanted?: string[], newest?: () => Promise<string>): Promise<Provisioning | undefined> {
   const install = await puppetInstall(host, system)
   const module = install ? await installedModule(install).catch(() => undefined) : undefined
@@ -278,7 +283,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
   const run = report === undefined ? undefined : parseReport(report)
   const bin = binDir(module.data, machine, install.userHome, system.kind)
   const desired = desiredVersions(module.data, machine)
-  const release = module.clone || !newest ? undefined : moduleRelease(module.version, await newest().catch(() => undefined), system.kind)
+  const release = await releaseOf(module, system.kind, newest)
   const windows = system.kind === 'windows' ? host.windows : undefined
   const home = await homeOf(host, system)
   const separator = system.kind === 'windows' ? '\\' : '/'

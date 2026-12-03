@@ -287,8 +287,7 @@ function versionLines(tool: InstalledTool): string[] {
 function engineLines(one: Provisioning, tools: InstalledTool[]): string[] {
   const managed = tools.filter((tool) => tool.system === one.system && tool.managed)
   const lines = ['', `${ENGINES[one.engine]} on ${one.system}: module ${one.module ?? 'without a version'}, ${runLine(one.run)}`]
-  lines.push(...installLines(one), `  data: ${one.data}`)
-  lines.push(...releaseLines(one.release).map((line) => `  ${line}`))
+  lines.push(...installLines(one), `  data: ${one.data}`, ...releaseLines(one.release).map((line) => `  ${line}`))
   for (const tool of managed.filter(toolDrift)) lines.push(`  ${tool.name} is ${tool.version ?? 'of an unknown version'}, the data asks for ${tool.managed?.desired}`)
   for (const tool of managed) lines.push(...versionLines(tool))
   const profiles = profilesDiffer(one)
