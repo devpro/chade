@@ -11,7 +11,7 @@ export interface Result {
   stderr: string
 }
 
-export type Run = (command: string, args: string[], options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }) => Promise<Result>
+export type Run = (command: string, args: string[], options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; signal?: AbortSignal }) => Promise<Result>
 
 // A folder scanned for repositories, on one of the systems of the machine.
 export interface Root {

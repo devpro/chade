@@ -76,16 +76,25 @@ async function fetchListed(): Promise<void> {
   await list.reload().catch(() => render())
 }
 
-// shows on the button how many repositories it fetches, because the filter changes them
+// stops the fetch, as Ctrl+C does for chade fetch, and fetchListed shows what was fetched
+async function cancelFetch(): Promise<void> {
+  notify('Cancelling the fetch…', '', 'running')
+  await post('cancel-fetch', {}).catch((error: unknown) => notify(refused('cancel the fetch'), reason(error), 'failed'))
+}
+
+// shows on the button how many repositories it fetches, because the filter changes them, and makes it Cancel while the fetch runs
 function renderFetch(): void {
   const button = element<HTMLButtonElement>('fetch-listed')
   const count = listed.filter((repository) => repository.error === undefined).length
-  button.disabled = fetching || count === 0
+  button.disabled = !fetching && count === 0
   button.classList.toggle('running', fetching)
-  button.title = `Fetch the ${count} ${count === 1 ? 'repository' : 'repositories'} listed, and stop at the first one that asks for credentials`
+  button.textContent = fetching ? 'Cancel' : 'Fetch'
+  button.title = fetching
+    ? 'Stop the fetches running, and start no other one'
+    : `Fetch the ${count} ${count === 1 ? 'repository' : 'repositories'} listed, the first ones one at a time until one is fetched, then four at a time`
 }
 
-element('fetch-listed').addEventListener('click', () => void fetchListed())
+element('fetch-listed').addEventListener('click', () => void (fetching ? cancelFetch() : fetchListed()))
 
 function syncButton(repository: Repository, action: Sync): HTMLButtonElement {
   const busy = running?.key === keyOf(repository.system, repository.path) && running.action === action

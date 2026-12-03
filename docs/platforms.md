@@ -29,7 +29,9 @@ ssh passphrase, host key | `-o BatchMode=yes`, for OpenSSH only | `-o BatchMode=
 
 - Git for Windows answers `unable to get password from user` where git on Linux answers `terminal prompts disabled`, and chade reads both as a request for credentials.
 - On Windows, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, plink for instance, which chade does not read, so BatchMode is not added.
-- A prompt of such an ssh is not refused, and the fetch of that repository ends at the latest at its timeout, two minutes.
+- A prompt of such an ssh is not refused, and the fetch of that repository ends at its timeout, two minutes, or at Cancel.
+- Cancel stops git with the commands it started, a process group on Linux, a process tree with `taskkill /t` on Windows.
+- From WSL, Cancel stops the wait for the git of Windows, but WSL does not stop the processes of Windows, so that git ends by itself, at its timeout at the latest.
 
 ## Packages and images
 

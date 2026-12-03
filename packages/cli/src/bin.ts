@@ -430,7 +430,7 @@ program
 
 program
   .command('fetch')
-  .description('Fetch the git repositories of the repos folders, side by side, and stop at the first one that asks for credentials')
+  .description('Fetch the git repositories of the repos folders, the first ones one at a time until one is fetched, then side by side, and stop at Ctrl+C')
   .argument('[paths...]', 'paths of repositories, as the web interface lists them, all of them when none is given')
   .option('--system <id>', 'fetch the repositories of this system only')
   .action(async (paths: string[], options: { system?: string }) => {
@@ -438,7 +438,12 @@ program
     const host = await detectHost({ machine: config.machine })
     const { jobs, unknown } = await selectRepositories(await repositoryRoots(config, host), options.system, paths.length > 0 ? paths : undefined)
     if (unknown.length > 0) throw new Error(`${unknown.join(', ')} ${unknown.length === 1 ? 'is not a repository' : 'are not repositories'} under the repos folders`)
-    const results = await fetchRepositories(jobs, run, { onResult: (result) => console.error(`${result.outcome.padEnd(11)} ${result.system} ${result.name}`) })
+    // stops the fetches at the first Ctrl+C and still gives the report, and lets a second Ctrl+C end chade at once
+    const controller = new AbortController()
+    const cancel = (): void => controller.abort()
+    process.once('SIGINT', cancel)
+    const results = await fetchRepositories(jobs, run, { signal: controller.signal, onResult: (result) => console.error(`${result.outcome.padEnd(11)} ${result.system} ${result.name}`) })
+    process.off('SIGINT', cancel)
     log.info(fetchReport(results))
     if (results.some((result) => result.outcome !== 'fetched')) process.exitCode = 1
   })
