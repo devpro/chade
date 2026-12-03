@@ -60,6 +60,8 @@ export interface Provisioning {
   unread?: boolean
   run?: ProvisioningRun
   istarci?: IstarciCheck
+  // gives the newer release of the module and the line that installs it, which chade never runs, because chade never changes the system
+  release?: { version: string; command: string }
 }
 
 // compares the binaries that IstarCI pins with the sha256 of the module, because a sha256 taken from the disk trusts whatever is there

@@ -50,9 +50,9 @@ test('what the report advises links to its step in the documentation', async ({ 
   await expect(docs.heading('Disk image compaction')).toBeInViewport()
 })
 
-test('the provisioning page says how to install, detect, configure and use Puppet', async ({ page, docs }, testInfo) => {
+test('the provisioning page says how to install, detect, configure and use Puppet, and update its module', async ({ page, docs }, testInfo) => {
   await docs.open('Provisioning')
-  await expect(docs.headings).toHaveText(['How it works', 'Install', 'Detect', 'Configure', 'Use', 'IstarCI', 'Files', 'Develop the module', 'Ansible later'])
+  await expect(docs.headings).toHaveText(['How it works', 'Install', 'Detect', 'Configure', 'Use', 'Update the module', 'IstarCI', 'Files', 'Develop the module', 'Ansible later'])
   await expect(docs.article.locator('td code', { hasText: /^provisioning\.linux\.profiles$/ })).toBeVisible()
   await shot(page, testInfo, 'docs-provisioning')
 })

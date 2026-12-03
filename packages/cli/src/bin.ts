@@ -21,7 +21,8 @@ import { istarciServer } from './istarci.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
 import { diskUsage, formatBytes, readReport, renderReport, report, reportFile, type Report } from './report.js'
-import { applyData, puppetFiles, runLines, writePuppetData } from './puppet.js'
+import { applyData, installLine, moduleLines, MODULE_REPOSITORY, puppetFiles, releaseLines, runLines, writePuppetData } from './puppet.js'
+import { Registries } from './registries.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
@@ -401,6 +402,24 @@ program
   })
 
 program
+  .command('setup')
+  .description('Print the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them')
+  .option('--system <id>', 'print only the line of this system, so that a script can run it')
+  // asks GitHub only, so that the line comes before any install of the module, and without a configuration
+  .action(async (options: { system?: string }) => {
+    const host = await detectHost({})
+    const latest = await new Registries(host).github(MODULE_REPOSITORY)
+    if (options.system !== undefined) {
+      const system = host.systems.find((one) => one.id === options.system)
+      if (!system) throw new Error(`${options.system} is not a system of this machine: ${host.systems.map((one) => one.id).join(', ')}`)
+      log.info(installLine(latest.version, system.kind))
+      return
+    }
+    const saved = existsSync(configFile()) ? await readInventory(inventoryFile(configFile())) : undefined
+    log.info(moduleLines(latest.version, saved?.provisioning ?? []).join('\n'))
+  })
+
+program
   .command('provision')
   .description('Write the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, from the last inventory, without running Puppet')
   .option('--system <id>', 'write the data of this system only')
@@ -411,20 +430,23 @@ program
     if (!saved) throw new Error('no inventory yet, chade inventory makes one')
     const systems = (saved.provisioning ?? []).map((one) => one.system).filter((one) => options.system === undefined || one === options.system)
     // names the cause and the next step, because a new inventory alone does not install Puppet
-    if (systems.length === 0) throw new Error(`the last inventory found no Puppet with the module devpro-workstation on ${options.system ?? 'any system'}: docs/provisioning.md gives the install, then chade inventory finds it`)
+    if (systems.length === 0) throw new Error(`the last inventory found no Puppet with the module devpro-workstation on ${options.system ?? 'any system'}: chade setup gives the line that installs the module, then chade inventory finds it`)
     for (const system of systems) {
       // reads the inventory again for each system, because the write of one system updates the saved inventory
       const inventory = await readInventory(inventoryFile(configFile()))
-      const commands = inventory?.provisioning?.find((one) => one.system === system)?.commands ?? []
+      const engine = inventory?.provisioning?.find((one) => one.system === system)
+      const commands = engine?.commands ?? []
+      // gives the newer module first, because its versions change what the data can take
+      const release = releaseLines(engine?.release)
       let change: DataChange
       try {
         change = checkDataChange(inventory, { system })
       } catch (error) {
         // tells why without a failure, and still gives the commands, because data written before may not be applied yet
-        log.info([`${system}: ${(error as Error).message}`, ...runLines(commands)].join('\n'))
+        log.info([`${system}: ${(error as Error).message}`, ...release, ...runLines(commands)].join('\n'))
         continue
       }
-      log.info([`${system}: ${await provision(config, host, change)}`, ...runLines(change.provisioning.commands)].join('\n'))
+      log.info([`${system}: ${await provision(config, host, change)}`, ...release, ...runLines(change.provisioning.commands)].join('\n'))
     }
   })
 

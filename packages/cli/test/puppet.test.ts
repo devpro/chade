@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import type { InstalledTool, Inventory, Provisioning } from '@chade/daemon'
 import { parseConfig } from '../src/config.js'
 import { NOT_FOUND, type Run } from '../src/exec.js'
-import { applyData, binDir, desiredVersions, keptFacts, knownVersions, markManaged, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, runLines, writePuppetData } from '../src/puppet.js'
+import { applyData, binDir, desiredVersions, keptFacts, knownVersions, markManaged, moduleLines, moduleRelease, platformOf, parseReport, puppetCommands, puppetFiles, readPuppet, releaseLines, runLines, writePuppetData } from '../src/puppet.js'
 import type { Host } from '../src/system.js'
 import { fakePuppet } from './puppet-fake.js'
 
@@ -200,6 +200,42 @@ test('Puppet gives its own folders, and a gem of the user that no terminal finds
   // gives the full path of a copy that only the PATH of chade has, because a terminal of the user does not find it
   const onPath = await readPuppet(hostWith(fakePuppet({ ...answers, shell: 'path' })), system, join(root, 'store'))
   assert.equal(onPath?.install?.command, command)
+  // gives the line of a newer release, and goes on without it when GitHub does not answer
+  const line = 'curl -fsSL https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts/install.sh | bash'
+  assert.deepEqual((await readPuppet(host, system, join(root, 'store'), undefined, async () => '0.1.2'))?.release, { version: '0.1.2', command: line })
+  const offline = await readPuppet(host, system, join(root, 'store'), undefined, () => Promise.reject(new Error('no network')))
+  assert.deepEqual([offline?.module, offline?.release], ['0.1.0', undefined])
+  // gives no line for the module of a clone, in .vendor/modules beside modules.lock.yaml, because a release does not update it
+  await writeFile(join(modules, '..', '..', 'modules.lock.yaml'), 'modules: {}\n')
+  const clone = await readPuppet(host, system, join(root, 'store'), undefined, async () => '0.1.2')
+  assert.deepEqual([clone?.module, clone?.release], ['0.1.0', undefined])
+})
+
+test('a newer release of the module gets the line of its install script', () => {
+  const address = 'https://raw.githubusercontent.com/devpro/puppet-workstation'
+  assert.deepEqual(moduleRelease('0.1.2', '0.2.0', 'linux'), { version: '0.2.0', command: `curl -fsSL ${address}/v0.2.0/scripts/install.sh | bash` })
+  // gives the script of Ruby to Windows, because the Command Prompt has no bash
+  assert.deepEqual(moduleRelease('0.1.0', '0.1.2', 'windows'), { version: '0.1.2', command: `curl -fsSL ${address}/v0.1.2/scripts/install.rb | ruby` })
+  assert.equal(moduleRelease('0.2.0', '0.2.0', 'linux'), undefined)
+  assert.equal(moduleRelease('0.3.0', '0.2.0', 'linux'), undefined)
+  assert.equal(moduleRelease(undefined, '0.2.0', 'linux'), undefined)
+  assert.equal(moduleRelease('0.1.2', undefined, 'linux'), undefined)
+  assert.deepEqual(releaseLines(moduleRelease('0.1.2', '0.2.0', 'linux')), ['The module 0.2.0 is released, and this line installs it:', `  curl -fsSL ${address}/v0.2.0/scripts/install.sh | bash`])
+  assert.deepEqual(releaseLines(undefined), [])
+})
+
+test('chade setup gives the lines of the latest release, for an install as for an update', () => {
+  const address = 'https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts'
+  const lines = [
+    'devpro-workstation 0.1.2 is the latest release, and one line installs or updates it',
+    'On Linux and in WSL:',
+    `  curl -fsSL ${address}/install.sh | bash`,
+    'On Windows, in the Command Prompt:',
+    `  curl -fsSL ${address}/install.rb | ruby`,
+  ]
+  assert.deepEqual(moduleLines('0.1.2', []), lines)
+  const found = [provisioning({ system: 'linux', module: '0.1.0' }), provisioning({ system: 'windows', module: undefined })]
+  assert.deepEqual(moduleLines('0.1.2', found), [...lines, 'The last inventory found the module on linux 0.1.0, windows without a version'])
 })
 
 test('the folder of the tools is the one of the module, with the home that Puppet gives', () => {

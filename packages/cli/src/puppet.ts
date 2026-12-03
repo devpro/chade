@@ -20,6 +20,36 @@ const VERSIONS = 'workstation::versions'
 const PROFILES = 'workstation::profiles'
 const CHECKSUMS = 'workstation::checksums'
 const MODULE_NAME = 'devpro-workstation'
+export const MODULE_REPOSITORY = 'devpro/puppet-workstation'
+
+// gives the line that installs or updates the modules of a release: the script of bash on Linux, and the script of Ruby in the Command Prompt, which has no bash
+export function installLine(version: string, kind: System['kind']): string {
+  const script = kind === 'windows' ? 'install.rb | ruby' : 'install.sh | bash'
+  return `curl -fsSL https://raw.githubusercontent.com/${MODULE_REPOSITORY}/v${version}/scripts/${script}`
+}
+
+// gives the release only when it is newer than the installed module
+export function moduleRelease(installed: string | undefined, newest: string | undefined, kind: System['kind']): Provisioning['release'] {
+  if (installed === undefined || newest === undefined || !isNewer(newest, installed)) return undefined
+  return { version: newest, command: installLine(newest, kind) }
+}
+
+// gives the line of the latest release, for an install as for an update, with the module of each system that the last inventory found
+export function moduleLines(latest: string, found: Provisioning[]): string[] {
+  const installed = found.map((one) => `${one.system} ${one.module ?? 'without a version'}`)
+  return [
+    `${MODULE_NAME} ${latest} is the latest release, and one line installs or updates it`,
+    'On Linux and in WSL:',
+    `  ${installLine(latest, 'linux')}`,
+    'On Windows, in the Command Prompt:',
+    `  ${installLine(latest, 'windows')}`,
+    ...(installed.length > 0 ? [`The last inventory found the module on ${installed.join(', ')}`] : []),
+  ]
+}
+
+export function releaseLines(release: Provisioning['release']): string[] {
+  return release ? [`The module ${release.version} is released, and this line installs it:`, `  ${release.command}`] : []
+}
 
 export interface PuppetFiles {
   hiera: string
@@ -213,13 +243,15 @@ export async function puppetInstall(host: Host, system: System): Promise<PuppetI
 }
 
 // checks the name in metadata.json, because another module can have the same folder name
-async function installedModule(install: PuppetInstall): Promise<{ data: string; version?: string; folder: string } | undefined> {
+// tells a module of a clone of puppet-workstation, in .vendor/modules beside modules.lock.yaml, because a release does not update it
+async function installedModule(install: PuppetInstall): Promise<{ data: string; version?: string; folder: string; clone: boolean } | undefined> {
   for (const folder of install.modules) {
     const data = await readText(join(folder.read, 'workstation', 'data', 'common.yaml'))
     if (data === undefined) continue
     const metadata = mapping(JSON.parse((await readText(join(folder.read, 'workstation', 'metadata.json'))) ?? '{}'))
     if (metadata.name !== MODULE_NAME) continue
-    return { data, folder: folder.path, ...(typeof metadata.version === 'string' ? { version: metadata.version } : {}) }
+    const clone = (await readText(join(folder.read, '..', '..', 'modules.lock.yaml'))) !== undefined
+    return { data, folder: folder.path, clone, ...(typeof metadata.version === 'string' ? { version: metadata.version } : {}) }
   }
   return undefined
 }
@@ -234,7 +266,8 @@ export function binDir(module: string, machine: string | undefined, userHome: st
   return kind === 'windows' ? value.replaceAll('/', '\\') : value
 }
 
-export async function readPuppet(host: Host, system: System, store: string, wanted?: string[]): Promise<Provisioning | undefined> {
+// asks for the newest release of the module only with a module of a release, and goes on without it when GitHub does not answer
+export async function readPuppet(host: Host, system: System, store: string, wanted?: string[], newest?: () => Promise<string>): Promise<Provisioning | undefined> {
   const install = await puppetInstall(host, system)
   const module = install ? await installedModule(install).catch(() => undefined) : undefined
   if (!install || !module) return undefined
@@ -245,6 +278,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
   const run = report === undefined ? undefined : parseReport(report)
   const bin = binDir(module.data, machine, install.userHome, system.kind)
   const desired = desiredVersions(module.data, machine)
+  const release = module.clone || !newest ? undefined : moduleRelease(module.version, await newest().catch(() => undefined), system.kind)
   const windows = system.kind === 'windows' ? host.windows : undefined
   const home = await homeOf(host, system)
   const separator = system.kind === 'windows' ? '\\' : '/'
@@ -275,6 +309,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
     ...(machine !== undefined && (await readText(files.hiera)) === undefined ? { unread: true } : {}),
     ...(run ? { run } : {}),
     ...(istarci ? { istarci } : {}),
+    ...(release ? { release } : {}),
   }
 }
 

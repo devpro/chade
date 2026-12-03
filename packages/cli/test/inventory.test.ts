@@ -274,6 +274,10 @@ test('the text tells which Puppet runs, where its files are, and how to put it o
   // keeps the line of apt out of the part of Puppet
   assert.ok(text.indexOf('2 apt package(s)') < text.indexOf('Puppet on linux'))
   assert.doesNotMatch(renderInventory(value({ install: { ...install, command: 'puppet' } })), /the PATH does not have puppet/)
+  // gives the line of a newer module after the data, which chade does not run
+  assert.doesNotMatch(text, /is released, and this line installs it/)
+  const release = { version: '0.1.2', command: 'curl -fsSL https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts/install.sh | bash' }
+  assert.match(renderInventory(value({ release })), /\n {2}data: \/s\/puppet\.yaml\n {2}The module 0\.1\.2 is released, and this line installs it:\n {4}curl -fsSL https:\/\/raw\.githubusercontent\.com\/devpro\/puppet-workstation\/v0\.1\.2\/scripts\/install\.sh \| bash\n/)
 })
 
 test('the configuration of the inventory is checked', () => {

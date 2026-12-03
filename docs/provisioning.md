@@ -25,8 +25,14 @@ Puppet is OpenVox 8, installed as gems of Ruby in the folders of the user, witho
 [The install of puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#install) gives each step, on Linux, on Windows, and on Windows with WSL:
 
 1. Ruby and OpenVox, with the commands of the gems of the user and `~/.local/bin` first on the `PATH`.
-2. puppet-archive and puppetlabs-stdlib, after a check of their sha256, as the module is not on the Forge.
-3. The package of the latest release, after a check of its signature with cosign.
+2. The modules, with the line of the latest release that chade gives, one for Linux and WSL, one for the Command Prompt of Windows:
+
+   ```bash
+   chade setup
+   ```
+
+   `chade setup --system <id>` gives only the line of a system, so that `chade setup --system <id> | bash` runs it on Linux.
+   The script of the release installs puppet-archive, puppetlabs-stdlib and devpro-workstation, after a check of the sha256 of each one, and of the signature of the module when cosign is on the `PATH`.
 
 WSL and its Windows host are two systems, and each needs these steps.
 Then Check, on the Updates page, or `chade inventory`, shows the line of Puppet in the Tools tab.
@@ -51,7 +57,8 @@ Puppet on linux: module 0.1.0, last run 2026-12-02T22:16:45.456Z, unchanged, 0 c
 ```
 
 The Updates page gives the version of Puppet on its line, and the command and the folders when the pointer is on it.
-[The update](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#update) of OpenVox and of the module takes the same steps.
+[The update](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#update) of OpenVox takes the same step, and the update of the modules takes the same line, with the tag of the new release.
+[The uninstall](https://github.com/devpro/puppet-workstation/blob/main/docs/usage.md#uninstall) of the modules is `puppet module uninstall` of each one.
 
 ## Configure
 
@@ -106,6 +113,20 @@ The module always adds the profile `base`, because the other profiles install in
 `chade inventory` gives the same information in a terminal: the drift of each tool, the newer versions, and the two lines.
 `chade provision` writes from the last inventory, as the button does, and `--system <id>` keeps one system.
 It gives the two lines of each system, also when the data has nothing new, because data written before may not be applied yet.
+
+## Update the module
+
+Check, or `chade inventory`, asks GitHub for the latest release of puppet-workstation.
+When it is newer than the module, the Tools tab, `chade inventory` and `chade provision` give the line of its install script for the system, under the line of Puppet, with a bash script on Linux and a Ruby script on Windows,
+as the Command Prompt has no bash.
+`chade setup` gives the two lines of the latest release at any time, also before the first install, without a configuration, and with the module that the last inventory found on each system.
+
+chade never runs it, as for the lines of Puppet.
+The new release brings the versions that the module did not know, which the inventory gives as "a newer release of the module brings it", and Check then proposes them.
+The line is absent:
+
+- for a module of a clone, in `.vendor/modules` beside `modules.lock.yaml`, because `task install` of the clone updates it
+- when GitHub does not answer
 
 ## IstarCI
 
@@ -181,11 +202,8 @@ On Windows, the file is `%USERPROFILE%\.puppetlabs\etc\puppet\puppet.conf`, the 
 A folder of WSL, `\\wsl.localhost\...`, does not work: `puppet module list` shows the module, but Puppet does not load its facts, and the run fails on a `bin_dir` of `/.local/bin`.
 A copy of `.vendor/modules` of the clone of WSL in a folder of Windows works, and the copy is made again after each change.
 
-To test the install of a release before it exists, `task build` of the clone makes the same package as a release, in `pkg`:
-
-```bash
-puppet module install --ignore-dependencies <clone>/pkg/devpro-workstation-<version>.tar.gz
-```
+To test the install of a release before it exists, `task build` of the clone makes the same package as a release, in `pkg`,
+and [the contributing guide of puppet-workstation](https://github.com/devpro/puppet-workstation/blob/main/CONTRIBUTING.md) gives its install from the clone.
 
 A test in a temporary home leaves the gems and the modules of the user as they are, with `HOME`, and `USERPROFILE` on Windows, set to an empty folder for the steps of [Install](#install).
 chade then needs a configuration in this home, which `chade init` writes.

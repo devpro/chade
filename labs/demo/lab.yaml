@@ -33,10 +33,4 @@ env:
   CHADE_VERSION: 0.1.11  # ref. https://www.npmjs.com/package/@devprofr/chade
   COWSAY_VERSION: 1.5.0  # ref. https://www.npmjs.com/package/cowsay, stays one version behind, because the inventory then lists it
   OPENVOX_VERSION: 8.34.0  # ref. https://rubygems.org/gems/openvox
-  PUPPET_ARCHIVE_VERSION: 9.0.0  # ref. modules.lock.yaml of https://github.com/devpro/puppet-workstation, with its sha256
-  PUPPET_ARCHIVE_SHA256: 7c43711a76cbb2cb96a00a377ab4956e589c03aabca179cf0c419bf270cf3315
-  PUPPET_STDLIB_VERSION: 10.2.0  # ref. modules.lock.yaml of https://github.com/devpro/puppet-workstation, with its sha256
-  PUPPET_STDLIB_SHA256: 97eb4fbe0df81b38f51956840fa7cc78a7b7205ac3801bf3be25cf80a6743907
-  COSIGN_VERSION: 3.1.6  # ref. https://github.com/sigstore/cosign/releases
-  PUPPET_WORKSTATION_VERSION: 0.1.0  # ref. https://github.com/devpro/puppet-workstation/releases
   EXPRESS_VERSION: 4.17.1  # ref. https://www.npmjs.com/package/express, stays on an old version, because the scan then finds known vulnerabilities

@@ -21,48 +21,17 @@ Puppet is OpenVox 8, installed as gems of Ruby in the folders of the user, witho
    puppet --version
    ```
 
-2. Install the two modules it depends on, after a check of their sha256:
+2. Install the module `devpro-workstation` and the two modules it depends on, with the line of the latest release that chade gives:
 
-   <!-- verify: requires=network timeout=120 expect="(v10." -->
-
-   ```bash exec
-   cd ~ && \
-   wget -q "https://forgeapi.puppet.com/v3/files/puppet-archive-${PUPPET_ARCHIVE_VERSION}.tar.gz" && \
-   wget -q "https://forgeapi.puppet.com/v3/files/puppetlabs-stdlib-${PUPPET_STDLIB_VERSION}.tar.gz" && \
-   echo "${PUPPET_ARCHIVE_SHA256}  puppet-archive-${PUPPET_ARCHIVE_VERSION}.tar.gz" | sha256sum --check && \
-   echo "${PUPPET_STDLIB_SHA256}  puppetlabs-stdlib-${PUPPET_STDLIB_VERSION}.tar.gz" | sha256sum --check && \
-   puppet module install --ignore-dependencies "puppet-archive-${PUPPET_ARCHIVE_VERSION}.tar.gz" > /dev/null && \
-   puppet module install --ignore-dependencies "puppetlabs-stdlib-${PUPPET_STDLIB_VERSION}.tar.gz" > /dev/null && \
-   rm ./*.tar.gz && \
-   puppet module list --color=false
-   ```
-
-3. Download the module `devpro-workstation`, check its signature with [cosign](https://github.com/sigstore/cosign), and install it:
-
-   <!-- verify: requires=network timeout=180 expect="Verified OK" -->
+   <!-- verify: requires=network timeout=300 expect="is installed" -->
 
    ```bash exec
-   cd ~ && \
-   wget -q "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64" && \
-   wget -q "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign_checksums.txt" && \
-   sha256sum --check --ignore-missing cosign_checksums.txt && \
-   install -m 755 cosign-linux-amd64 /usr/local/bin/cosign && \
-   rm cosign-linux-amd64 cosign_checksums.txt && \
-   package="devpro-workstation-${PUPPET_WORKSTATION_VERSION}.tar.gz" && \
-   wget -q "https://github.com/devpro/puppet-workstation/releases/download/v${PUPPET_WORKSTATION_VERSION}/${package}" && \
-   wget -q "https://github.com/devpro/puppet-workstation/releases/download/v${PUPPET_WORKSTATION_VERSION}/${package}.sigstore.json" && \
-   cosign verify-blob-attestation --bundle "${package}.sigstore.json" --type slsaprovenance1 \
-     --certificate-identity-regexp '^https://github\.com/devpro/github-workflow-parts/\.github/workflows/reusable-puppet-publication\.yml@' \
-     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-     --certificate-github-workflow-repository devpro/puppet-workstation \
-     --certificate-github-workflow-ref refs/heads/main \
-     "${package}" && \
-   puppet module install --ignore-dependencies "${package}" > /dev/null && \
-   rm "${package}" "${package}.sigstore.json" && \
-   puppet module list --color=false
+   chade setup --system linux | bash
    ```
 
    > [!NOTE]
+   > The script checks the sha256 of each module before Puppet reads it, and the signature of the module when cosign is on the `PATH`.
+   > The same line updates the modules to a newer release, and `chade inventory` gives it when that release comes.
    > The module knows how to install each tool, the default version of each one, and the sha256 of each version it accepts.
    > Its README lists the profiles, the groups of tools: `base` installs task.
 

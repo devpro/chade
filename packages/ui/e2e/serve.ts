@@ -461,6 +461,7 @@ const listed: Inventory = {
       wanted: ['base', 'security'],
       istarci: { config: '/home/e2e/.istarci/config.yml', notes: [{ level: 'tip', text: 'Puppet does not manage /usr/local/bin/gitleaks, which IstarCI runs, and Puppet checks /home/e2e/.local/bin/gitleaks on each run' }] },
       run: { date: new Date(Date.now() - 2 * 3600_000).toISOString(), status: 'unchanged', noop: false, total: 20, changed: 0, failed: 0, engineVersion: '8.34.0' },
+      release: { version: '0.1.2', command: 'curl -fsSL https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts/install.sh | bash' },
     },
     // a data written by hand, which Puppet does not read before chade writes hiera.yaml beside it, and a Puppet that a new Command Prompt does not find
     {
