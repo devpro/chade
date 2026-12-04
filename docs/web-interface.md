@@ -12,7 +12,7 @@ The top of every page names the machine and links to the eight pages: Repositori
 
 ## Open a repository
 
-`r` opens a search over the repositories of all the systems, from any page.
+`t` opens a search over the repositories of all the systems, from any page.
 The letter stays a letter while a text field has the focus.
 
 Key      | Effect

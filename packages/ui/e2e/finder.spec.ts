@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.js'
 import { Finder } from './pages/Finder.js'
 import { shot } from './shot.js'
 
-test('r opens a search over the repositories of every system, and Enter opens the one selected @layout', async ({ page, repositories, history }, testInfo) => {
+test('t opens a search over the repositories of every system, and Enter opens the one selected @layout', async ({ page, repositories, history }, testInfo) => {
   await repositories.menu('Repositories').click()
   await expect(repositories.names.first()).toBeVisible()
   const finder = new Finder(page)
@@ -59,15 +59,15 @@ test('a search without a match says so, and Enter then does nothing', async ({ p
   await expect(finder.dialog).toBeVisible()
 })
 
-test('r stays a letter in a field, and Ctrl+R stays with the browser', async ({ page, repositories }) => {
+test('t stays a letter in a field, and Ctrl+T stays with the browser', async ({ page, repositories }) => {
   const finder = new Finder(page)
   const filter = page.getByRole('searchbox', { name: 'Filter the repositories' })
   await filter.focus()
-  await page.keyboard.type('portal r')
-  await expect(filter).toHaveValue('portal r')
+  await page.keyboard.type('portal t')
+  await expect(filter).toHaveValue('portal t')
   await expect(finder.dialog).toBeHidden()
   await filter.blur()
-  const prevented = await page.evaluate(() => !document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, cancelable: true })))
+  const prevented = await page.evaluate(() => !document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', ctrlKey: true, cancelable: true })))
   expect(prevented).toBe(false)
   await expect(finder.dialog).toBeHidden()
   await expect(repositories.names.first()).toBeVisible()

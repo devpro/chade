@@ -22,7 +22,7 @@
 - The store in a folder under `repos` gets a link to its page, where its snapshots are pushed from.
 - A daily snapshot from a timer or a scheduled task, `chade snapshot --push`, keeps the history without thinking about it.
 - On WSL, one run captures the distribution and its Windows host.
-- `r` opens any repository from any page of the web interface.
+- `t` opens any repository from any page of the web interface.
 
 ---
 

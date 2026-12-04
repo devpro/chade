@@ -113,7 +113,7 @@ function typing(target: EventTarget | null): boolean {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'r' || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) return
+  if (event.key !== 't' || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) return
   if (dialog.open || typing(event.target)) return
   // The letter must not land in the search.
   event.preventDefault()

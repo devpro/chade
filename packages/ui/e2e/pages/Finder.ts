@@ -19,7 +19,7 @@ export class Finder {
   }
 
   async open(): Promise<void> {
-    await this.page.keyboard.press('r')
+    await this.page.keyboard.press('t')
     await expect(this.input).toBeFocused()
     await expect(this.input).toHaveValue('')
   }
