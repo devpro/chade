@@ -1,41 +1,50 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { AppPage } from './AppPage.js'
 
 // One thing the report measures, with its sizes and what to do about them.
 export class ReportCard {
   readonly labels: Locator
   readonly sizes: Locator
+  readonly bars: Locator
   readonly advice: Locator
   readonly commands: Locator
   readonly guide: Locator
+  readonly copied: Locator
 
   constructor(readonly card: Locator) {
     this.labels = card.locator('.measure-label')
     this.sizes = card.locator('.measure-size')
+    this.bars = card.locator('.measure-bar')
     this.advice = card.locator('.advice')
     this.commands = card.locator('.commands div')
     this.guide = card.getByRole('link', { name: 'How to, step by step' })
+    this.copied = card.getByRole('button', { name: 'Copied' })
   }
 
   measure(label: string): Locator {
     return this.card.locator('.measure').filter({ has: this.card.page().locator('.measure-label', { hasText: new RegExp(`^${label}$`) }) })
   }
+
+  // The button that copies a command of the advice.
+  copy(command: string): Locator {
+    return this.card.getByRole('button', { name: `Copy ${command}` })
+  }
 }
 
 // The page of the report: what takes disk and memory on the machine, and what to clean.
-export class ReportPage {
+export class ReportPage extends AppPage {
   readonly tabs: Locator
   readonly titles: Locator
   readonly summary: Locator
   readonly state: Locator
-  readonly age: Locator
   readonly measure: Locator
 
-  constructor(readonly page: Page) {
+  constructor(page: Page) {
+    super(page)
     this.tabs = page.locator('#report-tabs').getByRole('tab')
     this.titles = page.locator('#report .card h3')
     this.summary = page.locator('#report-summary')
     this.state = page.locator('#report-state')
-    this.age = page.locator('#scanned')
     this.measure = page.getByRole('button', { name: 'Measure', exact: true })
   }
 
@@ -74,10 +83,10 @@ export class ReportPage {
   }
 
   async refresh(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Refresh' }).click()
+    await this.refreshButton.click()
   }
 
   async back(): Promise<void> {
-    await this.page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Repositories' }).click()
+    await this.menu('Repositories').click()
   }
 }

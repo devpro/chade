@@ -1,12 +1,11 @@
 import { expect, test } from './fixtures.js'
 import { RepositoriesPage } from './pages/RepositoriesPage.js'
 import { ReportPage } from './pages/ReportPage.js'
-import { shot } from './shot.js'
 
-test('the top of the page opens the report, which says it measures, then shows what it measured', async ({ page, repositories }) => {
+test('the top of the page opens the report, which says it measures, then shows what it measured', async ({ repositories }) => {
   await repositories.menu('Report').click()
-  const report = new ReportPage(page)
-  await expect(page).toHaveURL(/#report$/)
+  const report = repositories.as(ReportPage)
+  await report.expectAddress(/#report$/)
   await expect(report.state).toHaveText('Measuring the machine, which can take a minute…')
   await expect(report.age).toHaveText('Measuring…')
   await report.expectMeasured()
@@ -34,10 +33,10 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   await expect(disk.advice).toHaveText(['Ubuntu uses 275.9 GB of an image of 352.5 GB on C:, so 76.6 GB come back once trimmed and compacted:', 'Then, from an administrator prompt on Windows:'])
   await expect(disk.commands).toHaveText(['sudo fstrim -av', 'wsl --shutdown', 'diskpart', /^select vdisk file=/, 'attach vdisk readonly', 'compact vdisk', 'detach vdisk', 'exit'])
   // A command longer than its card goes on under itself, and the card never scrolls sideways.
-  expect(await disk.card.evaluate((card) => card.scrollWidth <= card.clientWidth)).toBe(true)
+  expect(await report.overflow(disk.card)).toBeLessThanOrEqual(0)
   await expect(disk.guide).toHaveAttribute('href', '#docs?name=cleanup&at=disk-image-compaction')
   await expect(report.card('Memory').measure('RAM')).toContainText('50.1 GB used of 68.1 GB')
-  await shot(report.page, testInfo, 'report-windows')
+  await report.shot(testInfo, 'report-windows')
   await report.showSystem('wsl-ubuntu')
   await expect(report.titles).toHaveText(['Memory', 'Docker', 'Journal', 'Repositories'])
   await expect(report.summary).toHaveText('1 section with something to clean')
@@ -47,24 +46,24 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   await expect(memory.card).not.toHaveClass(/todo/)
   // A short value sits where a size would, and a long one under its label.
   await expect(memory.sizes).toHaveText(['', '0 B used of 12.9 GB', '2.3 GB', '410.0 MB'])
-  await expect(memory.card.locator('.measure-bar')).toHaveCount(2)
+  await expect(memory.bars).toHaveCount(2)
   // A lone size has nothing to be drawn against.
-  await expect(report.card('Journal').card.locator('.measure-bar')).toHaveCount(0)
+  await expect(report.card('Journal').bars).toHaveCount(0)
   await expect(memory.guide).toHaveCount(0)
   await expect(report.card('Repositories').labels).toHaveText(['3 repositories', '~/repos/chade', '~/repos/istarci', '~/repos/notes'])
-  await shot(report.page, testInfo, 'report')
+  await report.shot(testInfo, 'report')
 })
 
-test('each command of the report has a button that copies it', async ({ page, report, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('each command of the report has a button that copies it', async ({ report }) => {
+  await report.allowClipboard()
   const disk = report.card('Windows disk')
-  await disk.card.getByRole('button', { name: 'Copy sudo fstrim -av' }).click()
-  await expect(disk.card.getByRole('button', { name: 'Copied' })).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('sudo fstrim -av')
+  await disk.copy('sudo fstrim -av').click()
+  await expect(disk.copied).toBeVisible()
+  expect(await report.clipboard()).toBe('sudo fstrim -av')
 })
 
-test('the report and the repositories open on the system chosen last on either page', async ({ page, report }) => {
-  const repositories = new RepositoriesPage(page)
+test('the report and the repositories open on the system chosen last on either page', async ({ report }) => {
+  const repositories = report.as(RepositoriesPage)
   await report.showSystem('wsl-ubuntu')
   await report.back()
   await expect(repositories.tab('wsl-ubuntu')).toHaveAttribute('aria-selected', 'true')
@@ -73,12 +72,12 @@ test('the report and the repositories open on the system chosen last on either p
   await expect(report.tab('windows')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('Measure measures again, and Refresh reads the saved report without measuring', async ({ page, report }) => {
+test('Measure measures again, and Refresh reads the saved report without measuring', async ({ report }) => {
   await report.showSystem('wsl-ubuntu')
   const ram = report.card('Memory').measure('RAM')
   const reads = report.reads()
   // A tab that comes back to the front reads the other pages again, and leaves the report as it was measured.
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await report.comeBack()
   await report.refresh()
   await expect.poll(() => reads).toEqual(['saved'])
   await expect(report.state).toHaveText(/^Measured /)
@@ -92,19 +91,16 @@ test('Measure measures again, and Refresh reads the saved report without measuri
   expect(reads).toEqual(['saved', 'measured'])
 })
 
-test('the report opened by its address names the machine at once, and without the address that signs in says how to sign in', async ({ page, server }) => {
-  const report = new ReportPage(page)
+test('the report opened by its address names the machine at once, and without the address that signs in says how to sign in', async ({ app, server }) => {
+  const report = app.as(ReportPage)
   // delays the measure, so that the test sees the page while it measures
-  await page.route('**/api/report*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.fallback()
-  })
-  await page.goto(server.url.replace('#', '#report?'))
-  await expect(page.locator('#machine')).toHaveText('E2E-PC')
+  await report.slowDown('report*', 600)
+  await report.visit(server.url.replace('#', '#report?'))
+  await expect(report.machineName).toHaveText('E2E-PC')
   await expect(report.state).toHaveText('Measuring the machine, which can take a minute…')
   await report.expectMeasured()
-  await page.evaluate(() => sessionStorage.clear())
-  await page.reload()
-  await expect(page.locator('#message')).toHaveText(/^Not signed in\./)
+  await report.forgetSignIn()
+  await report.reload()
+  await expect(report.message).toHaveText(/^Not signed in\./)
   await expect(report.titles).toHaveCount(0)
 })

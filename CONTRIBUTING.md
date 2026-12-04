@@ -135,6 +135,8 @@ The last one, `work`, sits under a system of its own, `sandbox`, with a remote t
 The store of the run is a subfolder of one more repository, outside of the systems, with two machines and the three snapshots of the first.
 The report is a fixed one, which counts its runs, so the page does not depend on the machine of the run.
 A spec signs in the way `chade ui` does, with the address that carries the token, and reaches the page through the page objects of `e2e/pages`, so a change of markup is a change in one place.
+A spec never takes the `page` or `context` fixture of Playwright, nor finds an element itself: a new element or action is a member of its page object first.
+The page objects keep the tab protected, so TypeScript refuses a spec that reads it, and `packages/ui/test/e2e-specs.test.ts`, run by `task test`, refuses the rest.
 
 ```bash
 task ui:screenshots

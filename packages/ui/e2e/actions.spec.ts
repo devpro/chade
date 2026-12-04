@@ -3,7 +3,6 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures.js'
 import { RepositoryPage } from './pages/RepositoryPage.js'
-import { shot } from './shot.js'
 
 // The tests change one repository, each from the state the one before left it in, as a session at the interface does.
 // They run once, on the first screen, as a second run would start from what the first one left.
@@ -14,28 +13,28 @@ let folder: string
 
 const git = (...args: string[]): string => execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8' }).trim()
 
-test.beforeEach(async ({ page, server }) => {
+test.beforeEach(async ({ repository, server }) => {
   folder = join(server.root, 'sandbox', 'work')
-  work = new RepositoryPage(page)
+  work = repository
   await work.signIn(server.url, 'sandbox', folder)
   await work.expectOpen('work')
 })
 
-test('a fetch shows what the remote has, and a pull brings it to the branch', async ({ page }, testInfo) => {
+test('a fetch shows what the remote has, and a pull brings it to the branch', async ({}, testInfo) => {
   await expect(work.state).toHaveText('mainin sync1 changed1 untracked')
   await expect(work.branches).toHaveText(['main', 'origin/main'])
   await work.run('Fetch', 'Fetched')
   await expect(work.state).toHaveText('main↓ 11 changed1 untracked')
   await expect(work.branches).toHaveText(['main↓1', 'origin/main', 'origin/review'])
   await expect(work.refs('Add a file from another machine')).toHaveText(['origin/main'])
-  await shot(page, testInfo, 'fetched')
+  await work.shot(testInfo, 'fetched')
   await work.run('Pull', 'Pulled')
   await expect(work.state).toHaveText('mainin sync1 changed1 untracked')
   await expect(work.refs('Add a file from another machine')).toHaveText(['main', 'origin/main'])
   expect(git('log', '-1', '--format=%s')).toBe('Add a file from another machine')
 })
 
-test('files are staged and unstaged one by one or all at once, and committed with a message', async ({ page }, testInfo) => {
+test('files are staged and unstaged one by one or all at once, and committed with a message', async ({}, testInfo) => {
   await work.workingTree.click()
   await expect(work.part('Not staged')).toHaveText(['README.md'])
   await expect(work.part('Untracked')).toHaveText(['draft.txt'])
@@ -43,7 +42,7 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await expect(work.commitButton).toBeDisabled()
   await work.stage('draft.txt')
   await expect(work.part('Staged')).toHaveText(['draft.txt'])
-  await expect(work.changes.locator('h3')).toHaveText([/^Staged \(1\)/, /^Not staged \(1\)/])
+  await expect(work.parts).toHaveText([/^Staged \(1\)/, /^Not staged \(1\)/])
   await work.unstage('draft.txt')
   await expect(work.part('Untracked')).toHaveText(['draft.txt'])
   // The changes of a file being read follow it into the index.
@@ -52,12 +51,12 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await expect(work.part('Staged')).toHaveText(['README.md'])
   await expect(work.comparison.path).toHaveText('README.md')
   await expect(work.files.filter({ hasText: 'README.md' })).toHaveClass(/selected/)
-  await work.page.getByRole('button', { name: 'Stage all new files' }).click()
+  await work.stageAll.click()
   await expect(work.part('Staged')).toHaveText(['README.md', 'draft.txt'])
   await expect(work.commitButton).toBeDisabled()
   await work.commitMessage.fill('Describe the work\n\nAnd keep the draft.')
   await expect(work.commitButton).toBeEnabled()
-  await shot(page, testInfo, 'ready-to-commit')
+  await work.shot(testInfo, 'ready-to-commit')
   await work.commitButton.click()
   await expect(work.notice).toHaveText('Committed')
   // The file has no change left, so its view closes, with no empty view and no error.
@@ -72,29 +71,29 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   expect(git('status', '--porcelain')).toBe('')
 })
 
-test('a message being written stays, with its caret, while the page reads the repository again', async ({ page }) => {
+test('a message being written stays, with its caret, while the page reads the repository again', async () => {
   writeFileSync(join(folder, 'later.txt'), 'later\n')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await work.refresh()
   await work.workingTree.click()
   await work.commitMessage.fill('Half a mess')
   // A commit made in a terminal meanwhile, which the next read of the page shows, as its read every 30 seconds would.
   git('-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'An empty commit')
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await work.comeBack()
   await expect(work.subjects.first()).toContainText('An empty commit')
   await expect(work.commitMessage).toBeFocused()
-  await page.keyboard.type('age')
+  await work.type('age')
   await expect(work.commitMessage).toHaveValue('Half a message')
 })
 
-test('an amend puts what is staged into the last commit, under the message it starts from', async ({ page }, testInfo) => {
+test('an amend puts what is staged into the last commit, under the message it starts from', async ({}, testInfo) => {
   writeFileSync(join(folder, 'forgotten.txt'), 'forgotten\n')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await work.refresh()
   await work.workingTree.click()
   await work.stage('forgotten.txt')
   await work.amend.check()
   await expect(work.commitMessage).toHaveValue('An empty commit')
   await work.commitMessage.fill('Add the forgotten file')
-  await shot(page, testInfo, 'ready-to-amend')
+  await work.shot(testInfo, 'ready-to-amend')
   await work.amendButton.click()
   await expect(work.notice).toHaveText('Amended')
   await expect(work.subjects.first()).toHaveText('mainAdd the forgotten file')
@@ -117,7 +116,7 @@ test('a push sends the commits, and the branch is in sync again, its last commit
   await expect(work.amend).toBeDisabled()
 })
 
-test('a new branch is checked out as it is created, and its first push gives it an upstream', async ({ page }, testInfo) => {
+test('a new branch is checked out as it is created, and its first push gives it an upstream', async ({}, testInfo) => {
   await work.createBranch('feature/new')
   await expect(work.notice).toHaveText('Created feature/new')
   await expect(work.branch('feature/new')).toHaveClass(/head/)
@@ -125,7 +124,7 @@ test('a new branch is checked out as it is created, and its first push gives it 
   await work.run('Push', 'Pushed')
   await expect(work.state).toHaveText('feature/newin sync1 untracked')
   await expect(work.branches).toHaveText(['feature/new', 'main', 'origin/feature/new', 'origin/main', 'origin/review'])
-  await shot(page, testInfo, 'new-branch')
+  await work.shot(testInfo, 'new-branch')
 })
 
 test('a branch is checked out from the list, a remote one as the local branch that tracks it', async () => {
@@ -138,7 +137,7 @@ test('a branch is checked out from the list, a remote one as the local branch th
   await work.checkOut('main')
 })
 
-test('a branch that is not checked out is pulled where it is, the working tree untouched', async ({ page, server }, testInfo) => {
+test('a branch that is not checked out is pulled where it is, the working tree untouched', async ({ server }, testInfo) => {
   // The remote gets a commit on review, from the clone that made the branch.
   const elsewhere = join(server.root, 'elsewhere')
   execFileSync('git', ['-C', elsewhere, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Answer the review'])
@@ -146,7 +145,7 @@ test('a branch that is not checked out is pulled where it is, the working tree u
   await work.run('Fetch', 'Fetched')
   await expect(work.branch('review')).toHaveText('review↓1')
   await work.branch('review').hover()
-  await shot(page, testInfo, 'branch-actions')
+  await work.shot(testInfo, 'branch-actions')
   await work.pullBranch('review')
   await expect(work.branch('review')).toHaveText('review')
   await expect(work.refs('Answer the review')).toHaveText(['origin/review', 'review'])
@@ -154,7 +153,7 @@ test('a branch that is not checked out is pulled where it is, the working tree u
   expect(git('status', '--porcelain')).toBe('?? later.txt')
 })
 
-test('a branch is deleted after a question, which says the commits that would be lost with it', async ({ page }, testInfo) => {
+test('a branch is deleted after a question, which says the commits that would be lost with it', async ({}, testInfo) => {
   // Pushed: the remote branch holds its commits.
   await work.askDelete('feature/new')
   await expect(work.deleteQuestion).toHaveText('Delete feature/new? Its commits stay, in another branch or under a tag.')
@@ -165,11 +164,11 @@ test('a branch is deleted after a question, which says the commits that would be
   git('switch', '--quiet', 'squashed')
   git('-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Work that was squashed')
   git('switch', '--quiet', 'main')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await work.refresh()
   await work.askDelete('squashed')
   await expect(work.deleteQuestion).toHaveText('Delete squashed? 1 commit is in no other branch or tag, and is lost with it.')
-  await shot(page, testInfo, 'delete-branch')
-  await page.getByRole('button', { name: 'Cancel' }).click()
+  await work.shot(testInfo, 'delete-branch')
+  await work.cancel.click()
   await expect(work.deleteQuestion).toBeHidden()
   expect(git('branch', '--list', 'squashed')).toContain('squashed')
   await work.askDelete('squashed')
@@ -177,41 +176,38 @@ test('a branch is deleted after a question, which says the commits that would be
   await expect(work.branch('squashed')).toHaveCount(0)
   expect(git('branch', '--list', 'squashed')).toBe('')
   // The branch checked out has no button to delete it.
-  await expect(page.getByRole('button', { name: 'Delete main', exact: true })).toHaveCount(0)
+  await expect(work.deleteButton('main')).toHaveCount(0)
 })
 
-test('what git refuses is said in its own words, and stays until dismissed', async ({ page }, testInfo) => {
+test('what git refuses is said in its own words, and stays until dismissed', async ({}, testInfo) => {
   await work.createBranch('two words')
   await expect(work.notice).toHaveText('Branch did not go through')
   await expect(work.noticeText).toHaveText('two words is not a valid branch name')
-  await shot(page, testInfo, 'refused')
+  await work.shot(testInfo, 'refused')
   // The name stays in its box, to be corrected.
-  await expect(page.getByRole('textbox', { name: 'Name of the new branch' })).toHaveValue('two words')
-  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(work.newBranchName).toHaveValue('two words')
+  await work.dismiss.click()
   await expect(work.notice).toBeHidden()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('textbox', { name: 'Name of the new branch' })).toBeHidden()
+  await work.cancel.click()
+  await expect(work.newBranchName).toBeHidden()
   expect(git('branch', '--show-current')).toBe('main')
 })
 
-test('while git works, the button that asked turns and the notice says what is running', async ({ page }) => {
+test('while git works, the button that asked turns and the notice says what is running', async () => {
   // A remote that takes its time, as a push over the network does.
-  await page.route('**/api/action', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.fallback()
-  })
-  const fetch = page.getByRole('button', { name: 'Fetch', exact: true })
+  await work.slowDown('action', 600)
+  const fetch = work.action('Fetch')
   await fetch.click()
   await expect(work.notice).toHaveText('Fetching…')
   await expect(fetch).toHaveClass(/running/)
-  await expect(page.getByRole('button', { name: 'Push', exact: true })).toBeDisabled()
+  await expect(work.action('Push')).toBeDisabled()
   await expect(work.notice).toHaveText('Fetched')
   await expect(fetch).not.toHaveClass(/running/)
   await expect(fetch).toBeEnabled()
 })
 
-test('the list shows a repository as an action or a terminal left it, without asking', async ({ page, repositories }) => {
-  await page.getByRole('link', { name: 'chade' }).click()
+test('the list shows a repository as an action or a terminal left it, without asking', async ({ repositories }) => {
+  await work.home.click()
   await repositories.showSystem('sandbox')
   await expect(repositories.repository('work').upstream).toHaveText('in sync')
   await repositories.openRow('work')
@@ -221,21 +217,18 @@ test('the list shows a repository as an action or a terminal left it, without as
   await expect(repositories.repository('work').upstream).toHaveText('↑ 1Push')
 })
 
-test('the list pushes and pulls a repository in one click, the button turning until git answers', async ({ page, repositories, server }, testInfo) => {
-  await page.getByRole('link', { name: 'chade' }).click()
+test('the list pushes and pulls a repository in one click, the button turning until git answers', async ({ repositories, server }, testInfo) => {
+  await work.home.click()
   await repositories.showSystem('sandbox')
   const row = repositories.repository('work')
   await expect(row.upstream).toHaveText('↑ 1Push')
   await expect(row.sync('Pull')).toHaveCount(0)
   // A remote that takes its time, as a push over the network does.
-  await page.route('**/api/action', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.fallback()
-  })
+  await work.slowDown('action', 600)
   await row.sync('Push').click()
   await expect(work.notice).toHaveText('Pushing work…')
   await expect(row.sync('Push')).toHaveClass(/running/)
-  await shot(page, testInfo, 'list-pushing')
+  await work.shot(testInfo, 'list-pushing')
   await expect(work.notice).toHaveText('Pushed work')
   await expect(row.upstream).toHaveText('in sync')
   expect(git('rev-list', '--count', 'origin/main..main')).toBe('0')
@@ -258,8 +251,8 @@ test('the list pushes and pulls a repository in one click, the button turning un
   await expect(work.subjects.first()).toContainText('One more from elsewhere')
 })
 
-test('Fetch beside the filter fetches the repositories listed, and the list shows what their remotes have', async ({ page, repositories, server }, testInfo) => {
-  await page.getByRole('link', { name: 'chade' }).click()
+test('Fetch beside the filter fetches the repositories listed, and the list shows what their remotes have', async ({ repositories, server }, testInfo) => {
+  await work.home.click()
   await repositories.showSystem('sandbox')
   const row = repositories.repository('work')
   await expect(row.upstream).toHaveText('in sync')
@@ -267,20 +260,17 @@ test('Fetch beside the filter fetches the repositories listed, and the list show
   execFileSync('git', ['-C', elsewhere, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Fetched from the list'])
   execFileSync('git', ['-C', elsewhere, 'push', '--quiet'])
   await repositories.filter('work')
-  const fetch = page.locator('#fetch-listed')
+  const fetch = repositories.fetchListed
   await expect(fetch).toHaveText('Fetch')
   await expect(fetch).toHaveAttribute('title', /^Fetch the 1 repository listed/)
   // delays the answer, as a fetch over the network does, so that the test sees the button while it turns
-  await page.route('**/api/fetch', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.fallback()
-  })
+  await repositories.slowDown('fetch', 600)
   await fetch.click()
   await expect(work.notice).toHaveText('Fetching 1 repository…')
   await expect(fetch).toHaveClass(/running/)
   await expect(fetch).toHaveText('Cancel')
   await expect(fetch).toBeEnabled()
-  await shot(page, testInfo, 'list-fetching')
+  await work.shot(testInfo, 'list-fetching')
   await expect(work.notice).toHaveText('Fetched 1 of 1 repository')
   await expect(row.upstream).toHaveText('↓ 1Pull')
   await expect(fetch).toHaveText('Fetch')

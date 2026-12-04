@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { test as base } from '@playwright/test'
 import { join } from 'node:path'
+import { AppPage } from './pages/AppPage.js'
 import { RepositoriesPage } from './pages/RepositoriesPage.js'
 import { RepositoryPage } from './pages/RepositoryPage.js'
 import { DocsPage } from './pages/DocsPage.js'
 import { ReportPage } from './pages/ReportPage.js'
+import { SecurityPage } from './pages/SecurityPage.js'
 import { StorePage } from './pages/StorePage.js'
+import { UpdatesPage } from './pages/UpdatesPage.js'
 
 export interface Server {
   // The address chade ui opens, with the token in its fragment.
@@ -18,7 +21,18 @@ export interface Server {
   istarci: string
 }
 
-export const test = base.extend<{ server: Server; repositories: RepositoriesPage; history: RepositoryPage; store: StorePage; report: ReportPage; docs: DocsPage }>({
+export const test = base.extend<{
+  server: Server
+  app: AppPage
+  repositories: RepositoriesPage
+  repository: RepositoryPage
+  history: RepositoryPage
+  store: StorePage
+  report: ReportPage
+  docs: DocsPage
+  security: SecurityPage
+  updates: UpdatesPage
+}>({
   server: async ({}, use) => {
     const file = process.env.E2E_STATE
     if (!file) throw new Error('E2E_STATE is set by the Playwright configuration')
@@ -38,11 +52,19 @@ export const test = base.extend<{ server: Server; repositories: RepositoriesPage
     await use(context)
     await context.unrouteAll({ behavior: 'ignoreErrors' })
   },
+  // The tab, before any address opens in it, for a test that signs in its own way or not at all.
+  app: async ({ page }, use) => {
+    await use(new AppPage(page))
+  },
   // The page of the repositories, signed in the way chade ui signs in.
   repositories: async ({ page, server }, use) => {
     const repositories = new RepositoriesPage(page)
     await repositories.signIn(server.url)
     await use(repositories)
+  },
+  // The page of a repository, before any address opens in it, for a test that signs in to the repository it chooses.
+  repository: async ({ page }, use) => {
+    await use(new RepositoryPage(page))
   },
   // The page of the repository named history, which has a branch merged, a tag and uncommitted changes.
   history: async ({ page, server }, use) => {
@@ -68,6 +90,18 @@ export const test = base.extend<{ server: Server; repositories: RepositoriesPage
     const report = new ReportPage(page)
     await report.signIn(server.url)
     await use(report)
+  },
+  // The page of the scan, on the last one.
+  security: async ({ page, server }, use) => {
+    const security = new SecurityPage(page)
+    await security.signIn(server.url)
+    await use(security)
+  },
+  // The page of the updates of wsl-ubuntu, once checked.
+  updates: async ({ page, server }, use) => {
+    const updates = new UpdatesPage(page)
+    await updates.signIn(server.url)
+    await use(updates)
   },
 })
 

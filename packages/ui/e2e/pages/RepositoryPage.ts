@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { AppPage } from './AppPage.js'
 
 // The changes of one file, shown in place of the history.
 export class FileComparison {
@@ -22,7 +23,7 @@ export class FileComparison {
 }
 
 // The page of one repository: its branches, its history as a graph, the files of the commit chosen, and the changes of one of them.
-export class RepositoryPage {
+export class RepositoryPage extends AppPage {
   readonly name: Locator
   readonly path: Locator
   readonly web: Locator
@@ -47,9 +48,23 @@ export class RepositoryPage {
   readonly commitButton: Locator
   readonly amend: Locator
   readonly amendButton: Locator
-  readonly message: Locator
+  readonly parts: Locator
+  readonly selectedFile: Locator
+  readonly changeErrors: Locator
+  readonly historyError: Locator
+  readonly graphDots: Locator
+  readonly workingTreeDots: Locator
+  readonly workingTreeLines: Locator
+  readonly technologies: Locator
+  readonly stageAll: Locator
+  readonly newBranchName: Locator
+  readonly cancel: Locator
+  readonly dismiss: Locator
+  // Bold text in the page, which a subject or a line holding markup must not make.
+  readonly boldMarkup: Locator
 
-  constructor(readonly page: Page) {
+  constructor(page: Page) {
+    super(page)
     this.name = page.locator('#repository-name')
     this.path = page.locator('#repository-path')
     this.web = page.locator('#repository-web')
@@ -74,7 +89,19 @@ export class RepositoryPage {
     this.commitButton = page.getByRole('button', { name: 'Commit', exact: true })
     this.amend = page.getByRole('checkbox', { name: 'Amend the last commit' })
     this.amendButton = page.getByRole('button', { name: 'Amend', exact: true })
-    this.message = page.locator('#message')
+    this.parts = this.changes.locator('h3')
+    this.selectedFile = this.changes.locator('.file-link.selected')
+    this.changeErrors = this.changes.locator('.error')
+    this.historyError = this.history.locator('.error')
+    this.graphDots = this.commits.locator('svg circle')
+    this.workingTreeDots = this.workingTree.locator('svg circle')
+    this.workingTreeLines = this.workingTree.locator('svg path')
+    this.technologies = page.locator('#branches .technology')
+    this.stageAll = page.getByRole('button', { name: 'Stage all new files' })
+    this.newBranchName = page.getByRole('textbox', { name: 'Name of the new branch' })
+    this.cancel = page.getByRole('button', { name: 'Cancel' })
+    this.dismiss = page.getByRole('button', { name: 'Dismiss' })
+    this.boldMarkup = page.locator('#repository b')
   }
 
   // Opens the address chade ui gives, going on to a repository, and to one of its commits when given.
@@ -97,6 +124,11 @@ export class RepositoryPage {
     return this.commit(subject).locator('.ref')
   }
 
+  // The lines of the graph that leave a commit.
+  lines(subject: string): Locator {
+    return this.commit(subject).locator('svg path')
+  }
+
   // The mark IstarCI gives the commit in the history.
   check(subject: string): Locator {
     return this.commit(subject).locator('.check')
@@ -114,6 +146,30 @@ export class RepositoryPage {
 
   branch(name: string): Locator {
     return this.branches.filter({ has: this.page.locator('.branch-name', { hasText: new RegExp(`^${name}$`) }) })
+  }
+
+  // The line of a branch in the list, with its buttons.
+  branchLine(name: string): Locator {
+    return this.page.locator('#branches .branch-line').filter({ has: this.page.locator('.branch-name', { hasText: new RegExp(`^${name}$`) }) })
+  }
+
+  // The turning ring of a button of a branch, while its action runs.
+  branchRunning(name: string): Locator {
+    return this.branchLine(name).locator('.action.running')
+  }
+
+  async branchLineHeight(name: string): Promise<number> {
+    return (await this.branchLine(name).boundingBox())?.height ?? 0
+  }
+
+  // The link to the updates of the repository, by its text.
+  updatesLink(text: string): Locator {
+    return this.page.locator('#branches').getByRole('link', { name: text })
+  }
+
+  // A button that shows more of a list or of a file, by its text.
+  more(text: string): Locator {
+    return this.page.getByRole('button', { name: text })
   }
 
   // The heading of the tags, which opens and closes their list.
@@ -134,8 +190,12 @@ export class RepositoryPage {
   }
 
   // Fetch, Pull or Push, and the notice that it is done.
+  action(name: 'Fetch' | 'Pull' | 'Push'): Locator {
+    return this.page.getByRole('button', { name, exact: true })
+  }
+
   async run(action: 'Fetch' | 'Pull' | 'Push', done: string): Promise<void> {
-    await this.page.getByRole('button', { name: action, exact: true }).click()
+    await this.action(action).click()
     await expect(this.notice).toHaveText(done)
   }
 
@@ -157,9 +217,14 @@ export class RepositoryPage {
     return this.page.locator('#delete-text')
   }
 
+  // The button that deletes a branch, which the branch checked out has not.
+  deleteButton(branch: string): Locator {
+    return this.page.getByRole('button', { name: `Delete ${branch}`, exact: true })
+  }
+
   async askDelete(branch: string): Promise<void> {
     await this.branch(branch).hover()
-    await this.page.getByRole('button', { name: `Delete ${branch}`, exact: true }).click()
+    await this.deleteButton(branch).click()
     await expect(this.deleteQuestion).toBeVisible()
   }
 
@@ -171,7 +236,7 @@ export class RepositoryPage {
 
   async createBranch(name: string): Promise<void> {
     await this.page.getByRole('button', { name: 'New branch' }).click()
-    await this.page.getByRole('textbox', { name: 'Name of the new branch' }).fill(name)
+    await this.newBranchName.fill(name)
     await this.page.getByRole('button', { name: 'Create branch' }).click()
   }
 
@@ -218,6 +283,19 @@ export class RepositoryPage {
     await this.page.mouse.down()
     await this.page.mouse.move(box.x + box.width / 2 + by, box.y + 100, { steps: 5 })
     await this.page.mouse.up()
+  }
+
+  // Reads the repository again, without waiting for it.
+  async refresh(): Promise<void> {
+    await this.refreshButton.click()
+  }
+
+  // Reads the repository again, and waits until the parts of the page given are drawn again.
+  async refreshRedrawn(views: Locator[]): Promise<void> {
+    // marks what the page shows before, so that a part is drawn again when no mark is left in it
+    for (const view of views) await view.evaluate((shown) => shown.firstElementChild?.setAttribute('data-old', ''))
+    await this.refresh()
+    for (const view of views) await expect(view.locator('[data-old]')).toHaveCount(0)
   }
 
   async historyWidth(): Promise<number> {
