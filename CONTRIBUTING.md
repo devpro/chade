@@ -8,7 +8,7 @@
 │   └── pkg.yaml              publication of chade to npmjs.org
 ├── docs/
 │   ├── backlog.md            what is left to do
-│   ├── cleanup.md            report, clean, and the clean-up steps the report links to
+│   ├── cleanup.md            report, and the clean-up steps the report links to
 │   ├── commands.md           commands and their options
 │   ├── configuration.md      configuration, chade config, store, inventories and secrets
 │   ├── installation.md       install from npmjs.org or GitHub Packages
@@ -115,7 +115,7 @@ Those of `packages/ui` cover what the interface computes, and the end to end tes
 task test:pkg
 ```
 
-`packages/cli/smoke.sh` packs the tarball, installs it into an empty project and runs the installed `chade` command: init, snapshot, redaction, diff, clean-up, report and web interface.
+`packages/cli/smoke.sh` packs the tarball, installs it into an empty project and runs the installed `chade` command: init, snapshot, redaction, diff, report and web interface.
 It catches what the unit tests cannot see, such as a file missing from `files` in `package.json` or a dependency missing from the bundle.
 It uses a home folder of its own and a Linux section only, so it never reads the configuration of the machine, nor reaches Windows.
 
@@ -178,14 +178,13 @@ scripts/run_on_windows.sh init --store '%TEMP%\chade-wintest\store' --yes
 scripts/run_on_windows.sh config show
 scripts/run_on_windows.sh snapshot
 scripts/run_on_windows.sh report
-scripts/run_on_windows.sh clean --dry-run
 scripts/run_on_windows.sh --check
 scripts/run_on_windows.sh --remove
 ```
 
 The configuration `init` writes has a `windows` section only, and the store gets a single `windows` folder, the same one a run from WSL writes.
-The configuration is `%TEMP%\chade-wintest\cfg\config.yml`, and `scripts/run_on_windows.sh config add cleanup npm-cache` adds a step, as on any machine.
-The report has no Linux section, and `clean --dry-run` shows the Linux steps of `cleanup` as skipped.
+The configuration is `%TEMP%\chade-wintest\cfg\config.yml`, and `scripts/run_on_windows.sh config` changes it, as on any machine.
+The report has no Linux section.
 `--remove` deletes the copy, its configuration and its store.
 
 `scripts/run_on_windows.sh --check` runs what the Windows job of CI runs: a copy of the working tree, `npm ci` by the npm of Windows, then typecheck, build, unit tests and smoke test.

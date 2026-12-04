@@ -76,6 +76,7 @@ function render(): void {
   const state = element('report-state')
   state.textContent = stateText()
   state.classList.toggle('measuring', measuring)
+  element<HTMLButtonElement>('report-measure').disabled = measuring
   const created: HTMLElement[] = []
   if (report) {
     const { sections: all } = report
@@ -120,6 +121,8 @@ function measure(fresh: boolean): void {
   )
 }
 
+element('report-measure').addEventListener('click', () => measure(true))
+
 // What chade report measures: what takes disk and memory, and what to do about it.
 export const reportPage = {
   section: element('report'),
@@ -137,9 +140,11 @@ export const reportPage = {
     // The machine is named at once, without waiting for its report.
     return get<{ machine: string; version: string }>('ping')
   },
-  // Measured again when asked, and not by the page reading itself again, as a report is no glance at a repository.
-  reload(asked = false): Promise<void> {
-    if (asked) measure(true)
-    return Promise.resolve()
+  // Read again when asked, as a terminal or the daily run may have saved a new one, and never measured by the page reading itself again.
+  async reload(asked = false): Promise<Loaded | void> {
+    if (!asked || measuring) return
+    report = await get<Loaded>('report')
+    render()
+    return report
   },
 }

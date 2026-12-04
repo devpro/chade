@@ -73,15 +73,23 @@ test('the report and the repositories open on the system chosen last on either p
   await expect(report.tab('windows')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('Refresh measures again, and the page reading itself again does not', async ({ page, report }) => {
+test('Measure measures again, and Refresh reads the saved report without measuring', async ({ page, report }) => {
   await report.showSystem('wsl-ubuntu')
   const ram = report.card('Memory').measure('RAM')
-  const count = Number(/measured (\d+) time/.exec((await ram.textContent()) ?? '')?.[1])
+  const reads = report.reads()
   // A tab that comes back to the front reads the other pages again, and leaves the report as it was measured.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await report.measureAgain()
-  await expect(ram).toContainText(`measured ${count + 1} times`)
+  await report.refresh()
+  await expect.poll(() => reads).toEqual(['saved'])
   await expect(report.state).toHaveText(/^Measured /)
+  const before = await ram.textContent()
+  await report.measure.click()
+  await expect(report.state).toHaveText('Measuring the machine, which can take a minute…')
+  await expect(report.measure).toBeDisabled()
+  await expect(report.state).toHaveText(/^Measured /)
+  await expect(report.measure).toBeEnabled()
+  await expect(ram).not.toHaveText(before ?? '')
+  expect(reads).toEqual(['saved', 'measured'])
 })
 
 test('the report opened by its address names the machine at once, and without the address that signs in says how to sign in', async ({ page, server }) => {

@@ -43,13 +43,12 @@
    > chade finds the configuration files of the machine and the folder of the repositories, `~/repos`, and adds them to the configuration.
    > In a terminal, `chade init` alone asks before it adds them, and `--yes` adds them without asking.
 
-2. Keep three inventories, and add a clean-up step:
+2. Keep three inventories:
 
-   <!-- verify: expect="Added npm-cache" -->
+   <!-- verify: expect="Set linux.inventories" -->
 
    ```bash exec
-   chade config set linux.inventories apt-manual npm-global git-config && \
-   chade config add cleanup npm-cache
+   chade config set linux.inventories apt-manual npm-global git-config
    ```
 
 3. Show the configuration:

@@ -28,6 +28,7 @@ export class ReportPage {
   readonly summary: Locator
   readonly state: Locator
   readonly age: Locator
+  readonly measure: Locator
 
   constructor(readonly page: Page) {
     this.tabs = page.locator('#report-tabs').getByRole('tab')
@@ -35,6 +36,7 @@ export class ReportPage {
     this.summary = page.locator('#report-summary')
     this.state = page.locator('#report-state')
     this.age = page.locator('#scanned')
+    this.measure = page.getByRole('button', { name: 'Measure', exact: true })
   }
 
   // Opens the address chade ui gives, going on to the report, and waits for it to be measured.
@@ -61,7 +63,17 @@ export class ReportPage {
     await expect(this.tab(system)).toHaveAttribute('aria-selected', 'true')
   }
 
-  async measureAgain(): Promise<void> {
+  // lists each read of the report the page asks from now on, the saved one or one measured again
+  reads(): ('saved' | 'measured')[] {
+    const reads: ('saved' | 'measured')[] = []
+    this.page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === '/api/report') reads.push(url.searchParams.get('fresh') === '1' ? 'measured' : 'saved')
+    })
+    return reads
+  }
+
+  async refresh(): Promise<void> {
     await this.page.getByRole('button', { name: 'Refresh' }).click()
   }
 

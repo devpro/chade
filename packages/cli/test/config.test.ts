@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { STEP_NAMES } from '../src/clean.js'
 import { configPath, initialConfig, parseConfig, SCHEMA_URL, TOP_KEYS } from '../src/config.js'
 import { INVENTORIES } from '../src/inventories.js'
 
@@ -32,13 +31,10 @@ test('a mistake names what is wrong', () => {
   assert.throws(() => parseConfig('store: /s\nredact: ["("]\n', home), /not a valid regular expression/)
 })
 
-test('cleanup lists built-in steps, and custom ones with a name and a command', () => {
+test('a cleanup key, which chade init wrote, is read and ignored', () => {
   const config = parseConfig('store: /s\ncleanup:\n  - journal\n  - name: jetbrains\n    command: rm -rf ~/.cache/JetBrains\n', home)
-  assert.deepEqual(config.cleanup, ['journal', { name: 'jetbrains', command: 'rm -rf ~/.cache/JetBrains' }])
-  assert.deepEqual(parseConfig('store: /s\n', home).cleanup, [])
-  assert.throws(() => parseConfig('store: /s\ncleanup: [everything]\n', home), /everything is not one of/)
-  assert.throws(() => parseConfig('store: /s\ncleanup: [journal, journal]\n', home), /listed twice/)
-  assert.throws(() => parseConfig('store: /s\ncleanup: [{name: journal, command: ls}]\n', home), /different from the built-in ones/)
+  assert.equal('cleanup' in config, false)
+  assert.doesNotMatch(initialConfig('/s', ['linux']), /cleanup/)
 })
 
 test('a Windows file is a drive path or starts with a variable', () => {
@@ -52,7 +48,6 @@ test('the configuration written by init reads back, with a section for each syst
   assert.ok(wsl.windows?.inventories.includes('winget'))
   const linux = parseConfig(initialConfig('/s', ['linux']), home)
   assert.equal(linux.windows, undefined)
-  assert.deepEqual(linux.cleanup, [])
   const windows = parseConfig(initialConfig('/s', ['windows']), home)
   assert.equal(windows.linux, undefined)
   assert.ok(windows.windows?.inventories.includes('scheduled-tasks'))
@@ -73,6 +68,5 @@ test('the schema gives the keys and the names that the parser accepts', async ()
   assert.deepEqual(Object.keys(schema.properties), TOP_KEYS)
   assert.deepEqual(schema.$defs.linuxInventory.enum, INVENTORIES.linux.map((inventory) => inventory.name))
   assert.deepEqual(schema.$defs.windowsInventory.enum, INVENTORIES.windows.map((inventory) => inventory.name))
-  assert.deepEqual(schema.$defs.cleanupStep.enum, STEP_NAMES)
   assert.ok(initialConfig('/s', ['linux']).startsWith(`# yaml-language-server: $schema=${SCHEMA_URL}\n`))
 })

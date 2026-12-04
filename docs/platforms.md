@@ -9,7 +9,7 @@ This page lists what changes from one platform to another, and links to the page
 - The folder of a system in the store is `windows` for the Windows host, the name of the distribution on WSL, and `linux` on Linux, see [configuration](configuration.md).
 - A Windows path in the configuration starts with a drive letter or a variable such as `%USERPROFILE%`, between single quotes.
 - The keys of a system are under its kind, `linux.repos` or `windows.repos`, so `chade config add windows.repos '%USERPROFILE%\source\repos'` adds a folder of Windows, from WSL as well.
-- A custom inventory or a custom clean-up step runs with `sh -c` on Linux and `cmd.exe /c` on Windows.
+- A custom inventory runs with `sh -c` on Linux and `cmd.exe /c` on Windows.
 
 ## Repositories
 
@@ -43,8 +43,6 @@ ssh passphrase, host key | `-o BatchMode=yes`, for OpenSSH only | `-o BatchMode=
 
 - On WSL, the report measures Windows and the distribution, each in its own sections, see [system clean-up](cleanup.md).
 - A command of a Windows section runs from a Windows prompt, since the same command in WSL acts on Linux.
-- `chade clean` on WSL cleans the distribution only.
-- On Windows, `journal`, `snap-revisions` and `fstrim` are skipped.
 - The compaction of the WSL disk image and the memory settings of `.wslconfig` are done from Windows, with WSL shut down.
 
 ## Provisioning

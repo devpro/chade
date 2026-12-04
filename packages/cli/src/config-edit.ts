@@ -25,7 +25,6 @@ export const CONFIG_KEYS = [
   'windows.inventories',
   'windows.repos',
   'redact',
-  'cleanup',
   'scan.unusedDays',
   'scan.skip',
   'inventory.skip',
@@ -35,14 +34,13 @@ export const CONFIG_KEYS = [
 ]
 
 // The sections that unset also removes whole.
-const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning'])
+const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning', 'cleanup'])
 
 function listKey(key: string): ListKey | undefined {
   const system = /^(linux|windows)\.(files|inventories|repos)$/.exec(key)
   if (system) return system[2] === 'inventories' ? { values: 'names', entry: 'command', block: false } : { values: 'paths', block: true }
   if (/^provisioning\.(linux|windows)\.profiles$/.test(key) || key === 'scan.skip') return { values: 'names', block: false }
   if (key === 'redact') return { values: 'patterns', block: true }
-  if (key === 'cleanup') return { values: 'names', entry: 'command', block: true }
   if (key === 'inventory.skip') return { values: 'paths', block: true }
   if (key === 'inventory.tools') return { values: 'names', entry: 'github', block: true }
   return undefined
@@ -146,7 +144,7 @@ export interface AddOptions {
 
 // gives the command or the repository of a custom entry, and refuses an option that the list does not take
 function extraOf(list: ListKey, key: string, values: string[], options: AddOptions): string | undefined {
-  if (options.command !== undefined && list.entry !== 'command') throw new Error(`--command applies to a custom entry of the inventories or of cleanup, not to ${key}`)
+  if (options.command !== undefined && list.entry !== 'command') throw new Error(`--command applies to a custom inventory, not to ${key}`)
   if (options.github !== undefined && list.entry !== 'github') throw new Error(`--github applies to inventory.tools, not to ${key}`)
   if (list.entry === 'github' && options.github === undefined) throw new Error('a tool of inventory.tools needs --github, its repository, owner/name')
   const extra = list.entry === 'command' ? options.command : options.github

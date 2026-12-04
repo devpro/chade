@@ -69,7 +69,6 @@ fi
 "$chade" config set "$kind.inventories" >/dev/null || fail "chade config set $kind.inventories failed"
 "$chade" config add "$kind.inventories" kernel --command "$command" >/dev/null || fail "chade config add $kind.inventories failed"
 "$chade" config add "$kind.repos" "$(native "$tmp")" >/dev/null || fail "chade config add $kind.repos failed"
-"$chade" config add cleanup hello --command 'echo cleaned by the smoke test' >/dev/null || fail 'chade config add cleanup failed'
 outputs '^smoke$' 'chade config get machine does not give the machine set' config get machine
 $windows || outputs '^~/.app.conf$' 'chade config add does not write a path of the home with ~' config get linux.files
 if "$chade" config add "$kind.inventories" brew >/dev/null 2>&1; then fail 'chade config add accepts an unknown inventory'; fi
@@ -85,10 +84,6 @@ grep -q "$kernel" "$tmp/store/smoke/$system/inventories/kernel.txt" || fail 'the
 
 outputs 'No change' 'a second snapshot of an unchanged system should commit nothing' snapshot --no-secret-scan
 outputs 'kernel.txt' 'chade diff does not show the first snapshot' diff --stat
-
-# A custom step only, which removes nothing, and --yes, since stdin is no terminal here.
-outputs 'echo cleaned by the smoke test' 'chade clean --dry-run does not show the custom step' clean --dry-run
-outputs '^cleaned by the smoke test$' 'chade clean --yes did not run the custom step' clean --yes
 
 # The report reads the machine as it is, the Windows host included on WSL, and changes nothing.
 "$chade" report --json | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!r.sections.some((s) => s.title === "Memory")) process.exit(1)' \
@@ -119,4 +114,4 @@ outputs '^Stopped the server' 'chade daemon stop did not stop the server' daemon
 ui=
 if "$chade" daemon status >/dev/null; then fail 'the server still answers after chade daemon stop'; fi
 
-echo "smoke: $tarball installs, links chade, initializes a store, configures it, snapshots, redacts, diffs, cleans, reports and serves the interface (v$version)"
+echo "smoke: $tarball installs, links chade, initializes a store, configures it, snapshots, redacts, diffs, reports and serves the interface (v$version)"

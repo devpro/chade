@@ -202,8 +202,8 @@ The tab chosen is the same on Report and Repositories.
 A card with something to clean gives the command or the setting, and a link to its step of the [system clean-up](cleanup.md).
 The page opens on the last report saved, by `chade report` or the [daily run](#daily-runs), and measures one when none is saved.
 Each command has a button that copies it.
-Refresh measures again, which can take a minute.
-The page cleans nothing: `chade clean` does, in a terminal.
+Measure measures again behind the page, which can take a minute, and Refresh reads the report that a terminal or the daily run saved since.
+The page cleans nothing: the commands run in a terminal.
 
 ## Security
 
