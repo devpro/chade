@@ -33,8 +33,6 @@ test('add creates the section and the list that are missing', () => {
 test('a custom entry takes its command or its repository', () => {
   const inventory = addToConfig(start, 'linux.inventories', ['pip'], { command: 'pip list --user' }, context).text
   assert.deepEqual(parseConfig(inventory, home).linux?.inventories.at(-1), { name: 'pip', command: 'pip list --user' })
-  const step = addToConfig(start, 'cleanup', ['jetbrains'], { command: 'rm -rf ~/.cache/JetBrains' }, context).text
-  assert.deepEqual(parseConfig(step, home).cleanup, [{ name: 'jetbrains', command: 'rm -rf ~/.cache/JetBrains' }])
   const tool = addToConfig(start, 'inventory.tools', ['task'], { github: 'go-task/task' }, context).text
   assert.deepEqual(parseConfig(tool, home).inventory?.tools, [{ name: 'task', github: 'go-task/task' }])
   assert.throws(() => addToConfig(start, 'inventory.tools', ['task'], {}, context), /needs --github/)
@@ -43,18 +41,24 @@ test('a custom entry takes its command or its repository', () => {
 
 test('a value that chade refuses leaves the configuration as it is', () => {
   assert.throws(() => addToConfig(start, 'linux.inventories', ['brew'], {}, context), /brew is not one of/)
-  assert.throws(() => addToConfig(start, 'cleanup', ['everything'], {}, context), /everything is not one of/)
+  assert.throws(() => addToConfig(start, 'cleanup', ['journal'], {}, context), /not a key of the configuration/)
   assert.throws(() => addToConfig(start, 'linux.color', ['red'], {}, context), /not a key of the configuration/)
   assert.throws(() => addToConfig(start, 'machine', ['laptop'], {}, context), /not a list, chade config set/)
 })
 
 test('remove takes a value, or a custom entry by its name', () => {
-  const text = addToConfig(start, 'cleanup', ['journal'], {}, context).text
-  const custom = addToConfig(text, 'cleanup', ['jetbrains'], { command: 'rm -rf ~/.cache/JetBrains' }, context).text
-  const change = removeFromConfig(custom, 'cleanup', ['jetbrains', 'docker-images'], context)
-  assert.deepEqual(change.changed, ['jetbrains'])
-  assert.deepEqual(change.unchanged, ['docker-images'])
-  assert.deepEqual(parseConfig(change.text, home).cleanup, ['journal'])
+  const text = addToConfig(start, 'linux.inventories', ['git-config'], {}, context).text
+  const custom = addToConfig(text, 'linux.inventories', ['pip'], { command: 'pip list --user' }, context).text
+  const change = removeFromConfig(custom, 'linux.inventories', ['pip', 'brew'], context)
+  assert.deepEqual(change.changed, ['pip'])
+  assert.deepEqual(change.unchanged, ['brew'])
+  assert.deepEqual(parseConfig(change.text, home).linux?.inventories, parseConfig(text, home).linux?.inventories)
+})
+
+test('unset removes the cleanup key that chade init wrote', () => {
+  const change = unsetInConfig(`${start}cleanup:\n  - journal\n`, 'cleanup', context)
+  assert.equal(change.removed, true)
+  assert.doesNotMatch(change.text, /cleanup/)
 })
 
 test('set gives a value, or replaces a list', () => {
@@ -70,10 +74,10 @@ test('set gives a value, or replaces a list', () => {
 })
 
 test('get prints a value, a list one line per value, nothing when not set', () => {
-  const text = addToConfig(addToConfig(start, 'linux.repos', ['~/repos', '~/src'], {}, context).text, 'cleanup', ['jetbrains'], { command: 'rm -rf x' }, context).text
+  const text = addToConfig(addToConfig(start, 'linux.repos', ['~/repos', '~/src'], {}, context).text, 'linux.inventories', ['pip'], { command: 'pip list' }, context).text
   assert.equal(getFromConfig(text, 'store'), '/home/me/system-snapshots')
   assert.equal(getFromConfig(text, 'linux.repos'), '~/repos\n~/src')
-  assert.equal(getFromConfig(text, 'cleanup'), 'jetbrains, rm -rf x')
+  assert.match(getFromConfig(text, 'linux.inventories') ?? '', /\npip, pip list$/)
   assert.equal(getFromConfig(text, 'machine'), undefined)
 })
 

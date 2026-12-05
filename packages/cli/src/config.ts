@@ -1,15 +1,9 @@
 import { isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
-import { STEP_NAMES } from './clean.js'
 import { INVENTORIES, type Kind } from './inventories.js'
 import { expandHome, isSegment } from './paths.js'
 
 export interface CustomInventory {
-  name: string
-  command: string
-}
-
-export interface CustomStep {
   name: string
   command: string
 }
@@ -51,7 +45,6 @@ export interface Config {
   linux?: SystemConfig
   windows?: SystemConfig
   redact: string[]
-  cleanup: (string | CustomStep)[]
   // Absent when the configuration leaves the defaults.
   scan?: ScanConfig
   inventory?: InventoryConfig
@@ -64,6 +57,7 @@ export interface Config {
 export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
 
 // The keys of the top level, which the schema also lists.
+// accepts cleanup and ignores it, because chade init wrote it in every configuration, and chade config unset cleanup removes it
 export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning']
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
@@ -94,7 +88,6 @@ export function parseConfig(text: string, home: string): Config {
     linux: parseSystem(raw.linux, 'linux'),
     windows: parseSystem(raw.windows, 'windows'),
     redact,
-    cleanup: parseCleanup(raw.cleanup),
     ...(raw.scan === undefined || raw.scan === null ? {} : { scan: parseScan(raw.scan) }),
     ...(raw.inventory === undefined || raw.inventory === null ? {} : { inventory: parseInventory(raw.inventory) }),
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
@@ -148,29 +141,6 @@ function parseScan(raw: unknown): ScanConfig {
   return { unusedDays, skip: skip as ScanPart[] }
 }
 
-function parseCleanup(raw: unknown): (string | CustomStep)[] {
-  const names = new Set<string>()
-  const unique = (name: string): void => {
-    if (names.has(name)) throw new Error(`cleanup: ${name} is listed twice`)
-    names.add(name)
-  }
-  return list(raw, 'cleanup').map((entry): string | CustomStep => {
-    if (typeof entry === 'string') {
-      unique(entry)
-      if (!STEP_NAMES.includes(entry)) throw new Error(`cleanup: ${entry} is not one of ${STEP_NAMES.join(', ')}, and a custom one needs a name and a command`)
-      return entry
-    }
-    const name = isObject(entry) ? entry.name : undefined
-    if (typeof name !== 'string') throw new Error('cleanup: a custom step is a mapping with a name and a command')
-    unique(name)
-    const step = entry as Record<string, unknown>
-    if (typeof step.command !== 'string' || STEP_NAMES.includes(name)) {
-      throw new Error(`cleanup: ${name} must have a command and a name different from the built-in ones`)
-    }
-    return { name, command: step.command }
-  })
-}
-
 function parseSystem(raw: unknown, kind: Kind): SystemConfig | undefined {
   if (raw === undefined || raw === null) return undefined
   if (!isObject(raw)) throw new Error(`${kind} is a mapping of files, inventories and repos`)
@@ -212,7 +182,7 @@ export function initialConfig(store: string, kinds: Kind[]): string {
       '  repos: []',
     )
   }
-  lines.push('redact: []', `# chade clean runs the steps listed here, among ${STEP_NAMES.join(', ')}`, 'cleanup: []', '')
+  lines.push('redact: []', '')
   return lines.join('\n')
 }
 

@@ -21,7 +21,7 @@
    A chip for each technology, Node.js for `api`, keeps the repositories that have it.
 
    > [!TIP]
-   > `r` opens a search over the repositories from any page, and Pull or Push shows beside a branch behind or ahead of its upstream.
+   > `t` opens a search over the repositories from any page, and Pull or Push shows beside a branch behind or ahead of its upstream.
 
 2. Start some work in `Hello-World`, a change not committed yet:
 

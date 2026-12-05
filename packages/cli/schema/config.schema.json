@@ -25,14 +25,8 @@
       "items": { "type": "string" }
     },
     "cleanup": {
-      "description": "Steps that chade clean runs, built-in names or a custom one with a name and a command.",
-      "type": ["array", "null"],
-      "items": {
-        "anyOf": [
-          { "$ref": "#/$defs/cleanupStep" },
-          { "$ref": "#/$defs/custom" }
-        ]
-      }
+      "description": "Read and ignored, chade config unset cleanup removes it.",
+      "deprecated": true
     },
     "scan": {
       "description": "Settings of chade scan.",
@@ -156,9 +150,6 @@
     },
     "windowsInventory": {
       "enum": ["winget", "vscode-extensions", "wsl-distros", "git-config", "scheduled-tasks"]
-    },
-    "cleanupStep": {
-      "enum": ["docker-images", "docker-volumes", "docker-build-cache", "npm-cache", "nuget-cache", "pnpm-store", "journal", "snap-revisions", "fstrim"]
     },
     "profiles": {
       "type": ["object", "null"],

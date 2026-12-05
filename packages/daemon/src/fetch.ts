@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { NETWORK_TIMEOUT_MS } from './actions.js'
-import { findRepositories, GIT_TIMEOUT_MS, repositoryPath, type Root, type Run } from './repositories.js'
+import { findRepositories, repositoryPath, type Root, type Run } from './repositories.js'
 
 // identifies a repository to fetch, in one of the roots
 export interface FetchJob {
@@ -23,24 +23,17 @@ export interface Fetched {
 const FETCH_CONCURRENCY = 4
 const MAX_OUTPUT = 2000
 
-// matches what git, the Git Credential Manager and ssh write when they cannot ask for credentials
+// matches what git, the Git Credential Manager and ssh write when they cannot ask for credentials, or when nobody gives them
 const CREDENTIAL_PROMPT = /terminal prompts disabled|could not read (?:username|password)|unable to get (?:username|password) from user|user interactivity has been disabled|permission denied \(|host key verification failed/i
 
-// makes a prompt fail at once, because nobody answers a prompt of the server, and prompts that run at the same time mix in a terminal
-const NO_PROMPT: Record<string, string> = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }
+// makes a prompt of git in a terminal fail at once, because prompts that run at the same time mix in a terminal.
+// Leaves the window of ssh and of the Git Credential Manager, and the ssh agent, as Fetch on the page of a repository does.
+const NO_PROMPT: Record<string, string> = { GIT_TERMINAL_PROMPT: '0' }
 
 function noPromptEnv(): Record<string, string> {
   // adds the variables to WSLENV, because the git of Windows started from WSL gets only the variables that WSLENV names
   const names = [process.env.WSLENV, ...Object.keys(NO_PROMPT)].filter(Boolean).join(':')
   return { ...NO_PROMPT, WSLENV: names }
-}
-
-// adds BatchMode to the ssh command, so that ssh fails and does not ask for a passphrase or a host key.
-// Changes only OpenSSH, because other programs, such as plink, do not know this option.
-export function batchSsh(command: string): string | undefined {
-  const program = /^\s*(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(command)
-  const first = program?.[1] ?? program?.[2] ?? program?.[3] ?? ''
-  return /(?:^|[\\/])ssh(?:\.exe)?$/i.test(first) ? `${command} -o BatchMode=yes` : undefined
 }
 
 // finds the repositories of the roots, of one system and of the paths when given, and returns the paths that are not repositories
@@ -58,12 +51,7 @@ export async function selectRepositories(roots: Root[], system?: string, paths?:
 
 async function fetchOne({ root, relative }: FetchJob, run: Run, signal?: AbortSignal): Promise<Pick<Fetched, 'outcome' | 'output'>> {
   const path = repositoryPath(root, relative)
-  const configured = await run(root.git, ['-C', path, 'config', '--get', 'core.sshCommand'], { cwd: root.cwd, timeoutMs: GIT_TIMEOUT_MS })
-  // keeps ssh as it is on Windows without core.sshCommand, because GIT_SSH can name plink, and this process cannot read it
-  const fallback = root.separator === '/' && !process.env.GIT_SSH && !process.env.GIT_SSH_COMMAND ? 'ssh' : undefined
-  const sshCommand = configured.code === 0 ? batchSsh(configured.stdout.trim()) : fallback && batchSsh(fallback)
-  const settings = ['-c', 'credential.interactive=never', ...(sshCommand ? ['-c', `core.sshCommand=${sshCommand}`] : [])]
-  const result = await run(root.git, ['-C', path, ...settings, 'fetch', '--all', '--prune'], { cwd: root.cwd, timeoutMs: NETWORK_TIMEOUT_MS, env: noPromptEnv(), signal })
+  const result = await run(root.git, ['-C', path, 'fetch', '--all', '--prune'], { cwd: root.cwd, timeoutMs: NETWORK_TIMEOUT_MS, env: noPromptEnv(), signal })
   const output = [result.stdout, result.stderr]
     .map((text) => text.trim())
     .filter(Boolean)

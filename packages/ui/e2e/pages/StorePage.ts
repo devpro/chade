@@ -1,36 +1,42 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { AppPage } from './AppPage.js'
 import { FileComparison } from './RepositoryPage.js'
 
 // The page of the store: its machines, the snapshots of one, what a snapshot changed or held, and one file of it.
-export class StorePage {
+export class StorePage extends AppPage {
   readonly path: Locator
   readonly machines: Locator
+  readonly machineNames: Locator
   readonly systems: Locator
   readonly snapshots: Locator
+  readonly subjects: Locator
   readonly detail: Locator
   readonly heading: Locator
   readonly facts: Locator
   readonly groups: Locator
   readonly files: Locator
+  readonly statuses: Locator
   readonly file: FileComparison
   readonly content: Locator
   readonly history: Locator
-  readonly message: Locator
 
-  constructor(readonly page: Page) {
+  constructor(page: Page) {
+    super(page)
     this.path = page.locator('#store-path')
     this.machines = page.locator('#store-machines .branch-item')
+    this.machineNames = this.machines.locator('.branch-name')
     this.systems = page.locator('#store-machines .machine-system')
     this.snapshots = page.locator('#store-snapshots .commit-row')
+    this.subjects = this.snapshots.locator('.subject')
     this.detail = page.locator('#store-detail')
     this.heading = this.detail.locator('h2')
     this.facts = this.detail.locator('.facts')
     this.groups = this.detail.locator('h3')
     this.files = this.detail.locator('.file-link')
+    this.statuses = this.files.locator('.status')
     this.file = new FileComparison(page.locator('#store-file'))
     this.content = page.locator('#store-file .line .text')
     this.history = page.locator('#store-snapshots')
-    this.message = page.locator('#store-snapshots p')
   }
 
   // Opens the address chade ui gives, going on to the store.
@@ -78,6 +84,6 @@ export class StorePage {
   }
 
   async back(): Promise<void> {
-    await this.page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Repositories' }).click()
+    await this.menu('Repositories').click()
   }
 }

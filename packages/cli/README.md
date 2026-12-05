@@ -4,7 +4,7 @@ Command line tool and local web interface that keep track of a machine and its g
 
 - `chade snapshot` commits the configuration of the system, files and inventories, into a git repository, the store, one folder per machine.
 - `chade ui` lists every git repository of the machine with what is left to commit, push or pull, and shows the store and the report.
-- `chade report` measures what takes disk and memory, and `chade clean` gets it back.
+- `chade report` measures what takes disk and memory, and gives the commands that get it back.
 
 chade never changes the system, and changes a git repository only when asked in the web interface.
 

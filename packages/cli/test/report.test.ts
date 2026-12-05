@@ -179,7 +179,7 @@ test('a report from WSL measures Windows and the distribution, each in its own s
       { kind: 'linux', id: 'wsl-test' },
     ],
   }
-  const config = { store: '', redact: [], cleanup: [], windows: { files: [], inventories: [], repos: [String.raw`%NOWHERE%\projects`, String.raw`%USERPROFILE%\projects`] } } as unknown as Config
+  const config = { store: '', redact: [], windows: { files: [], inventories: [], repos: [String.raw`%NOWHERE%\projects`, String.raw`%USERPROFILE%\projects`] } } as unknown as Config
   const result = await report(config, host)
   const titles = (system: string) => result.sections.filter((section) => section.system === system && !section.title.endsWith('disk')).map((section) => section.title)
   assert.deepEqual(titles('windows'), ['Memory', 'Caches', 'Agent sessions', 'Repositories', 'Security'])

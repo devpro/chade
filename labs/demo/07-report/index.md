@@ -13,14 +13,3 @@
    > On WSL, the report also measures the free space of `C:`, the virtual disk of each distribution and the memory settings of `.wslconfig`.
 
 2. [The **Report** page](:action:ui.report) shows the same, a card for each section, a bar for each size.
-
-3. Show what the clean-up would run, the steps listed under `cleanup` in the configuration:
-
-   <!-- verify: expect="npm-cache" -->
-
-   ```bash exec
-   chade clean --dry-run
-   ```
-
-   > [!TIP]
-   > `chade clean` asks for a confirmation, and `--yes` runs it from a timer or a script.

@@ -34,7 +34,7 @@ Command                                | Effect
 `chade discover --add`                 | Adds the configuration files and the folders of git repositories found
 
 A key is a path in the file, `linux.repos` or `scan.unusedDays` for instance.
-A custom inventory or clean-up step takes its command with `--command`, and a tool of `inventory.tools` its repository with `--github`.
+A custom inventory takes its command with `--command`, and a tool of `inventory.tools` its repository with `--github`.
 Each change is checked as every command checks the file, and a change that chade refuses leaves the file as it was.
 
 ```bash
@@ -43,8 +43,6 @@ chade config add linux.files /etc/wsl.conf ~/.bashrc
 chade config add windows.files '%USERPROFILE%\.wslconfig'
 chade config set linux.inventories apt-manual npm-global git-config
 chade config add linux.inventories pip --command "pip list --user"
-chade config add cleanup npm-cache docker-images
-chade config add cleanup jetbrains-cache --command "rm -rf ~/.cache/JetBrains"
 chade config add inventory.tools mytool --github owner/mytool
 chade config add provisioning.linux.profiles base security
 chade config set store ~/notes/machines
@@ -98,12 +96,6 @@ windows:
     - '%USERPROFILE%\projects'
 redact:
   - ^license$
-cleanup:
-  - docker-images
-  - journal
-  - name: jetbrains-cache
-    command: rm -rf ~/.cache/JetBrains
-  - fstrim
 scan:
   unusedDays: 60
 provisioning:
@@ -122,7 +114,7 @@ Key                | Content
 `inventories`      | Built-in inventory names, or a custom one with a `name` and a `command`
 `repos`            | Folders scanned for git repositories, three levels deep, into the `git-repos` inventory and the web interface
 `redact`           | Regular expressions of key names whose values are masked, on top of the defaults
-`cleanup`          | Steps `chade clean` runs, built-in names or a custom one with a `name` and a `command`
+`cleanup`          | Read and ignored, from the configuration of an earlier `chade init`, and removed with `chade config unset cleanup`
 `scan`             | `unusedDays` and `skip` of `chade scan`, as [packages and images](scan.md) says
 `inventory`        | `skip` and `tools` of `chade inventory`, as [inventory](inventory.md) says
 `daily`            | `false` stops the daily scan, inventory and report of the [web interface](web-interface.md#daily-runs) server, which run by default

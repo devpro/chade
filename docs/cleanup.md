@@ -2,7 +2,7 @@
 
 `chade report` measures what takes disk and memory, and changes nothing.
 Each finding of the report links to one of the steps below.
-`chade clean` runs those that work from inside Linux, listed under `cleanup` in the configuration, and the others are run by hand.
+chade runs none of them, and each one is run by hand, in a terminal.
 
 On WSL, Linux lives in a virtual disk image on C:, which grows with what Linux writes and never shrinks on its own,
 and in a virtual machine that takes memory from Windows.
@@ -28,40 +28,10 @@ The report measures, and changes nothing:
 On WSL, the report measures Windows and the distribution, each in its own sections.
 Docker is the one of the distribution there.
 A command of a Windows section runs from a Windows prompt, since the same command in WSL acts on Linux.
-`chade clean` on WSL cleans the distribution only.
 
 Each finding comes with the command or setting that fixes it, and a link to its step below.
 `--json` prints the report as JSON.
 Each report is saved to `report.json`, beside the configuration, which the web interface opens on, and its server measures one [every day](web-interface.md#daily-runs).
-
-## Clean
-
-```bash
-chade clean
-```
-
-The clean-up runs the steps listed under `cleanup` in the [configuration](configuration.md), and only those.
-`chade config add cleanup <step>` adds a step, and `chade config add cleanup <name> --command <command>` a custom one.
-It shows each step with its commands, asks for a confirmation, then runs them one after the other, with their output.
-
-Step                 | Command
----------------------|----------------------------------------------------------------------------
-`docker-images`      | `docker image prune -a --filter until=168h -f`
-`docker-volumes`     | `docker volume prune -f`
-`docker-build-cache` | `docker builder prune -f`
-`npm-cache`          | `npm cache clean --force`
-`nuget-cache`        | `dotnet nuget locals all --clear`
-`pnpm-store`         | `pnpm store prune`
-`journal`            | `sudo journalctl --vacuum-size=500M`
-`snap-revisions`     | `sudo snap remove <name> --revision=<revision>`, for each disabled revision
-`fstrim`             | `sudo fstrim -av`
-
-The steps run in this order, the custom ones before `fstrim`, so the trim covers the space the others free.
-A step whose tool is not installed is skipped, a failed step is reported and the next ones still run.
-On Windows, `journal`, `snap-revisions` and `fstrim` are skipped, and the other steps and the custom ones run through `cmd.exe /c`, where Linux runs a custom one with `sh -c`.
-`--dry-run` shows the steps without running them, and `--yes` runs them without asking, for a timer or a script.
-
-The compaction of the WSL disk image runs on Windows with WSL shut down, so it stays a manual step, [disk image compaction](#disk-image-compaction).
 
 ## WSL memory
 

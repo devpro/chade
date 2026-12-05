@@ -9,7 +9,7 @@ This page lists what changes from one platform to another, and links to the page
 - The folder of a system in the store is `windows` for the Windows host, the name of the distribution on WSL, and `linux` on Linux, see [configuration](configuration.md).
 - A Windows path in the configuration starts with a drive letter or a variable such as `%USERPROFILE%`, between single quotes.
 - The keys of a system are under its kind, `linux.repos` or `windows.repos`, so `chade config add windows.repos '%USERPROFILE%\source\repos'` adds a folder of Windows, from WSL as well.
-- A custom inventory or a custom clean-up step runs with `sh -c` on Linux and `cmd.exe /c` on Windows.
+- A custom inventory runs with `sh -c` on Linux and `cmd.exe /c` on Windows.
 
 ## Repositories
 
@@ -19,17 +19,16 @@ This page lists what changes from one platform to another, and links to the page
 
 ## Fetch and credentials
 
-A fetch of the repositories listed, or `chade fetch`, makes each prompt fail at once, see [web interface](web-interface.md#fetch-the-repositories-listed).
+A fetch of the repositories listed, or `chade fetch`, runs git as Fetch on the page of a repository does, see [web interface](web-interface.md#fetch-the-repositories-listed).
 
-Prompt                   | Linux and WSL                        | Windows
--------------------------|--------------------------------------|------------------------------------------------------------------------------------
-Username and password    | `GIT_TERMINAL_PROMPT=0`              | `GIT_TERMINAL_PROMPT=0`, given through `WSLENV` from WSL
-Git Credential Manager   | `credential.interactive=never`       | `credential.interactive=never`, which Git for Windows also reads for its own prompt
-ssh passphrase, host key | `-o BatchMode=yes`, for OpenSSH only | `-o BatchMode=yes`, when `core.sshCommand` names OpenSSH
+Prompt                   | Linux and WSL                         | Windows
+-------------------------|---------------------------------------|------------------------------------------------------------
+Username and password    | `GIT_TERMINAL_PROMPT=0`               | `GIT_TERMINAL_PROMPT=0`, given through `WSLENV` from WSL
+Git Credential Manager   | its window, as git sets it            | its window, as git sets it
+ssh passphrase, host key | the ssh agent, then the window of ssh | the ssh agent, then the window of ssh
 
 - Git for Windows answers `unable to get password from user` where git on Linux answers `terminal prompts disabled`, and chade reads both as a request for credentials.
-- On Windows, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, plink for instance, which chade does not read, so BatchMode is not added.
-- A prompt of such an ssh is not refused, and the fetch of that repository ends at its timeout, two minutes, or at Cancel.
+- A window that nobody answers holds the fetch of that repository until its timeout, two minutes, or until Cancel.
 - Cancel stops git with the commands it started, a process group on Linux, a process tree with `taskkill /t` on Windows.
 - From WSL, Cancel stops the wait for the git of Windows, but WSL does not stop the processes of Windows, so that git ends by itself, at its timeout at the latest.
 
@@ -43,8 +42,6 @@ ssh passphrase, host key | `-o BatchMode=yes`, for OpenSSH only | `-o BatchMode=
 
 - On WSL, the report measures Windows and the distribution, each in its own sections, see [system clean-up](cleanup.md).
 - A command of a Windows section runs from a Windows prompt, since the same command in WSL acts on Linux.
-- `chade clean` on WSL cleans the distribution only.
-- On Windows, `journal`, `snap-revisions` and `fstrim` are skipped.
 - The compaction of the WSL disk image and the memory settings of `.wslconfig` are done from Windows, with WSL shut down.
 
 ## Provisioning

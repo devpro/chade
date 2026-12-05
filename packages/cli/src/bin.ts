@@ -8,19 +8,18 @@ import { fileURLToPath } from 'node:url'
 import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
-import { planCleanup, renderPlan, runCleanup } from './clean.js'
 import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopDaemon, writeState, type DaemonState } from './daemon.js'
 import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, type Config } from './config.js'
 import { single, startDaily } from './daily.js'
 import { diff } from './diff.js'
 import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
 import { discover, type Discovery } from './discover.js'
-import { run, runInherit } from './exec.js'
+import { run } from './exec.js'
 import { inventory, inventoryFile, readInventory, renderInventory, saveInventory } from './inventory.js'
 import { istarciServer } from './istarci.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
-import { diskUsage, formatBytes, readReport, renderReport, report, reportFile, type Report } from './report.js'
+import { readReport, renderReport, report, reportFile, type Report } from './report.js'
 import { applyData, installLine, moduleLines, MODULE_REPOSITORY, puppetFiles, releaseLines, runLines, writePuppetData } from './puppet.js'
 import { Registries } from './registries.js'
 import { repositoryRoots } from './roots.js'
@@ -253,7 +252,7 @@ configCommand
   .description('Add values to a list of the configuration, such as linux.files or linux.repos')
   .argument('<key>', 'list to add to, linux.files for instance')
   .argument('<values...>', 'values to add, paths for files and repos, names for the others')
-  .option('--command <command>', 'command of a custom inventory or of a custom cleanup step, with its name as the value')
+  .option('--command <command>', 'command of a custom inventory, with its name as the value')
   .option('--github <repository>', 'repository on GitHub, owner/name, of a tool of inventory.tools')
   .action(async (key: string, values: string[], options: { command?: string; github?: string }) => {
     const change = addToConfig(await readConfigText(), key, values, options, editContext())
@@ -468,34 +467,6 @@ program
     process.off('SIGINT', cancel)
     log.info(fetchReport(results))
     if (results.some((result) => result.outcome !== 'fetched')) process.exitCode = 1
-  })
-
-program
-  .command('clean')
-  .description('Run the clean-up steps the configuration lists, after showing them and a confirmation')
-  .option('--dry-run', 'show the steps and their commands, without running them')
-  .option('--yes', 'run without asking, for a timer or a script')
-  .action(async (options: { dryRun?: boolean; yes?: boolean }) => {
-    const config = await loadConfig()
-    if (config.cleanup.length === 0) throw new Error('cleanup lists no step, chade report says which ones are worth it, and chade config add cleanup <step> adds one')
-    const host = await detectHost({ machine: config.machine })
-    const planned = await planCleanup(config.cleanup, host, process.getuid?.() === 0)
-    log.info(`Clean-up of ${host.machine}:\n${renderPlan(planned)}`)
-    const runnable = planned.filter((step) => !step.skipped)
-    if (options.dryRun || runnable.length === 0) return
-    if (!options.yes) {
-      // A script without a terminal cannot answer, and a step that removes data never runs on a guess.
-      if (!process.stdin.isTTY) throw new Error('no terminal to confirm the clean-up, --yes runs it without asking')
-      if (!(await confirm(`Run ${runnable.length} step(s)?`, false))) return log.info('Nothing was run')
-    }
-    const disk = process.platform === 'win32' ? 'C:\\' : '/'
-    const before = await diskUsage(disk)
-    const result = await runCleanup(planned, runInherit, log.info)
-    const after = await diskUsage(disk)
-    const failures = result.failed.length > 0 ? `, ${result.failed.join(', ')} failed` : ''
-    log.info(`\n${result.ran.length} step(s) ran${failures}`)
-    if (before && after) log.info(`Free space on ${disk}: ${formatBytes(before.available)} before, ${formatBytes(after.available)} after`)
-    if (result.failed.length > 0) process.exitCode = 1
   })
 
 // The report, the scan and the inventory of the server, one run of each at a time, which the page and the daily run share.
