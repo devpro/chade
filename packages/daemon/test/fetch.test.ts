@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { batchSsh, createActions, fetchReport, fetchRepositories, RequestError, selectRepositories, type FetchJob, type Root, type Run } from '../src/index.js'
+import { createActions, fetchReport, fetchRepositories, RequestError, selectRepositories, type FetchJob, type Root, type Run } from '../src/index.js'
 
 const env = {
   ...process.env,
@@ -75,11 +75,9 @@ test('a first repository that asks for credentials stops the fetch, and the othe
   const jobs: FetchJob[] = Array.from({ length: 10 }, (_, index) => ({ root, relative: [`r${index}`] }))
   const fetched: string[] = []
   const fake: Run = async (_command, args, options) => {
-    if (args.includes('config')) return { code: 1, stdout: '', stderr: '' }
     const path = args[1]
     fetched.push(path)
     assert.equal(options?.env?.GIT_TERMINAL_PROMPT, '0')
-    assert.ok(args.includes('credential.interactive=never'))
     if (path === '/repos/r0') return { code: 128, stdout: '', stderr: "fatal: could not read Username for 'https://example.test': terminal prompts disabled" }
     return { code: 0, stdout: '', stderr: '' }
   }
@@ -98,7 +96,6 @@ test('the repositories are fetched one at a time until one is fetched, and a req
   let running = 0
   let most = 0
   const fake: Run = async (_command, args) => {
-    if (args.includes('config')) return { code: 1, stdout: '', stderr: '' }
     const path = args[1]
     running++
     most = Math.max(most, running)
@@ -122,7 +119,6 @@ test('a cancelled fetch stops the fetches running and starts no other one', asyn
   const jobs: FetchJob[] = Array.from({ length: 10 }, (_, index) => ({ root, relative: [`r${index}`] }))
   const controller = new AbortController()
   const fake: Run = async (_command, args, options) => {
-    if (args.includes('config')) return { code: 1, stdout: '', stderr: '' }
     if (args[1] === '/repos/r0') return { code: 0, stdout: '', stderr: '' }
     // waits, as a prompt in a window does, until the fetch is cancelled
     await new Promise((resolve) => options?.signal?.addEventListener('abort', resolve, { once: true }))
@@ -149,12 +145,16 @@ test('a real remote that asks for a password fails at once, as a request for cre
   }
 })
 
-test('ssh gets BatchMode only when it is OpenSSH', () => {
-  assert.equal(batchSsh('ssh'), 'ssh -o BatchMode=yes')
-  assert.equal(batchSsh('"C:/Program Files/OpenSSH/ssh.exe" -i key'), '"C:/Program Files/OpenSSH/ssh.exe" -i key -o BatchMode=yes')
-  assert.equal(batchSsh('/usr/bin/ssh -F config'), '/usr/bin/ssh -F config -o BatchMode=yes')
-  assert.equal(batchSsh('plink -batch'), undefined)
-  assert.equal(batchSsh('C:\\PuTTY\\plink.exe'), undefined)
+test('each repository runs the git of Fetch on its page, so that ssh uses its agent or asks for the passphrase in its window', async () => {
+  const root: Root = { system: 'windows', folder: 'C:\\nowhere', path: 'C:\\repos', separator: '\\', git: 'git.exe' }
+  const calls: { args: string[]; env?: Record<string, string> }[] = []
+  const fake: Run = async (_command, args, options) => {
+    calls.push({ args, env: options?.env })
+    return { code: 0, stdout: '', stderr: '' }
+  }
+  await fetchRepositories([{ root, relative: ['one'] }], fake)
+  assert.deepEqual(calls.map(({ args }) => args), [['-C', 'C:\\repos\\one', 'fetch', '--all', '--prune']])
+  assert.deepEqual(Object.keys(calls[0].env ?? {}).sort(), ['GIT_TERMINAL_PROMPT', 'WSLENV'])
 })
 
 test('the fetch route refuses a path that is no repository, and gives what was fetched', async () => {
@@ -178,7 +178,7 @@ test('what git, Git for Windows, the Git Credential Manager and ssh say instead 
     'Host key verification failed.',
   ]
   for (const answer of answers) {
-    const fake: Run = async (_command, args) => (args.includes('config') ? { code: 1, stdout: '', stderr: '' } : { code: 128, stdout: '', stderr: answer })
+    const fake: Run = async () => ({ code: 128, stdout: '', stderr: answer })
     const [result] = await fetchRepositories([{ root, relative: ['one'] }], fake)
     assert.equal(result.outcome, 'credentials', answer)
   }

@@ -73,18 +73,18 @@ Fetch, beside the filter, fetches the repositories the list shows, with the tab,
 
 - Each repository runs `git fetch --all --prune`, as Fetch on its page does.
 - The repositories are fetched one at a time until one is fetched, then four at a time.
-- A credential prompt fails at once, rather than waits for a password, a passphrase or a host key that nobody types.
+- git runs as for Fetch on the page of a repository: ssh uses its agent, and a window of ssh or of the Git Credential Manager asks for what the agent does not give.
+- A prompt of git in a terminal fails at once, because prompts that run at the same time mix in a terminal.
 - A repository that asks for credentials before the first one is fetched stops the fetch, and no other one starts.
 - After a first repository is fetched, the credentials work, so a repository that asks for credentials then fails alone and the others go on.
 - A `git fetch` in a terminal, in that repository, gives the credentials, and the next Fetch goes on with the others.
 - While the fetch runs, the button is Cancel, and `Ctrl+C` does the same for `chade fetch`: the fetches running stop, and no other one starts.
-- Cancel is for a prompt that chade cannot refuse, a window for instance, which would otherwise wait until the timeout, two minutes.
+- Cancel is for a window that nobody answers, which would otherwise wait until the timeout, two minutes.
 - The notice in the corner, and the terminal, give the count fetched, cancelled and not started, then each repository that failed and what git answered.
 - A repository where another action runs is not fetched, and is counted as failed.
 
-To make a prompt fail, git runs with `GIT_TERMINAL_PROMPT=0`, and the Git Credential Manager with `credential.interactive=never`.
-OpenSSH runs with `-o BatchMode=yes`, added to `core.sshCommand`, unless `core.sshCommand` names another program, plink for instance.
-For a Windows repository, without a `core.sshCommand`, ssh stays as `GIT_SSH` sets it, which chade does not read.
+To make a prompt in a terminal fail, git runs with `GIT_TERMINAL_PROMPT=0`.
+chade does not change the ssh command or the credential helper.
 [Linux, Windows and WSL](platforms.md#fetch-and-credentials) gives what changes from one platform to another.
 
 ## A repository
