@@ -120,7 +120,10 @@ test('a list opens the file it is read from, as the snapshot holds it', async ({
 })
 
 test('another machine shows its own last snapshot, and a file that is not text says so', async ({ store }) => {
+  await store.chooseSystem('wsl-ubuntu')
   await store.chooseMachine('OLD-LAPTOP')
+  // The other machine opens on its own system, not on the one chosen for this one.
+  await store.expectAddress(/#store\?machine=OLD-LAPTOP$/)
   // A machine with one system needs no choice of system.
   await expect(store.systems).toBeHidden()
   await expect(store.tileLabels).toHaveText(['Configuration files'])

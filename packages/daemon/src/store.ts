@@ -177,7 +177,7 @@ async function changesOf(git: Git, system: string, changed: { status: string; pa
     const after = kind === 'removed' ? undefined : readList(relative, await show(git, last, path))
     lists.push({ path: relative, title: list.title, changes: compareLists(before, after) })
   }
-  return [...lists.sort(listOrder).flatMap((list) => list.changes), ...files]
+  return [...lists.toSorted(listOrder).flatMap((list) => list.changes), ...files]
 }
 
 // reads what the last snapshot of a machine holds, each list read as what it is, and what that snapshot changed
@@ -203,7 +203,7 @@ export async function readMachine(store: string, run: Run, machine: string): Pro
         .sort((a, b) => a.shown.localeCompare(b.shown))
       return {
         name: folder.slice(machine.length + 1),
-        lists: lists.sort((a, b) => listOrder({ path: relative(a.path), title: a.title }, { path: relative(b.path), title: b.title })),
+        lists: lists.toSorted((a, b) => listOrder({ path: relative(a.path), title: a.title }, { path: relative(b.path), title: b.title })),
         files,
         changes: await changesOf(git, folder, changed, snapshot.hash, previous?.hash),
       }

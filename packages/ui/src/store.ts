@@ -12,7 +12,7 @@ type Loaded = Store & { machine: string; version: string; scannedAt: string }
 const STALE_MS = 7 * 24 * 3600 * 1000
 const CHANGES = 'changes'
 // A list of settings reads as keys and values in the order of its file, where a list of things reads best as a grid by name.
-const SETTINGS = ['git-config', 'puppet', 'puppet-last-run', 'crontab']
+const SETTINGS = new Set(['git-config', 'puppet', 'puppet-last-run', 'crontab'])
 
 let loaded: Loaded | undefined
 // What the address names: a machine, one of its systems, the view open, one list of it, and one file of the last snapshot.
@@ -37,8 +37,9 @@ function machineOf(current: Loaded): Machine | undefined {
   return current.machines.find((machine) => machine.name === asked.machine) ?? current.machines.find((machine) => machine.name === current.machine) ?? current.machines[0]
 }
 
-function go(values: { open?: string; list?: string; file?: string } = {}, machine = asked.machine, system = asked.system): void {
-  location.hash = address({ page: 'store', machine, system, ...values })
+// goes to a view of the machine and the system shown, or of those named, a machine named alone opening on its own system
+function go(values: { open?: string; list?: string; file?: string } = {}, where: { machine?: string; system?: string } = { machine: asked.machine, system: asked.system }): void {
+  location.hash = address({ page: 'store', machine: where.machine, system: where.system, ...values })
 }
 
 // What is told apart from one render to the next, so an answer that comes late never covers what was asked after it.
@@ -66,7 +67,7 @@ function renderMachines(current: Loaded, shown: Machine | undefined): void {
       const tab = node('button', machine.name, 'tab')
       tab.setAttribute('role', 'tab')
       tab.setAttribute('aria-selected', String(machine === shown))
-      tab.addEventListener('click', () => go({}, machine.name, undefined))
+      tab.addEventListener('click', () => go({}, { machine: machine.name }))
       return tab
     }),
   )
@@ -91,7 +92,7 @@ function systemChoice(view: MachineView, shown: SystemView | undefined): HTMLEle
       choice.setAttribute('aria-pressed', String(system === shown))
       choice.addEventListener('click', () => {
         chooseSystem(system.name)
-        go({ open: asked.open === CHANGES ? CHANGES : undefined }, view.name, system.name)
+        go({ open: asked.open === CHANGES ? CHANGES : undefined }, { machine: view.name, system: system.name })
       })
       return choice
     }),
@@ -198,7 +199,7 @@ function pair(row: Row): HTMLElement {
 }
 
 function section(title: string, count: number | undefined, content: HTMLElement, options: { folder?: boolean; source?: () => void; tone?: string } = {}): HTMLElement {
-  const part = node('section', '', `detail-group${options.tone ? ` ${options.tone}` : ''}`)
+  const part = node('section', '', ['detail-group', options.tone].filter(Boolean).join(' '))
   const head = node('div', '', 'detail-group-head')
   head.append(node('h3', title, options.folder ? 'detail-group-title folder' : 'detail-group-title'))
   if (count !== undefined) head.append(node('span', String(count), 'detail-count'))
@@ -229,7 +230,7 @@ function listSections(list: StoredList, titled: boolean): HTMLElement[] {
   if (rows.length === 0) return []
   const title = titled ? list.title : shortName(list)
   const source = openFile(list.path)
-  if (SETTINGS.includes(list.id)) {
+  if (SETTINGS.has(list.id)) {
     const pairs = node('div', '', 'pairs')
     pairs.append(...rows.map(pair))
     return [section(title, rows.length, pairs, { source })]

@@ -120,10 +120,11 @@ function puppetData(content: string): Entry[] {
   const block = all.indexOf('workstation::profiles:')
   const profiles = flow ? flow[1].split(',') : []
   if (!flow && block >= 0) {
+    // reads the items of the block list by hand, as a pattern for them backtracks on a long line
     for (const line of all.slice(block + 1)) {
-      const item = /^\s+-\s+(.*)$/.exec(line)
-      if (!item) break
-      profiles.push(item[1])
+      const item = line.trimStart()
+      if (item === line || !item.startsWith('- ')) break
+      profiles.push(item.slice(2))
     }
   }
   const unquoted = profiles.map((one) => one.trim().replace(/^["']|["']$/g, '')).filter(Boolean)

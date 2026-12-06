@@ -91,11 +91,10 @@ export function filesByFolder(files: StoredConfig[]): { folder: string; files: (
   return [...folders].sort(([a], [b]) => a.localeCompare(b)).map(([folder, members]) => ({ folder, files: members }))
 }
 
-export type CategoryId = 'packages' | 'extensions' | 'files' | 'services' | 'git' | string
-
 // A tile of the page: one kind of thing the machine holds, one value, and one sentence.
 export interface Category {
-  id: CategoryId
+  // packages, extensions, files, services, git, or the id of a list that takes a tile of its own
+  id: string
   label: string
   value: string
   text: string
@@ -121,6 +120,30 @@ const breakdown = (lists: StoredList[]) =>
     .map((list) => `${list.entries.length} ${shortName(list)}`)
     .join(' · ')
 
+type Tile = Pick<Category, 'value' | 'text'>
+
+// names the user of Git on the tile, as the name says whose machine it is better than a count
+function gitTile(git: StoredList[]): Tile {
+  const settings = git.find((list) => list.id === 'git-config')?.entries ?? []
+  const user = settings.find((entry) => entry.name === 'user.name')?.detail
+  const email = settings.find((entry) => entry.name === 'user.email')?.detail
+  const repositories = new Set(git.find((list) => list.id === 'git-repos')?.entries.map((entry) => entry.name)).size
+  const counted = repositories > 0 ? plural(repositories, 'repository', 'repositories') : undefined
+  return { value: user ?? counted ?? '0 repositories', text: [email, counted].filter(Boolean).join(' · ') }
+}
+
+// gives a list of its own the words that say it best: the profiles of Puppet, the result of its last run, a few names, or a count
+function listTile(list: StoredList): Tile {
+  const names = list.entries.map((entry) => rowOf(list, entry).primary)
+  const detail = (name: string) => list.entries.find((entry) => entry.name === name)?.detail
+  const profiles = list.id === 'puppet' ? detail('Profiles') : undefined
+  const run = list.id === 'puppet-last-run' ? detail('Last run') : undefined
+  if (profiles !== undefined) return { value: profiles || 'no profile', text: plural(list.entries.length - 1, 'version pinned', 'versions pinned') }
+  if (run !== undefined) return { value: run.split(',')[0], text: run.split(', ').slice(1, 3).join(', ') }
+  if (names.length <= 3) return { value: names.join(', '), text: '' }
+  return { value: String(names.length), text: preview(names) }
+}
+
 // The tiles of a system, in the order of the page, each with the changes of the last snapshot that belong to it.
 export function categoriesOf(system: SystemView): Category[] {
   const changesOf = (titles: string[]) => system.changes.filter((change) => titles.includes(change.where))
@@ -142,22 +165,13 @@ export function categoriesOf(system: SystemView): Category[] {
   if (total(services) > 0) add('services', 'Services and jobs', services, String(total(services)), breakdown(services))
   const git = of((list) => list.group === 'git')
   if (total(git) > 0) {
-    const settings = git.find((list) => list.id === 'git-config')?.entries ?? []
-    const user = settings.find((entry) => entry.name === 'user.name')?.detail
-    const email = settings.find((entry) => entry.name === 'user.email')?.detail
-    const repositories = new Set(git.find((list) => list.id === 'git-repos')?.entries.map((entry) => entry.name)).size
-    const text = [email, repositories > 0 ? plural(repositories, 'repository', 'repositories') : undefined].filter(Boolean).join(' · ')
-    add('git', 'Git', git, user ?? plural(repositories, 'repository', 'repositories'), text)
+    const { value, text } = gitTile(git)
+    add('git', 'Git', git, value, text)
   }
   for (const list of of((one) => one.group === 'system' || one.group === 'provisioning' || one.group === 'other')) {
     if (list.entries.length === 0) continue
-    const names = list.entries.map((entry) => rowOf(list, entry).primary)
-    const profiles = list.id === 'puppet' ? list.entries.find((entry) => entry.name === 'Profiles')?.detail : undefined
-    const run = list.id === 'puppet-last-run' ? list.entries.find((entry) => entry.name === 'Last run')?.detail : undefined
-    if (profiles !== undefined) add(list.id, list.title, [list], profiles || 'no profile', plural(list.entries.length - 1, 'version pinned', 'versions pinned'))
-    else if (run !== undefined) add(list.id, list.title, [list], run.split(',')[0], run.split(', ').slice(1, 3).join(', '))
-    else if (names.length <= 3) add(list.id, list.title, [list], names.join(', '), '')
-    else add(list.id, list.title, [list], String(names.length), preview(names))
+    const { value, text } = listTile(list)
+    add(list.id, list.title, [list], value, text)
   }
   return categories
 }

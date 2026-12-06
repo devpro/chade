@@ -1561,13 +1561,12 @@ a.tab {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .tile:hover {
   border-color: var(--accent);
   box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
-  transform: translateY(-1px);
 }
 
 .tile-head {
