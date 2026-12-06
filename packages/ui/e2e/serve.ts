@@ -269,11 +269,17 @@ const report = async (): Promise<Report> => {
         title: 'Docker',
         measures: [
           { label: 'Images', bytes: 48_200_000_000, detail: '31.0 GB unused' },
-          { label: 'Build cache', bytes: 9_100_000_000, detail: '9.1 GB unused' },
+          { label: 'Build cache', bytes: 9_100_000_000, detail: '9.1 GB unused, 6.5 GB shared with images' },
           { label: 'Volumes', bytes: 1_200_000_000 },
+          { label: 'on disk', bytes: 52_000_000_000 },
         ],
-        hints: ['31.0 GB of images are unused, and removed with:', '  docker image prune -a --filter until=168h -f'],
-        guide: 'docker',
+        hints: [
+          '22.5 GB of untagged images, left by rebuilds, are unused, and removed with:',
+          '  docker image prune -f',
+          '8.5 GB of tagged images are unused and older than a week, and removed with:',
+          '  docker image prune -a --filter until=168h -f',
+        ],
+        guide: 'docker-data',
       },
       { system: 'wsl-ubuntu', title: 'Journal', measures: [{ label: 'systemd journal', bytes: 839_500_000 }], hints: [] },
       {
