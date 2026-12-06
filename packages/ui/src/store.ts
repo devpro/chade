@@ -38,8 +38,9 @@ function machineOf(current: Loaded): Machine | undefined {
 }
 
 // goes to a view of the machine and the system shown, or of those named, a machine named alone opening on its own system
-function go(values: { open?: string; list?: string; file?: string } = {}, where: { machine?: string; system?: string } = { machine: asked.machine, system: asked.system }): void {
-  location.hash = address({ page: 'store', machine: where.machine, system: where.system, ...values })
+function go(values: { open?: string; list?: string; file?: string } = {}, where?: { machine?: string; system?: string }): void {
+  const { machine, system } = where ?? asked
+  location.hash = address({ page: 'store', machine, system, ...values })
 }
 
 // What is told apart from one render to the next, so an answer that comes late never covers what was asked after it.
