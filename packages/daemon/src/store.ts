@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { readChangedFiles, readFilePatch, type FilePatch } from './changes.js'
-import { DEFAULT_COMMITS, MAX_COMMITS, readCommit, type Diff, type Git } from './history.js'
+import { DEFAULT_COMMITS, MAX_COMMITS, type Git } from './history.js'
+import { compareLists, FILES_TITLE, listOrder, readList, shownPath, type EntryChange, type StoredList, type StoredConfig } from './machine.js'
 import { findRepositories, GIT_TIMEOUT_MS, repositoryPath, type Root, type Run } from './repositories.js'
 import { RequestError } from './server.js'
 
@@ -33,10 +33,21 @@ export interface Store {
   error?: string
 }
 
-// What a snapshot changed since the one before it on the same machine.
-export interface SnapshotDetail extends Diff {
+// A system of a machine as its last snapshot holds it.
+export interface SystemView {
+  name: string
+  lists: StoredList[]
+  files: StoredConfig[]
+  // What the last snapshot changed since the one before it on the same machine.
+  changes: EntryChange[]
+}
+
+export interface MachineView {
+  name: string
+  snapshot?: Snapshot
   // The snapshot compared with, absent for the first one of a machine, which is compared with nothing.
-  previous?: string
+  previous?: Snapshot
+  systems: SystemView[]
 }
 
 export interface StoredFile {
@@ -119,10 +130,16 @@ export async function storeRepository(store: string, roots: Root[], run: Run): P
   return undefined
 }
 
-// A machine and a snapshot named by a request, found only among those git lists, so a request reaches nothing else of the repository.
-async function locate(store: string, run: Run, machine: string, commit: string): Promise<Git> {
+// A machine named by a request, found only among the folders git lists, so a request reaches nothing else of the repository.
+async function machineGit(store: string, run: Run, machine: string): Promise<Git> {
   const git = gitOf(store, run)
   if (!existsSync(store) || !(await machineNames(git)).includes(machine)) throw new RequestError(404, `${machine} is not a machine of the store`)
+  return git
+}
+
+// A snapshot named by a request, found only among the commits git lists for the machine.
+async function locate(store: string, run: Run, machine: string, commit: string): Promise<Git> {
+  const git = await machineGit(store, run, machine)
   // A full hash and nothing else, so the value never reads as an option or a path.
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new RequestError(400, 'a snapshot is named by the full hash of its commit')
   const snapshots = await output(git, ['rev-list', 'HEAD', '--', machine])
@@ -130,37 +147,77 @@ async function locate(store: string, run: Run, machine: string, commit: string):
   return git
 }
 
-// What compares a snapshot with the one before it on the same machine, with paths from the store, wherever the store is in its repository.
-async function comparison(git: Git, machine: string, commit: string): Promise<{ previous: string; command: string[] }> {
-  const previous = (await output(git, ['rev-list', '-1', '--skip=1', commit, '--', machine])).trim()
-  return { previous, command: ['diff', '--relative', previous || EMPTY_TREE, commit] }
+// reads a file of a commit, with a path from the store
+const show = (git: Git, commit: string, path: string): Promise<string> => output(git, ['show', `${commit}:./${path}`])
+
+const KINDS: Record<string, EntryChange['kind']> = { A: 'added', D: 'removed' }
+
+// reads the output of --name-status -z, a letter then a path
+function parseNameStatus(text: string): { status: string; path: string }[] {
+  const parts = names(text)
+  const changed: { status: string; path: string }[] = []
+  for (let index = 0; index + 1 < parts.length; index += 2) changed.push({ status: parts[index][0], path: parts[index + 1] })
+  return changed
 }
 
-export async function readSnapshot(store: string, run: Run, machine: string, commit: string): Promise<SnapshotDetail> {
-  const git = await locate(store, run, machine, commit)
-  const { previous, command } = await comparison(git, machine, commit)
-  const [details, files] = await Promise.all([readCommit(git, commit), readChangedFiles(git, command, [machine])])
-  return { commit: details, ...(previous ? { previous } : {}), files }
+// compares the lists by entry and names the files as on their system, so a change reads as what it is
+async function changesOf(git: Git, system: string, changed: { status: string; path: string }[], last: string, previous: string | undefined): Promise<EntryChange[]> {
+  const lists: { path: string; title: string; changes: EntryChange[] }[] = []
+  const files: EntryChange[] = []
+  for (const { status, path } of changed.filter((one) => one.path.startsWith(`${system}/`))) {
+    const relative = path.slice(system.length + 1)
+    const kind = KINDS[status] ?? 'updated'
+    if (relative.startsWith('files/')) {
+      files.push({ kind, where: FILES_TITLE, name: shownPath(relative), ...(kind === 'removed' ? {} : { path }) })
+      continue
+    }
+    const list = readList(relative, '')
+    if (!list) continue
+    const before = previous && kind !== 'added' ? readList(relative, await show(git, previous, path)) : undefined
+    const after = kind === 'removed' ? undefined : readList(relative, await show(git, last, path))
+    lists.push({ path: relative, title: list.title, changes: compareLists(before, after) })
+  }
+  return [...lists.sort(listOrder).flatMap((list) => list.changes), ...files]
 }
 
-// What a snapshot changed of one file.
-export async function readSnapshotPatch(store: string, run: Run, machine: string, commit: string, path: string): Promise<FilePatch> {
-  const git = await locate(store, run, machine, commit)
-  const { command } = await comparison(git, machine, commit)
-  return readFilePatch(git, command, path, [machine])
-}
-
-// Every file a machine had at a snapshot, changed by it or not.
-export async function readSnapshotFiles(store: string, run: Run, machine: string, commit: string): Promise<{ files: string[] }> {
-  const git = await locate(store, run, machine, commit)
-  return { files: names(await output(git, ['ls-tree', '-r', '--name-only', '-z', commit, '--', `${machine}/`])) }
+// reads what the last snapshot of a machine holds, each list read as what it is, and what that snapshot changed
+export async function readMachine(store: string, run: Run, machine: string): Promise<MachineView> {
+  const git = await machineGit(store, run, machine)
+  const [snapshot, previous] = parseSnapshots(await output(git, ['log', '--max-count=2', '--format=%H%x00%an%x00%cI%x00%s', 'HEAD', '--', machine]))
+  if (!snapshot) return { name: machine, systems: [] }
+  const [systems, tree, compared] = await Promise.all([
+    output(git, ['ls-tree', '-d', '--name-only', '-z', snapshot.hash, '--', `${machine}/`]),
+    output(git, ['ls-tree', '-r', '--name-only', '-z', snapshot.hash, '--', `${machine}/`]),
+    output(git, ['diff', '--relative', '--name-status', '--no-renames', '-z', previous?.hash ?? EMPTY_TREE, snapshot.hash, '--', machine]),
+  ])
+  const changed = parseNameStatus(compared)
+  const views = await Promise.all(
+    names(systems).map(async (folder): Promise<SystemView> => {
+      const paths = names(tree).filter((path) => path.startsWith(`${folder}/`))
+      const relative = (path: string) => path.slice(folder.length + 1)
+      const listed = paths.filter((path) => readList(relative(path), '') !== undefined)
+      const lists = await Promise.all(listed.map(async (path) => ({ ...(readList(relative(path), await show(git, snapshot.hash, path)) as StoredList), path })))
+      const files = paths
+        .filter((path) => relative(path).startsWith('files/'))
+        .map((path) => ({ path, shown: shownPath(relative(path)) }))
+        .sort((a, b) => a.shown.localeCompare(b.shown))
+      return {
+        name: folder.slice(machine.length + 1),
+        lists: lists.sort((a, b) => listOrder({ path: relative(a.path), title: a.title }, { path: relative(b.path), title: b.title })),
+        files,
+        changes: await changesOf(git, folder, changed, snapshot.hash, previous?.hash),
+      }
+    }),
+  )
+  return { name: machine, snapshot, ...(previous ? { previous } : {}), systems: views }
 }
 
 export async function readSnapshotFile(store: string, run: Run, machine: string, commit: string, path: string): Promise<StoredFile> {
-  const { files } = await readSnapshotFiles(store, run, machine, commit)
+  const git = await locate(store, run, machine, commit)
+  const files = names(await output(git, ['ls-tree', '-r', '--name-only', '-z', commit, '--', `${machine}/`]))
   // The path is one git lists for that snapshot, so it names a file of the machine and nothing else.
   if (!files.includes(path)) throw new RequestError(404, `${path} is not a file of that snapshot`)
-  const content = await output(gitOf(store, run), ['show', `${commit}:./${path}`])
+  const content = await show(git, commit, path)
   // Text holds no NUL, and a page has no use for the bytes of anything else.
   if (content.includes('\0')) return { path, content: '', binary: true }
   return { path, content, binary: false }

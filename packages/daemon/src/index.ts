@@ -54,16 +54,5 @@ export {
 export { parseLog, type LogLine } from './log.js'
 export { trimTrailing } from './text.js'
 export { RequestError, startServer, type Server, type ServerOptions } from './server.js'
-export {
-  parseSnapshots,
-  readSnapshot,
-  readSnapshotFile,
-  readSnapshotFiles,
-  readSnapshotPatch,
-  readStore,
-  type Machine,
-  type Snapshot,
-  type SnapshotDetail,
-  type Store,
-  type StoredFile,
-} from './store.js'
+export { compareLists, readList, shownPath, type Entry, type EntryChange, type Group, type StoredConfig, type StoredList } from './machine.js'
+export { parseSnapshots, readMachine, readSnapshotFile, readStore, type Machine, type MachineView, type Snapshot, type Store, type StoredFile, type SystemView } from './store.js'

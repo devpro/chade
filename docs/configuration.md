@@ -152,7 +152,7 @@ Name                    | System  | Source                                      
 `vscode-extensions`     | Windows | `code --list-extensions --show-versions`           | Extensions of VS Code on Windows
 `wsl-distros`           | Windows | `wsl.exe --list --quiet`                           | WSL distributions
 `git-config`            | Windows | `git config --global --list`                       | Global git settings
-`scheduled-tasks`       | Windows | `schtasks /query`                                  | Scheduled task names, those under `\Microsoft\` left out
+`scheduled-tasks`       | Windows | `schtasks /query`                                  | Scheduled task names, those under `\Microsoft\` and `\SoftLanding\` left out
 `git-repos`             | Both    | `git remote -v` in each repository under `repos`   | Repository paths and remotes
 
 An inventory whose tool is not installed is skipped, and the run says so.

@@ -21,7 +21,9 @@ test('only services and timers are kept from systemd', () => {
 })
 
 test('scheduled tasks keep the names of the tasks Windows does not ship', () => {
-  const csv = '"\\Git for Windows Updater","10/28/2026 3:40:15 PM","Ready"\r\n"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag","N/A","Ready"\r\n"\\Git for Windows Updater","N/A","Ready"\r\n'
+  const csv = '"\\Git for Windows Updater","10/28/2026 3:40:15 PM","Ready"\r\n"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag","N/A","Ready"\r\n"\\Git for Windows Updater","N/A","Ready"\r\n' +
+    // Windows makes the tasks of SoftLanding anew under new names, so each snapshot would list them as changed.
+    String.raw`"\SoftLanding\S-1-5-21-1-2-3-1001\SoftLandingTriggerTask-{3cdd9f2e}","N/A","Ready"` + '\r\n'
   assert.equal(scheduledTasks(csv), '\\Git for Windows Updater')
 })
 

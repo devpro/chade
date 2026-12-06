@@ -1,10 +1,6 @@
 import { expect, test } from './fixtures.js'
 import { StorePage } from './pages/StorePage.js'
 
-const FIRST = 'E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-09 08:30'
-const SECOND = 'E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-10 18:12'
-const THIRD = 'E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-11 09:00'
-
 test('the top of the page opens the store and marks it, and returns to the repositories', async ({ repositories }) => {
   // The systems are the tabs of the repositories, and the store is no system.
   await expect(repositories.tabs).toHaveCount(3)
@@ -18,96 +14,123 @@ test('the top of the page opens the store and marks it, and returns to the repos
   const store = repositories.as(StorePage)
   await store.expectOpen()
   await store.expectAddress(/#store$/)
-  await store.back()
+  await store.toRepositories()
   await expect(repositories.names.first()).toBeVisible()
 })
 
-test('the store opens on the machine of the run and its last snapshot, with what it changed under each system @layout', async ({ server, store }, testInfo) => {
+test('the store opens on the machine of the run, a tile for each kind of thing its last snapshot holds @layout', async ({ server, store }, testInfo) => {
   await expect(store.path).toHaveText(server.store)
-  await expect(store.machineNames).toHaveText(['E2E-PC', 'OLD-LAPTOP'])
-  await expect(store.machine('E2E-PC')).toHaveClass(/head/)
-  await expect(store.machine('E2E-PC')).toHaveClass(/selected/)
-  await expect(store.systems).toHaveText(['windows', 'wsl-ubuntu', 'linux'])
-  // The snapshot of the other machine, made between two of this one, is not listed.
-  await expect(store.subjects).toHaveText([THIRD, SECOND, FIRST])
-  await expect(store.snapshot(THIRD)).toHaveClass(/selected/)
-  await expect(store.heading).toHaveText(THIRD)
-  await expect(store.facts).toContainText('Compared with the snapshot of')
-  await expect(store.view('Changes')).toHaveText('Changes3')
-  await expect(store.groups).toHaveText(['wsl-ubuntu (3)'])
-  await expect(store.files).toHaveText(['Dfiles/etc/docker/daemon.json−3', 'Mfiles/etc/wsl.conf+3', 'Ainventories/snap.txt+1'])
+  await expect(store.machines).toHaveText(['E2E-PC', 'OLD-LAPTOP'])
+  await expect(store.machineName).toHaveText('E2E-PC')
+  await expect(store.systems).toHaveText(['windows', 'wsl-ubuntu'])
+  await store.chooseSystem('wsl-ubuntu')
+  await expect(store.tileLabels).toHaveText(['Packages', 'VS Code extensions', 'Configuration files', 'Services and jobs', 'Git'])
+  // A tile gives one value and one sentence, never the list itself.
+  await expect(store.tile('Packages')).toContainText('19')
+  await expect(store.tile('Packages')).toContainText('16 APT · 1 Snap · 2 npm')
+  await expect(store.tile('Git')).toContainText('E2E Tester')
+  await expect(store.tile('Git')).toContainText('e2e@example.test · 2 repositories')
+  // What the last snapshot changed shows on the tiles it belongs to.
+  await expect(store.deltas('Packages')).toHaveText(['+2', '~1', '−1'])
+  await expect(store.note).toHaveText('Empty in this snapshot: Crontab')
+  // The store of the run is in no folder of repos, so it has no history to open.
+  await expect(store.history).toHaveCount(0)
+  await expect(store.view).toHaveCount(0)
   await store.shot(testInfo, 'store')
 })
 
-test('a snapshot lists what it changed since the one before, and a file opens its changes in place of the snapshots @layout', async ({ store }, testInfo) => {
-  await store.choose(SECOND)
-  await expect(store.heading).toHaveText(SECOND)
-  await expect(store.groups).toHaveText(['windows (1)', 'wsl-ubuntu (1)'])
-  await store.openFile('.wslconfig')
-  await store.expectAddress(/#store\?machine=E2E-PC&commit=[0-9a-f]{40}&file=/)
-  await expect(store.history).toBeHidden()
-  await expect(store.file.path).toHaveText('windows/files/C/Users/e2e/.wslconfig')
-  await expect(store.file.removed).toHaveText(['memory=8GB'])
-  await expect(store.file.added).toHaveText(['memory=12GB', 'swap=0'])
-  await expect(store.files.filter({ hasText: '.wslconfig' })).toHaveClass(/selected/)
-  await store.shot(testInfo, 'store-file-changes')
-  // The file is part of the address, so it stays open when the page is loaded again.
-  await store.reload()
-  await expect(store.file.added).toHaveText(['memory=12GB', 'swap=0'])
-  await store.openFile('apt-manual.txt')
-  await expect(store.file.added).toHaveText(['jq'])
+test('a tile opens its view in place of the tiles, each entry read as people name it @layout', async ({ store }, testInfo) => {
+  await store.chooseSystem('wsl-ubuntu')
+  await store.openTile('Packages')
+  await store.expectAddress(/#store\?machine=E2E-PC&system=wsl-ubuntu&open=packages$/)
+  await expect(store.tabs).toHaveText(['All19', 'APT16', 'Snap1', 'npm2'])
+  await expect(store.itemsOf('APT')).toHaveCount(16)
+  await expect(store.itemsOf('npm')).toHaveText(['npm11.0.0', 'tsx4.20.0'])
+  await store.shot(testInfo, 'store-packages')
+  // A tab shows one list alone.
+  await store.tab('npm').click()
+  await expect(store.groups).toHaveText(['npm'])
+  await store.back()
+  await store.openTile('Git')
+  await expect(store.itemsOf('Git settings')).toHaveText(['user.nameE2E Tester', 'user.emaile2e@example.test', 'init.defaultbranchmain'])
+  // The repositories show under their folder, with the forge and the owner of their remote.
+  await expect(store.itemsOf('~/repos/')).toHaveText(['cleangithub.com/e2e', 'scratchno remote'])
   await store.press('Escape')
-  await expect(store.history).toBeVisible()
-  await expect(store.snapshot(SECOND)).toHaveClass(/selected/)
-  // The back button of the browser returns to the file.
-  await store.goBack()
-  await expect(store.file.added).toHaveText(['jq'])
-  await store.file.close()
-  await expect(store.file.view).toBeHidden()
+  await expect(store.view).toHaveCount(0)
+  await expect(store.tiles.first()).toBeVisible()
 })
 
-test('the first snapshot of a machine is compared with nothing, so every file is added', async ({ store }) => {
-  await store.choose(FIRST)
-  await expect(store.facts).toContainText('First snapshot of E2E-PC')
-  await expect(store.view('Changes')).toHaveText('Changes5')
-  await expect(store.groups).toHaveText(['windows (2)', 'wsl-ubuntu (3)'])
-  await expect(store.statuses).toHaveText(['A', 'A', 'A', 'A', 'A'])
-})
-
-test('Files lists every file the machine had at a snapshot, and one opens its content @layout', async ({ store }, testInfo) => {
-  await store.show('Files')
-  await expect(store.view('Files')).toHaveText('Files5')
-  await expect(store.groups).toHaveText(['windows (2)', 'wsl-ubuntu (3)'])
-  await expect(store.files).toHaveText(['files/C/Users/e2e/.wslconfig', 'inventories/winget.json', 'files/etc/wsl.conf', 'inventories/apt-manual.txt', 'inventories/snap.txt'])
-  await store.openFile('apt-manual.txt')
-  await expect(store.content).toHaveText(['curl', 'git', 'jq', 'vim'])
+test('a configuration file opens in place of its list, named by its path on its system, and the address keeps it', async ({ store }, testInfo) => {
+  await store.chooseSystem('wsl-ubuntu')
+  await store.openTile('Configuration files')
+  await expect(store.itemsOf('/etc/')).toHaveText(['wsl.conf'])
+  await expect(store.itemsOf('~/')).toHaveText(['.bashrc'])
+  await store.openItem('wsl.conf')
+  await expect(store.viewTitle).toHaveText('/etc/wsl.conf')
+  await expect(store.content).toHaveText(['[boot]', 'systemd=true', '', '[interop]', 'appendWindowsPath=false'])
   await store.shot(testInfo, 'store-file-content')
-  // Another snapshot keeps the view, and shows the file as it was then.
-  await store.file.close()
-  await store.choose(FIRST)
-  await expect(store.view('Files')).toHaveAttribute('aria-selected', 'true')
-  await expect(store.files).toHaveCount(5)
-  await store.openFile('daemon.json')
-  await expect(store.content).toHaveText(['{', '  "log-driver": "local"', '}'])
   await store.reload()
-  await expect(store.content).toHaveText(['{', '  "log-driver": "local"', '}'])
+  await expect(store.content).toHaveText(['[boot]', 'systemd=true', '', '[interop]', 'appendWindowsPath=false'])
+  // Escape goes back to the list, then to the tiles.
+  await store.press('Escape')
+  await expect(store.viewTitle).toHaveText('Configuration files')
+  await store.goBack()
+  await expect(store.viewTitle).toHaveText('/etc/wsl.conf')
+  await store.back()
+  await expect(store.viewTitle).toHaveText('Configuration files')
+  await store.back()
+  await expect(store.tiles.first()).toBeVisible()
 })
 
-test('another machine shows its own snapshots, and a file that is not text says so', async ({ store }) => {
+test('what the last snapshot changed reads by entry, and a changed file opens', async ({ store }) => {
+  await store.chooseSystem('wsl-ubuntu')
+  await expect(store.age).not.toHaveText('')
+  await store.showChanges()
+  await expect(store.groups).toHaveText(['Added', 'Changed', 'Removed'])
+  await expect(store.itemsOf('Added')).toHaveText(['core22Snap20260101', 'tsxnpm, global4.20.0'])
+  await expect(store.itemsOf('Changed')).toHaveText(['npmnpm, global10.9.0 → 11.0.0', '/etc/wsl.confConfiguration files'])
+  await expect(store.itemsOf('Removed')).toHaveText(['typescriptnpm, global5.6.3', '/etc/docker/daemon.jsonConfiguration files'])
+  await store.openItem('/etc/wsl.conf')
+  await expect(store.content).toContainText(['appendWindowsPath=false'])
+  // Another system says when the last snapshot changed nothing of it.
+  await store.chooseSystem('windows')
+  await expect(store.changes).toHaveText('No change')
+  await expect(store.changes).toBeDisabled()
+})
+
+test('the search finds entries and files across every kind of thing', async ({ store }, testInfo) => {
+  await store.chooseSystem('wsl-ubuntu')
+  await store.search('docker')
+  await expect(store.groups).toHaveText(['APT, installed by hand', 'systemd services'])
+  await expect(store.itemsOf('APT, installed by hand')).toHaveText(['docker-ce'])
+  await expect(store.itemsOf('systemd services')).toHaveText(['docker'])
+  await store.shot(testInfo, 'store-search')
+  await store.search('nothing like it')
+  await expect(store.body).toContainText('Nothing on wsl-ubuntu matches nothing like it')
+  await store.search('')
+  await expect(store.tiles.first()).toBeVisible()
+})
+
+test('a list opens the file it is read from, as the snapshot holds it', async ({ store }) => {
+  await store.chooseSystem('wsl-ubuntu')
+  await store.openTile('Git')
+  await store.openSource('Git settings')
+  await expect(store.viewTitle).toHaveText('Git settings')
+  await expect(store.content).toHaveText(['user.name=E2E Tester', 'user.email=e2e@example.test', 'init.defaultbranch=main'])
+})
+
+test('another machine shows its own last snapshot, and a file that is not text says so', async ({ store }) => {
   await store.chooseMachine('OLD-LAPTOP')
-  await expect(store.subjects).toHaveText(['OLD-LAPTOP: snapshot of linux, 2026-11-09 19:00'])
-  await expect(store.facts).toContainText('First snapshot of OLD-LAPTOP')
-  await expect(store.files).toHaveText(['Afiles/etc/hostname+1', 'Afiles/icon.bin'])
-  await store.openFile('icon.bin')
-  await expect(store.file.note).toHaveText('Binary file, not shown.')
-  await store.show('Files')
-  await store.openFile('icon.bin')
-  await expect(store.file.note).toHaveText('Binary file, not shown.')
+  // A machine with one system needs no choice of system.
+  await expect(store.systems).toBeHidden()
+  await expect(store.tileLabels).toHaveText(['Configuration files'])
+  await store.openTile('Configuration files')
+  await store.openItem('icon.bin')
+  await expect(store.body).toContainText('Binary file, not shown.')
 })
 
-test('a snapshot the store does not hold is refused, in the panel of the snapshot', async ({ app, server }) => {
+test('a file the store does not hold is refused, in place of the file', async ({ app, server }) => {
   const store = app.as(StorePage)
-  await store.visit(`${server.url.replace('#', '#store?')}&machine=E2E-PC&view=files&file=${encodeURIComponent('E2E-PC/../../README.md')}`)
-  await expect(store.snapshots.first()).toBeHidden()
-  await expect(store.file.note).toHaveText('E2E-PC/../../README.md is not a file of that snapshot')
+  await store.visit(`${server.url.replace('#', '#store?')}&machine=E2E-PC&system=wsl-ubuntu&file=${encodeURIComponent('E2E-PC/../../README.md')}`)
+  await expect(store.body).toContainText('E2E-PC/../../README.md is not a file of that snapshot')
 })

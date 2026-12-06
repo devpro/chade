@@ -10,7 +10,7 @@ import type { LogLine } from './log.js'
 import type { Report } from './report.js'
 import type { Scan } from './scan.js'
 import { RequestError, type ServerOptions } from './server.js'
-import { readSnapshot, readSnapshotFile, readSnapshotFiles, readSnapshotPatch, readStore, storeRepository } from './store.js'
+import { readMachine, readSnapshotFile, readStore, storeRepository } from './store.js'
 
 export interface ApiOptions {
   version: string
@@ -199,15 +199,11 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const repository = store.error === undefined ? await storeRepository(folder, await options.roots(), options.run) : undefined
       return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), ...store, ...(repository ? { repository } : {}) }
     },
-    snapshot: async (query) => {
-      const { machine, commit } = snapshot(query)
-      const path = query.get('path')
-      if (path) return readSnapshotPatch(await options.store(), options.run, machine, commit, path)
-      return readSnapshot(await options.store(), options.run, machine, commit)
-    },
-    'snapshot-files': async (query) => {
-      const { machine, commit } = snapshot(query)
-      return readSnapshotFiles(await options.store(), options.run, machine, commit)
+    // A machine as its last snapshot holds it, the lists read as what they are.
+    'store-machine': async (query) => {
+      const machine = query.get('machine')
+      if (!machine) throw new RequestError(400, 'a machine of the store is named by its folder')
+      return readMachine(await options.store(), options.run, machine)
     },
     // The last scan, never one started here, as a scan takes minutes and a read of the page is a glance.
     scan: async () => {

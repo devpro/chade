@@ -1,42 +1,47 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
-import { FileComparison } from './RepositoryPage.js'
 
-// The page of the store: its machines, the snapshots of one, what a snapshot changed or held, and one file of it.
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// The page of the store: the machine, a tile for each kind of thing it holds, and a view of each in place of the tiles.
 export class StorePage extends AppPage {
   readonly path: Locator
   readonly machines: Locator
-  readonly machineNames: Locator
+  readonly machineName: Locator
   readonly systems: Locator
-  readonly snapshots: Locator
-  readonly subjects: Locator
-  readonly detail: Locator
-  readonly heading: Locator
-  readonly facts: Locator
-  readonly groups: Locator
-  readonly files: Locator
-  readonly statuses: Locator
-  readonly file: FileComparison
-  readonly content: Locator
+  readonly age: Locator
+  readonly changes: Locator
   readonly history: Locator
+  readonly searchBox: Locator
+  readonly tiles: Locator
+  readonly tileLabels: Locator
+  readonly note: Locator
+  readonly view: Locator
+  readonly viewTitle: Locator
+  readonly tabs: Locator
+  readonly groups: Locator
+  readonly body: Locator
+  readonly content: Locator
 
   constructor(page: Page) {
     super(page)
     this.path = page.locator('#store-path')
-    this.machines = page.locator('#store-machines .branch-item')
-    this.machineNames = this.machines.locator('.branch-name')
-    this.systems = page.locator('#store-machines .machine-system')
-    this.snapshots = page.locator('#store-snapshots .commit-row')
-    this.subjects = this.snapshots.locator('.subject')
-    this.detail = page.locator('#store-detail')
-    this.heading = this.detail.locator('h2')
-    this.facts = this.detail.locator('.facts')
-    this.groups = this.detail.locator('h3')
-    this.files = this.detail.locator('.file-link')
-    this.statuses = this.files.locator('.status')
-    this.file = new FileComparison(page.locator('#store-file'))
-    this.content = page.locator('#store-file .line .text')
-    this.history = page.locator('#store-snapshots')
+    this.machines = page.locator('#store-machines .tab')
+    this.machineName = page.locator('.store-machine')
+    this.systems = page.locator('.store-title .segment')
+    this.age = page.locator('.store-age')
+    this.changes = page.locator('.store-actions button.store-button')
+    this.history = page.locator('.store-actions a.store-button')
+    this.searchBox = page.locator('#store-search')
+    this.tiles = page.locator('#store-body .tile')
+    this.tileLabels = this.tiles.locator('.tile-label')
+    this.note = page.locator('#store-body .store-note')
+    this.body = page.locator('#store-body')
+    this.view = this.body.locator('.detail-bar')
+    this.viewTitle = this.view.locator('.detail-title')
+    this.tabs = this.body.locator('.detail-tabs .tab')
+    this.groups = this.body.locator('.detail-group-title')
+    this.content = this.body.locator('.line .text')
   }
 
   // Opens the address chade ui gives, going on to the store.
@@ -46,44 +51,78 @@ export class StorePage extends AppPage {
   }
 
   async expectOpen(): Promise<void> {
-    await expect(this.snapshots.first()).toBeVisible()
-    await expect(this.heading).toBeVisible()
+    await expect(this.machineName).toBeVisible()
+    await expect(this.tiles.first()).toBeVisible()
   }
 
   machine(name: string): Locator {
-    return this.machines.filter({ has: this.page.locator('.branch-name', { hasText: new RegExp(`^${name}$`) }) })
+    return this.machines.filter({ hasText: new RegExp(`^${name}$`) })
   }
 
   async chooseMachine(name: string): Promise<void> {
     await this.machine(name).click()
-    await expect(this.machine(name)).toHaveClass(/selected/)
+    await expect(this.machineName).toHaveText(name)
   }
 
-  snapshot(subject: string): Locator {
-    return this.snapshots.filter({ hasText: subject })
+  system(name: string): Locator {
+    return this.systems.filter({ hasText: new RegExp(`^${name}$`) })
   }
 
-  async choose(subject: string): Promise<void> {
-    await this.snapshot(subject).click()
-    await expect(this.snapshot(subject)).toHaveClass(/selected/)
+  async chooseSystem(name: string): Promise<void> {
+    await this.system(name).click()
+    await expect(this.system(name)).toHaveAttribute('aria-pressed', 'true')
   }
 
-  view(name: 'Changes' | 'Files'): Locator {
-    return this.detail.getByRole('tab', { name })
+  tile(label: string): Locator {
+    return this.tiles.filter({ has: this.page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
   }
 
-  // Lists what the snapshot changed, or every file the machine had at it.
-  async show(name: 'Changes' | 'Files'): Promise<void> {
-    await this.view(name).click()
-    await expect(this.view(name)).toHaveAttribute('aria-selected', 'true')
+  // What the last snapshot changed of a tile, counted by kind.
+  deltas(label: string): Locator {
+    return this.tile(label).locator('.delta')
   }
 
-  async openFile(path: string): Promise<void> {
-    await this.files.filter({ hasText: path }).click()
-    await expect(this.file.path).toContainText(path)
+  async openTile(label: string): Promise<void> {
+    await this.tile(label).click()
+    await expect(this.viewTitle).toHaveText(label)
+  }
+
+  tab(name: string): Locator {
+    return this.tabs.filter({ has: this.page.locator('span:first-child', { hasText: new RegExp(`^${escaped(name)}$`) }) })
+  }
+
+  // The items of a section of the view, or its settings.
+  itemsOf(group: string): Locator {
+    return this.body
+      .locator('.detail-group')
+      .filter({ has: this.page.locator('.detail-group-title', { hasText: new RegExp(`^${escaped(group)}$`) }) })
+      .locator('.item, .pair')
+  }
+
+  async openItem(text: string): Promise<void> {
+    await this.body.locator('.item-button', { hasText: text }).click()
+    await expect(this.body.locator('.file-bar')).toBeVisible()
+  }
+
+  async openSource(group: string): Promise<void> {
+    await this.body.locator('.detail-group').filter({ hasText: group }).locator('.detail-source').click()
+    await expect(this.body.locator('.file-bar')).toBeVisible()
+  }
+
+  async showChanges(): Promise<void> {
+    await this.changes.click()
+    await expect(this.view).toBeVisible()
   }
 
   async back(): Promise<void> {
+    await this.body.locator('.detail-back').click()
+  }
+
+  async search(text: string): Promise<void> {
+    await this.searchBox.fill(text)
+  }
+
+  async toRepositories(): Promise<void> {
     await this.menu('Repositories').click()
   }
 }

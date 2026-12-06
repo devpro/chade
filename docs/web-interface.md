@@ -177,20 +177,39 @@ IstarCI runs on Linux and WSL alone, so chade on Windows without WSL shows none 
 
 ## Store
 
-Store opens the store of the configuration, laid out as the page of a repository.
+Store shows what the last snapshot of a machine holds, a tile for each kind of thing, and a view of each in place of the tiles.
 
-Part      | Content
-----------|------------------------------------------------------------------------------------------------------------------
-Machines  | Machine folders of the store, each with its systems and the number of its snapshots, the one of the server marked
-Snapshots | Commits that changed the folder of the machine chosen, from the newest
-Snapshot  | Message, author and date of the snapshot chosen, then its changes or its files, under the system they belong to
+Part  | Content
+------|-----------------------------------------------------------------------------------------------------------------------------
+Head  | The machine, the choice of its system, the age of its last snapshot, What changed, History, and the search
+Tiles | One value and one sentence for each kind of thing the system holds, with what the last snapshot changed of it
+View  | The entries of the tile chosen, a tab for each of its lists, what the last snapshot changed, what the search finds, or one file
 
-- The page opens on the machine the server runs on, and on its last snapshot.
-- Changes lists what the snapshot changed since the one before on the same machine, the first snapshot adding every file.
-- Files lists every file the machine had at the snapshot, and a file opens its content.
-- What is long is shown in steps, as on the page of a repository.
-- When the repository of the store is under `repos`, a link opens its page, where a snapshot is pushed from.
-- The 300 last snapshots of a machine are listed, and a button at their end shows 300 older ones.
+- The page opens on the machine the server runs on, and on the system chosen last on another page.
+  A store with more than one machine shows a tab for each.
+- The tiles are read from the snapshot:
+
+  Tile                | Read from
+  --------------------|----------------------------------------------------------------------------------------------
+  Packages            | `apt-manual`, `snap`, `winget`, `npm-global`, `dotnet-tools`
+  VS Code extensions  | `vscode-extensions`
+  Configuration files | `files` of the configuration, each named by its path on its system, under its folder
+  Services and jobs   | `systemd-services`, `systemd-user-services`, `crontab`, `scheduled-tasks`
+  Git                 | `git-config`, its user named on the tile, and the folders of `repos`, each repository under its folder
+  WSL distributions   | `wsl-distros`
+  Puppet              | the data of [provisioning](provisioning.md), and the report of its last run
+  Another inventory   | its lines, under its name
+
+- An entry reads as people name it: a WinGet package or an extension by its name with its publisher under it, a repository under its folder with the forge and the owner of its remote.
+  Settings read as keys and their whole values.
+- What the last snapshot changed is said by entry: a package added, removed or updated from one version to another, a file added, removed or changed.
+  The first snapshot of a machine adds everything it holds.
+- A list with no entry takes no tile, and is named under the tiles.
+- The search finds the entries and the files whose name or value holds its text, on every tile.
+- A configuration file, a changed file, and View the file of a list open the file as the snapshot holds it.
+  Escape and the link above the title go back one step, to the list, then to the tiles.
+- When the repository of the store is under `repos`, History opens the last snapshot on its page, where the history of the snapshots is.
+- What changed is greyed out when the last snapshot changed nothing on the system.
 
 The page changes nothing: a snapshot is taken in a terminal, with `chade snapshot`.
 
