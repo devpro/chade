@@ -23,9 +23,8 @@ jobs:
       contents: read
       # npm trusted publishing signs in with the OIDC token of the run, so no npm token is stored.
       id-token: write
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@cab5721c896a7929bb84381a391df161e70facc9
     with:
-      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
       job-name: Publication on npmjs.org
       # prepack builds the package.
       build-command: ""
@@ -36,9 +35,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@cab5721c896a7929bb84381a391df161e70facc9
     with:
-      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
       job-name: Publication on GitHub Packages
       # GitHub Packages takes only the scope of the owner of the repository, and npmjs.org gave that scope to another user, so the name changes here only.
       # prepack builds the package.

@@ -3,7 +3,7 @@ runner:
   images:
     "markup-lint*": ghcr.io/devpro/ubuntu-node:latest
     "build-test__*": ghcr.io/devpro/ubuntu-node-playwright:latest
-  docker: ["image-scan*"]
+  isolatedDocker: ["image-scan*"]
   sonarqube:
     gate: true
     profile: Sonar way comprehensive
