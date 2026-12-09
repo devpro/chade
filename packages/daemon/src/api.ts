@@ -8,7 +8,7 @@ import { findRepositories, findRepository, listRepositories, repositoryPath, typ
 import { updateCounts, type Inventory } from './inventory.js'
 import type { LogLine } from './log.js'
 import type { Report } from './report.js'
-import type { Scan } from './scan.js'
+import { repositoryCounts, type Scan } from './scan.js'
 import { RequestError, type ServerOptions } from './server.js'
 import { readMachine, readSnapshotFile, readStore, storeRepository } from './store.js'
 
@@ -218,6 +218,11 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     logs: async () => ({ version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), lines: (await options.logs?.()) ?? [] }),
     // The counts alone, as the list reads them twice a minute.
     updates: async () => ({ updates: updateCounts((await options.inventory?.read())?.dependencies ?? []) }),
+    // gives the findings of each repository, which its page links to, without the scan itself, which can be megabytes
+    findings: async () => {
+      const scan = await options.scan?.read()
+      return { findings: scan ? repositoryCounts(scan) : [] }
+    },
     // The saved report unless asked to measure again, a page opening on what the day measured.
     report: async (query) => {
       const saved = query.get('fresh') === '1' ? undefined : await options.savedReport?.()

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compareVersions, countsOf, packagesOf, createActions, createApi, RequestError, type Scan } from '../src/index.js'
+import { compareVersions, countsOf, packagesOf, repositoryCounts, createActions, createApi, RequestError, type Scan } from '../src/index.js'
 
 const saved: Scan = {
   machine: 'TEST-PC',
@@ -13,6 +13,7 @@ const saved: Scan = {
       kind: 'repository',
       label: '~/repos/a/node_modules',
       path: '/home/me/repos/a/node_modules',
+      repository: '/home/me/repos/a',
       bytes: 2000,
       packages: 3,
       notes: [],
@@ -77,6 +78,24 @@ test('a server without a scanner says so', async () => {
 
 test('a scan comes to its malicious packages, its findings by severity and what nothing uses', () => {
   assert.deepEqual(countsOf(saved), { malicious: 1, severities: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 }, unusedBytes: 2000, unused: 1 })
+})
+
+test('a repository comes to the findings of the places it holds, and a place of an older scan to none', () => {
+  const nested = { ...saved.places[0], path: '/home/me/repos/a/sub/obj/project.assets.json', repository: '/home/me/repos/a/sub', unused: undefined, findings: [saved.places[0].findings[1]] }
+  const older = { ...saved.places[0], repository: undefined }
+  const cache = { ...saved.places[0], kind: 'cache' as const, repository: undefined }
+  assert.deepEqual(repositoryCounts({ ...saved, places: [...saved.places, nested, older, cache] }), [
+    { system: 'linux', path: '/home/me/repos/a', malicious: 1, severities: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 } },
+    { system: 'linux', path: '/home/me/repos/a/sub', malicious: 0, severities: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 } },
+  ])
+})
+
+test('the findings route gives the counts of each repository of the last scan, and none before the first', async () => {
+  let stored: Scan | undefined
+  const api = createApi(options({ read: async () => stored, run: async () => saved }))
+  assert.deepEqual(await api.findings(new URLSearchParams()), { findings: [] })
+  stored = saved
+  assert.deepEqual(await api.findings(new URLSearchParams()), { findings: repositoryCounts(saved) })
 })
 
 test('the report route gives the saved report, and measures again when asked fresh', async () => {

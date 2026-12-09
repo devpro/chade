@@ -10,7 +10,7 @@ Command line tool and local web interface to get insights on one machine and man
 - Lists every git repository of the machine with its current state and provides common git actions.
 - Measures what takes disk and memory and how to clean it.
 - Shows the technologies of the repositories, and which tools, packages and images have a newer version.
-- Finds the vulnerable and malicious packages and the container images on the disk, and what nothing uses.
+- Finds the vulnerable and malicious packages and the container images on the disk, the security updates the systems have not installed, and what nothing uses.
 
 > [!IMPORTANT]
 > Chade never changes the system, and changes a git repository only when asked in the web interface.

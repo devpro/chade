@@ -103,6 +103,11 @@ export class SecurityPage extends AppPage {
     return this.levels.filter({ hasText: new RegExp(`^${name}\\d+$`) })
   }
 
+  // finds the chip of the one repository shown, which a click lets go
+  repositoryChip(name: string): Locator {
+    return this.page.getByRole('button', { name: `${name} ✕` })
+  }
+
   place(label: string): ScanPlace {
     return new ScanPlace(this.places.filter({ has: this.page.locator('summary .place-label', { hasText: label }) }))
   }

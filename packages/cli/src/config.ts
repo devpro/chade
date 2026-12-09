@@ -14,7 +14,7 @@ export interface SystemConfig {
   repos: string[]
 }
 
-export const SCAN_PARTS = ['packages', 'images'] as const
+export const SCAN_PARTS = ['packages', 'images', 'updates'] as const
 
 export type ScanPart = (typeof SCAN_PARTS)[number]
 

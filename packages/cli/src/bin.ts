@@ -23,7 +23,7 @@ import { readReport, renderReport, report, reportFile, type Report } from './rep
 import { applyData, installLine, moduleLines, MODULE_REPOSITORY, puppetFiles, releaseLines, runLines, writePuppetData } from './puppet.js'
 import { Registries } from './registries.js'
 import { repositoryRoots } from './roots.js'
-import { countsOf, imageListsFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
+import { countsOf, imageListsFolder, msrcFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
 import { git, repositoryRoot } from './store.js'
 import { detectHost, systemKinds, type Host } from './system.js'
@@ -334,6 +334,7 @@ interface ScanFlags {
   json?: boolean
   packages?: boolean
   images?: boolean
+  updates?: boolean
   offline?: boolean
 }
 
@@ -344,15 +345,18 @@ async function scanMachine(config: Config | undefined, host: Host, flags: ScanFl
 
 async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFlags, progress: Progress): Promise<Scan> {
   const settings = config?.scan ?? DEFAULT_SCAN
-  // Naming a part reads that part alone, whatever the configuration skips.
-  const named = flags.packages || flags.images
+  // reads a named part alone, whatever the configuration skips
+  const named = flags.packages || flags.images || flags.updates
   const file = scanFile(configFile())
   const previous = await readScan(file)
   const packages = named ? Boolean(flags.packages) : !settings.skip.includes('packages')
   const images = named ? Boolean(flags.images) : !settings.skip.includes('images')
-  const result = await scan(config, host, { packages, images, offline: Boolean(flags.offline), unusedDays: settings.unusedDays, lists: imageListsFolder(file), log: progress })
-  // A part left out keeps what the last scan found of it.
-  const kept = (previous?.places ?? []).filter((place) => (place.kind === 'image' ? !images : !packages))
+  const updates = named ? Boolean(flags.updates) : !settings.skip.includes('updates')
+  const folders = { lists: imageListsFolder(file), msrc: msrcFolder(file) }
+  const result = await scan(config, host, { packages, images, updates, offline: Boolean(flags.offline), unusedDays: settings.unusedDays, ...folders, log: progress })
+  // keeps what the last scan found of a part left out
+  const read = { image: images, system: updates }
+  const kept = (previous?.places ?? []).filter((place) => !(place.kind in read ? read[place.kind as keyof typeof read] : packages))
   result.places.push(...kept)
   await mkdir(dirname(file), { recursive: true })
   await saveScan(file, result)
@@ -361,10 +365,11 @@ async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFl
 
 program
   .command('scan')
-  .description('Read what is installed on the disk, packages and container images, for vulnerabilities, malicious packages and what nothing uses, without changing anything')
+  .description('Read what is installed on the disk, packages, container images and the updates of the systems, for vulnerabilities, malicious packages and what nothing uses, without changing anything')
   .option('--json', 'print the scan as JSON')
   .option('--packages', 'read the packages only')
   .option('--images', 'read the container images only')
+  .option('--updates', 'read the security updates that the systems have not installed only')
   .option('--offline', 'download no database, and read those already on the machine')
   .action(async (options: ScanFlags) => {
     // The scan needs no store, so it also runs before chade init.

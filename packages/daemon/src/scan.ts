@@ -21,7 +21,10 @@ export interface Finding {
   tools: string[]
 }
 
-export type PlaceKind = 'machine' | 'repository' | 'cache' | 'image'
+// names the ecosystem, the place and the tool of the updates of Windows, which the scan writes and the page links to Microsoft
+export const WINDOWS_UPDATE = 'Windows Update'
+
+export type PlaceKind = 'system' | 'machine' | 'repository' | 'cache' | 'image'
 
 // Where packages are installed: a folder of the machine, of a repository or of a cache, or a container image.
 export interface Place {
@@ -30,6 +33,8 @@ export interface Place {
   label: string
   // As the system writes it, the ID for an image.
   path: string
+  // names the repository of a place of a repository by its path, so that its page finds its findings, a nested repository included
+  repository?: string
   bytes?: number
   packages: number
   findings: Finding[]
@@ -44,7 +49,7 @@ export interface Place {
 // A scanner of one system, with its version, or why it did not run: not installed, or failed.
 export interface ToolUse {
   system: string
-  part: 'packages' | 'images'
+  part: 'packages' | 'images' | 'updates'
   tool: string
   version?: string
   problem?: string
@@ -93,6 +98,28 @@ export function countsOf(value: Scan): Counts {
     }
   }
   return counts
+}
+
+// counts the findings of the places of each repository, which its page links to
+export interface FindingCount {
+  system: string
+  path: string
+  malicious: number
+  severities: Record<Severity, number>
+}
+
+export function repositoryCounts(value: Scan): FindingCount[] {
+  const counts = new Map<string, FindingCount>()
+  for (const { system, repository: path, findings } of value.places) {
+    if (path === undefined || findings.length === 0) continue
+    const known = counts.get(`${system}\n${path}`) ?? { system, path, malicious: 0, severities: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }
+    for (const finding of findings) {
+      if (finding.malicious) known.malicious++
+      else known.severities[finding.severity]++
+    }
+    counts.set(`${system}\n${path}`, known)
+  }
+  return [...counts.values()]
 }
 
 // Two versions in their order, read part by part, a number as a number, so 4.17.9 comes before 4.17.21.

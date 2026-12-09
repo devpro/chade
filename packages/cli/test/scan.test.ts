@@ -12,11 +12,12 @@ import { grypeListArgs, readGrype } from '../src/grype.js'
 import { parseImages } from '../src/images.js'
 import { matchIds, mergeFindings, packageKey, plainVersion } from '../src/merge.js'
 import { compareVersions, cycloneDx, osvArgs, osvImageArgs, purlOf, readOsvOutput, severityOf } from '../src/osv.js'
-import { labelOf, linuxSide, machineTargets, parseProjectAssets, removeCommand, repositoryTargets, resolveNvm, unusedReason } from '../src/places.js'
+import { labelOf, linuxSide, machineTargets, parseProjectAssets, parseRuntimeDeps, removeCommand, repositoryTargets, resolveNvm, unusedReason } from '../src/places.js'
 import { security } from '../src/report.js'
 import { readScan, renderScan, saveScan, scan, sizeScript } from '../src/scan.js'
 import type { Host } from '../src/system.js'
 import { versionOf } from '../src/tools.js'
+import { Windows } from '../src/windows.js'
 import { readTrivy, trivyFolderArgs, trivyImageArgs, trivyListArgs } from '../src/trivy.js'
 
 const fixture = (name: string) => readFile(join(import.meta.dirname, 'fixtures', name), 'utf8')
@@ -151,6 +152,19 @@ test('a restored .NET project names its packages in project.assets.json', () => 
   assert.deepEqual(parseProjectAssets(text), [{ ecosystem: 'NuGet', name: 'Newtonsoft.Json', version: '12.0.1' }])
 })
 
+test('a .NET runtime names itself in its deps.json, a build of a distribution under the portable name the advisories give', () => {
+  const deps = (target: string, key: string) => JSON.stringify({ runtimeTarget: { name: `.NETCoreApp,Version=v10.0/${target}` }, targets: { [`.NETCoreApp,Version=v10.0/${target}`]: { [key]: {} } } })
+  const runtime = (name: string, version: string) => ({ ecosystem: 'NuGet', name, version })
+  assert.deepEqual(parseRuntimeDeps(deps('linux-x64', 'Microsoft.NETCore.App.Runtime.linux-x64/9.0.11')), runtime('Microsoft.NETCore.App.Runtime.linux-x64', '9.0.11'))
+  assert.deepEqual(parseRuntimeDeps(deps('win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.15')), runtime('Microsoft.WindowsDesktop.App.Runtime.win-x64', '10.0.15'))
+  assert.deepEqual(
+    parseRuntimeDeps(deps('ubuntu.24.04-x64', 'Microsoft.AspNetCore.App.Runtime.ubuntu.24.04-x64/10.0.15')),
+    runtime('Microsoft.AspNetCore.App.Runtime.linux-x64', '10.0.15'),
+  )
+  assert.deepEqual(parseRuntimeDeps(deps('alpine.3.20-arm64', 'Microsoft.NETCore.App.Runtime.alpine.3.20-arm64/8.0.34')), runtime('Microsoft.NETCore.App.Runtime.linux-musl-arm64', '8.0.34'))
+  assert.equal(parseRuntimeDeps('{}'), undefined)
+})
+
 test('a place reads under the home of its system, and is removed in the shell of its system', () => {
   assert.equal(labelOf({ windows: false, home: '/home/me' }, '/home/me/.npm/_npx'), '~/.npm/_npx')
   assert.equal(labelOf({ windows: false, home: '/home/me' }, '/home/mel/x'), '/home/mel/x')
@@ -192,6 +206,12 @@ async function machine(): Promise<{ home: string; repos: string; stale: string; 
   await writeFile(join(home, '.nvm', 'alias', 'default'), '24\n')
   await mkdir(join(home, '.npm', '_npx', 'abc'), { recursive: true })
   await mkdir(join(home, '.nuget', 'packages', 'newtonsoft.json', '12.0.1'), { recursive: true })
+  // installs a runtime of .NET for the user, and leaves the empty folder of an uninstalled one
+  const runtime = join(home, '.dotnet', 'shared', 'Microsoft.NETCore.App', '9.0.11')
+  await mkdir(runtime, { recursive: true })
+  await mkdir(join(home, '.dotnet', 'shared', 'Microsoft.NETCore.App', '9.0.1'), { recursive: true })
+  const target = '.NETCoreApp,Version=v9.0/linux-x64'
+  await writeFile(join(runtime, 'Microsoft.NETCore.App.deps.json'), JSON.stringify({ runtimeTarget: { name: target }, targets: { [target]: { 'Microsoft.NETCore.App.Runtime.linux-x64/9.0.11': {} } } }))
   const repos = join(home, 'repos')
   const git = (folder: string, ...args: string[]) =>
     execFileSync('git', ['-C', folder, ...args], {
@@ -215,7 +235,7 @@ async function machine(): Promise<{ home: string; repos: string; stale: string; 
   return { home, repos, stale, active }
 }
 
-test('the places of Linux are the folders of nvm, npx, the NuGet cache and what repositories installed, an old one marked unused', async () => {
+test('the places of Linux are the folders of nvm, npx, the NuGet cache, the runtimes of .NET and what repositories installed, an old one marked unused', async () => {
   const { home, repos } = await machine()
   const side = linuxSide({ kind: 'linux', id: 'linux' }, home, {})
   const targets = await machineTargets(side, 'v20.19.0')
@@ -227,6 +247,7 @@ test('the places of Linux are the folders of nvm, npx, the NuGet cache and what 
   assert.equal(other.find((one) => one.place.label.includes('v20.19.0'))?.place.unused?.command, 'nvm uninstall v20.19.0')
   assert.equal(byLabel.get('~/.npm/_npx')?.place.kind, 'cache')
   assert.deepEqual(byLabel.get('~/.nuget/packages')?.list, [{ ecosystem: 'NuGet', name: 'newtonsoft.json', version: '12.0.1' }])
+  assert.deepEqual(byLabel.get('~/.dotnet/shared')?.list, [{ ecosystem: 'NuGet', name: 'Microsoft.NETCore.App.Runtime.linux-x64', version: '9.0.11' }])
   const root = { system: 'linux', folder: repos, path: repos, separator: '/' as const, git: 'git' }
   const run: Run = async (command, args, options) => (await import('../src/exec.js')).run(command, args, options)
   const found = await repositoryTargets(side, root, [['stale'], ['active']], { unusedDays: 30, now: Date.parse('2026-11-22T00:00:00Z'), run })
@@ -235,6 +256,8 @@ test('the places of Linux are the folders of nvm, npx, the NuGet cache and what 
   assert.match(staleModules?.place.unused?.reason ?? '', /^no commit, no change and no install for \d+ days$/)
   assert.equal(staleModules?.place.unused?.command, removeCommand({ windows: false }, `${repos}/stale/node_modules`))
   assert.equal(found.find((one) => one.place.path === `${repos}/active/node_modules`)?.place.unused, undefined)
+  // checks that each place names its repository, which the page of the repository reads its findings by
+  assert.deepEqual(new Set(found.map((one) => one.place.repository)), new Set([`${repos}/stale`, `${repos}/active`]))
   assert.deepEqual(found.find((one) => one.place.path.endsWith('project.assets.json'))?.list, [{ ecosystem: 'NuGet', name: 'Newtonsoft.Json', version: '12.0.1' }])
 })
 
@@ -384,6 +407,51 @@ test('with no scanner, a part is skipped, and the images are still listed for wh
   assert.deepEqual(without.skipped, [{ system: 'linux', part: 'images', reason: 'docker is not installed' }])
 })
 
+test('the updates part reads the security updates that Windows and apt have not installed, each CVE of an update a finding', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'chade-updates-'))
+  const cvrf = await fixture('msrc-cvrf-2026-Dec.json')
+  const run: Run = async (command, args) => {
+    if (command === 'cmd.exe') return { code: 0, stdout: String.raw`C:\Users\me` + '\r\n', stderr: '' }
+    if (command === 'powershell.exe' && args.includes('-EncodedCommand')) return { code: 0, stdout: await fixture('windows-update.json'), stderr: '' }
+    if (command === 'apt') return { code: 0, stdout: await fixture('apt-upgradable.txt'), stderr: '' }
+    return { code: NOT_FOUND, stdout: '', stderr: '' }
+  }
+  const host: Host = { machine: 'TEST-PC', home, run, windows: new Windows(run), systems: [{ kind: 'linux', id: 'wsl-ubuntu' }, { kind: 'windows', id: 'windows' }] }
+  const options = { packages: false, images: false, updates: true, offline: false, unusedDays: 30, msrc: join(home, 'msrc'), fetch: async () => new Response(cvrf) }
+  const result = await scan(undefined, host, options)
+  assert.deepEqual(
+    result.places.map((place) => [place.system, place.kind, place.label, place.findings.length]),
+    [
+      ['wsl-ubuntu', 'system', 'apt', 1],
+      ['windows', 'system', 'Windows Update', 6],
+    ],
+  )
+  const framework = result.places[1].findings.find((finding) => finding.ids.includes('CVE-2026-142748'))
+  assert.deepEqual([framework?.severity, framework?.fixed], ['critical', 'KB5137299'])
+  assert.deepEqual(
+    result.tools.map((use) => [use.system, use.part, use.tool, use.problem]),
+    [
+      ['wsl-ubuntu', 'updates', 'apt', undefined],
+      ['windows', 'updates', 'Windows Update', undefined],
+      ['windows', 'updates', 'MSRC', undefined],
+    ],
+  )
+  const text = renderScan(result)
+  assert.match(text, /^Security updates not installed$/m)
+  assert.match(text, /^ {2}KB5137299 2026-12 \.NET Framework Security Update \(windows\): 1 critical$/m)
+  assert.match(text, /^ {2}libssl3t64 3\.0\.13-0ubuntu3\.7 \(wsl-ubuntu\): A security update of noble-security$/m)
+  assert.doesNotMatch(text, /^ {2}Windows Update \(windows\)/m)
+  // skips the part of Windows when Windows Update cannot be searched, offline for instance, and says when a system has no apt
+  const failing: Run = async (command, args) => (command === 'powershell.exe' ? { code: 1, stdout: '', stderr: 'Exception from HRESULT: 0x8024402C\n' } : run(command, args))
+  const noApt: Run = async (command, args) => (command === 'apt' ? { code: NOT_FOUND, stdout: '', stderr: '' } : failing(command, args))
+  const skipped = await scan(undefined, { ...host, run: noApt, windows: new Windows(noApt) }, options)
+  assert.deepEqual(skipped.places, [])
+  assert.deepEqual(skipped.skipped, [
+    { system: 'wsl-ubuntu', part: 'updates', reason: 'apt is not installed, and it is the one package manager of Linux read' },
+    { system: 'windows', part: 'updates', reason: 'Windows Update cannot be searched: Exception from HRESULT: 0x8024402C' },
+  ])
+})
+
 test('a scan is saved and read back, and a missing or broken file is no scan', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'chade-scan-file-'))
   const value: Scan = { machine: 'PC', date: '2026-11-22T00:00:00.000Z', places: [], tools: [], skipped: [] }
@@ -424,6 +492,6 @@ test('the scan settings are a number of days and the parts to leave out', () => 
   assert.equal(parseConfig('store: /s\n', '/h').scan, undefined)
   assert.deepEqual(parseConfig('store: /s\nscan:\n  unusedDays: 60\n  skip: [images]\n', '/h').scan, { unusedDays: 60, skip: ['images'] })
   assert.throws(() => parseConfig('store: /s\nscan:\n  unusedDays: 0\n', '/h'), /scan.unusedDays is a whole number/)
-  assert.throws(() => parseConfig('store: /s\nscan:\n  skip: [caches]\n', '/h'), /caches is not one of packages, images/)
+  assert.throws(() => parseConfig('store: /s\nscan:\n  skip: [caches]\n', '/h'), /caches is not one of packages, images, updates/)
   assert.throws(() => parseConfig('store: /s\nscan:\n  days: 3\n', '/h'), /scan has an unknown key days/)
 })

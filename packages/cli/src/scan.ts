@@ -1,18 +1,20 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
-import { countsOf, findRepositories, SEVERITIES, type Finding, type Place, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
+import { countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
 import { seconds, type Progress } from './activity.js'
 import type { Config } from './config.js'
 import { docsPointer } from './docs.js'
-import type { Run } from './exec.js'
+import { NOT_FOUND, type Run } from './exec.js'
 import { GRYPE_OFFLINE, grypeListArgs, readGrype } from './grype.js'
 import { scanImages } from './images.js'
 import { mergeFindings, packageKey } from './merge.js'
 import { cycloneDx, OSV_FOUND, osvArgs, purlOf, readOsvOutput, type OsvSource } from './osv.js'
 import { linuxSide, machineTargets, repositoryTargets, windowsSide, type Side, type Target } from './places.js'
+import type { Fetch } from './registries.js'
 import { folderSize, formatBytes } from './report.js'
 import { repositoryRoots } from './roots.js'
 import type { Host } from './system.js'
+import { aptPlace, cvrfMonths, loadMsrc, readAptUpgradable, readWindowsUpdates, WINDOWS_UPDATE_SCRIPT, windowsPlace } from './systemupdates.js'
 import { findTool, SCANNERS, type Scanner, type Tool } from './tools.js'
 import { readTrivy, trivyDatabaseArgs, trivyFolderArgs, trivyListArgs } from './trivy.js'
 
@@ -21,10 +23,15 @@ export { countsOf, type Scan }
 export interface ScanOptions {
   packages: boolean
   images: boolean
+  // reads the security updates that the systems have not installed, left out unless asked
+  updates?: boolean
   offline: boolean
   unusedDays: number
-  // The folder of the kept lists of the packages of the images.
+  // keeps the lists of the packages of the images in this folder
   lists?: string
+  // keeps the advisories of Microsoft in this folder, for an offline scan
+  msrc?: string
+  fetch?: Fetch
   now?: number
   log?: (line: string) => void
 }
@@ -43,6 +50,11 @@ export function scanFile(configFile: string): string {
 // The lists of the packages of the images, beside the scan.
 export function imageListsFolder(configFile: string): string {
   return join(dirname(configFile), 'image-lists')
+}
+
+// keeps the advisories of Microsoft beside the scan, for a scan without a network
+export function msrcFolder(configFile: string): string {
+  return join(dirname(configFile), 'msrc')
 }
 
 export async function readScan(file: string): Promise<Scan | undefined> {
@@ -152,9 +164,56 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
   // Thus, only one system reads the images: Linux if it is available.
   const docker = sides.find((one) => !one.windows) ?? sides[0]
   if (options.images && docker) await scanDocker(host, docker, options, gathered)
+  if (options.updates) for (const side of sides) await (side.windows ? scanWindowsUpdate(host, side, options, gathered) : scanApt(host, side, now, gathered))
   options.log?.('measuring what nothing uses')
   await measureUnused(host, sides, gathered.places)
   return { machine: host.machine, date: new Date(now).toISOString(), ...gathered }
+}
+
+// ─── The updates of the systems ────────────────────────────────────────────
+
+const lastError = (text: string): string => text.trim().split('\n').findLast((line) => line.trim() !== '')?.trim() ?? ''
+
+async function scanWindowsUpdate(host: Host, side: Side, options: ScanOptions, gathered: Gathered): Promise<void> {
+  const system = side.system.id
+  options.log?.(`${system}: asking Windows Update for the updates not installed`)
+  const encoded = Buffer.from(WINDOWS_UPDATE_SCRIPT, 'utf16le').toString('base64')
+  const result = await host.run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { cwd: host.windows?.cwd(), timeoutMs: TOOL_TIMEOUT_MS })
+  if (result.code !== 0) {
+    gathered.skipped.push({ system, part: 'updates', reason: `Windows Update cannot be searched: ${lastError(result.stderr) || `exit code ${result.code}`}` })
+    return
+  }
+  const updates = readWindowsUpdates(result.stdout)
+  gathered.tools.push({ system, part: 'updates', tool: WINDOWS_UPDATE })
+  // reads the advisories only when an update is missing, as a month of them is about 20 MB
+  const months = cvrfMonths(updates.map((one) => one.date))
+  const folder = options.msrc
+  const msrc = folder && months.length > 0 ? await loadMsrc(months, { folder, offline: options.offline, fetch: options.fetch ?? fetch }) : { index: {}, problems: [] }
+  if (months.length > 0) gathered.tools.push({ system, part: 'updates', tool: 'MSRC', ...(msrc.problems.length > 0 ? { problem: msrc.problems.join('; ') } : {}) })
+  gathered.places.push(windowsPlace(system, updates, msrc.index))
+}
+
+// gives the date apt last read its lists, as chade never runs apt update, which needs root
+async function aptListsDate(): Promise<number | undefined> {
+  const stamp = (await stat('/var/lib/apt/periodic/update-success-stamp').catch(() => undefined)) ?? (await stat('/var/lib/apt/lists').catch(() => undefined))
+  return stamp?.mtimeMs
+}
+
+async function distributionName(): Promise<string> {
+  const text = await readFile('/etc/os-release', 'utf8').catch(() => '')
+  return /^NAME="?([^"\n]+)"?$/m.exec(text)?.[1] ?? 'Linux'
+}
+
+async function scanApt(host: Host, side: Side, now: number, gathered: Gathered): Promise<void> {
+  const system = side.system.id
+  const result = await host.run('apt', ['list', '--upgradable'], { env: { LC_ALL: 'C' } })
+  if (result.code === NOT_FOUND) {
+    gathered.skipped.push({ system, part: 'updates', reason: 'apt is not installed, and it is the one package manager of Linux read' })
+    return
+  }
+  gathered.tools.push({ system, part: 'updates', tool: 'apt', ...(result.code === 0 ? {} : { problem: lastError(result.stderr) || `exit code ${result.code}` }) })
+  if (result.code !== 0) return
+  gathered.places.push(aptPlace(system, await distributionName(), readAptUpgradable(result.stdout), await aptListsDate(), now))
 }
 
 // ─── Reading the places ────────────────────────────────────────────────────
@@ -372,8 +431,26 @@ function maliciousLines(places: Place[]): string[] {
   )
 }
 
+// gives one line for each update, as one update fixes every CVE it names
+function updateLines(places: Place[]): string[] {
+  return places
+    .filter((place) => place.kind === 'system')
+    .flatMap((place) => {
+      const byUpdate = new Map<string, Finding[]>()
+      for (const finding of place.findings) {
+        const key = `${finding.fixed ?? ''} ${finding.package}`
+        byUpdate.set(key, [...(byUpdate.get(key) ?? []), finding])
+      }
+      return [...byUpdate].map(([update, findings]) => {
+        const levels = levelsOf(findings.filter((finding) => finding.severity !== 'unknown'))
+        const name = place.label === WINDOWS_UPDATE ? update : `${findings[0].package} ${findings[0].fixed ?? ''}`
+        return `  ${name.trim()} (${place.system}): ${levels || findings[0].summary}`
+      })
+    })
+}
+
 function exposedLines(places: Place[]): string[] {
-  const exposed = places.filter((place) => place.findings.some((finding) => !finding.malicious)).toSorted(exposure)
+  const exposed = places.filter((place) => place.kind !== 'system' && place.findings.some((finding) => !finding.malicious)).toSorted(exposure)
   const lines = exposed.slice(0, PLACES_SHOWN).map((place) => {
     const packages = place.packages > 0 ? ` in ${place.packages} package(s)` : ''
     return `  ${place.label} (${place.system}): ${levelsOf(place.findings)}${packages}`
@@ -421,6 +498,7 @@ export function renderScan(value: Scan): string {
     `${value.machine}, ${value.date.slice(0, 16).replace('T', ' ')} UTC`,
     `${places.length} place(s), ${counts.malicious} malicious package(s), ${levelsOf(places.flatMap((place) => place.findings)) || 'no known vulnerability'}`,
     ...section('Malicious, removed rather than updated, as they may have run at their install', maliciousLines(places)),
+    ...section('Security updates not installed', updateLines(places)),
     ...section('Most exposed', exposedLines(places)),
     ...section('Notes', notes),
     ...section(`Unused, ${formatBytes(counts.unusedBytes)}`, unusedLines(places)),

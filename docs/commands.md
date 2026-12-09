@@ -13,7 +13,7 @@ Command                     | Effect
 `chade ui`                  | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
 `chade daemon <action>`     | `start`, `stop`, `status` or `run` the server of the web interface
 `chade report`              | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
-`chade scan`                | Reads the packages and container images on the disk for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
+`chade scan`                | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
 `chade inventory`           | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
 `chade fetch [path...]`     | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
 `chade setup`               | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)
@@ -41,6 +41,7 @@ Command            | Option                  | Effect
 `chade scan`       | `--json`                | Prints the scan as JSON
 `chade scan`       | `--packages`            | Reads the packages only
 `chade scan`       | `--images`              | Reads the container images only
+`chade scan`       | `--updates`             | Reads the security updates the systems have not installed only
 `chade scan`       | `--offline`             | Downloads no vulnerability database, and reads those on the machine
 `chade inventory`  | `--json`                | Prints the inventory as JSON
 `chade setup`      | `--system <id>`         | Prints only the line of this system, so that a script can run it

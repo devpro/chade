@@ -2544,7 +2544,7 @@ a.tab {
   margin-bottom: 12px;
 }
 
-/* The technologies and the updates of a repository, at the end of its left pane. */
+/* The technologies, the updates and the findings of a repository, at the end of its left pane. */
 .technology-badges {
   display: flex;
   flex-wrap: wrap;
@@ -2560,18 +2560,25 @@ a.tab {
   font-size: 11.5px;
 }
 
-.about .updates {
+.about .updates,
+.about .findings {
   padding: 2px 8px;
   color: var(--accent);
   font-size: 13px;
   text-decoration: none;
 }
 
-.about .updates.fixes {
+.about .updates.fixes,
+.about .findings.warn {
   color: var(--warn);
 }
 
-.about .updates:hover {
+.about .findings.bad {
+  color: var(--bad);
+}
+
+.about .updates:hover,
+.about .findings:hover {
   text-decoration: underline;
 }
 

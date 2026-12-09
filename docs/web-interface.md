@@ -98,6 +98,8 @@ History  | Commits of every branch and tag from the newest, drawn as a graph, ea
 Changes  | Message, author and date of the commit chosen, and the list of the files it changed
 
 - Under the tags come the technologies of the repository, and the link to its [updates](#updates), amber when one fixes a known vulnerability.
+- Then comes the link to the findings of the last [scan](#security) in what the repository installed, red for a malicious package or a critical finding, amber for a high one.
+  The Security page then shows the places of this repository alone, until its chip is clicked.
 - A branch or a tag chooses the commit it points at, and scrolls the history to it, reading older commits when it is not among those listed.
 - The tags start closed under their heading, which gives their count, and once opened show the 20 newest, then all of them on demand.
 - `⊘` beside a branch hides it: the history leaves out the commits no other branch, tag or HEAD reaches, the branch stays listed and marked hidden, and `◉` shows it again.
@@ -230,8 +232,9 @@ Security shows the last scan `chade scan` saved, which [packages and images](sca
 
 Tab          | Content
 -------------|-----------------------------------------------------------------------------
-Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`
-Installed    | What is installed for the user, global packages, each Node.js of nvm, tools
+System       | The security updates the systems have not installed, Windows Update and apt
+Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project
+Installed    | What is installed for the user, global packages, each Node.js of nvm, tools, and the .NET runtimes
 Caches       | The npx, NuGet and Terraform caches
 Images       | The container images
 Scanners     | The scanners of each system with their versions, and the parts skipped, why

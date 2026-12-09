@@ -355,6 +355,7 @@ const finding = (ecosystem: string, name: string, version: string, id: string, s
   malicious: id.startsWith('MAL-'),
   tools,
 })
+const windowsFix = (title: string, kb: string) => ({ ecosystem: 'Windows Update', package: title, version: '', fixed: `KB${kb}`, malicious: false, tools: ['Windows Update'] })
 const scanned: Scan = {
   machine: 'E2E-PC',
   date: new Date(Date.now() - 2 * 3600_000).toISOString(),
@@ -364,6 +365,8 @@ const scanned: Scan = {
       kind: 'repository',
       label: '~/repos/portal/node_modules',
       path: '/home/e2e/repos/portal/node_modules',
+      // names a repository of the run, so that its page links to these findings
+      repository: join(root, 'wsl-ubuntu', 'clean'),
       packages: 371,
       notes: [],
       tools: ALL,
@@ -423,6 +426,31 @@ const scanned: Scan = {
       tools: ['osv-scanner', 'trivy'],
       findings: [finding('npm', 'tar', '7.5.10', 'GHSA-23hp-3jrh-7fpw', 'critical', 'node-tar: Decompression/parse DoS via unlimited input', '7.5.19')],
     },
+    // gives the security updates of Windows Update and apt, each CVE of an update a finding fixed by installing it
+    {
+      system: 'windows',
+      kind: 'system',
+      label: 'Windows Update',
+      path: 'Windows Update',
+      packages: 0,
+      notes: [],
+      tools: ['Windows Update'],
+      findings: [
+        { ...windowsFix('2026-12 .NET Framework Security Update', '5137299'), ids: ['CVE-2026-142748', 'KB5137299'], summary: '.NET Framework Remote Code Execution Vulnerability', severity: 'critical' as const },
+        { ...windowsFix('2026-12 Security Update (26300.10248)', '5135566'), ids: ['CVE-2026-103566', 'KB5135566'], summary: 'Windows Hyper-V Elevation of Privilege Vulnerability', severity: 'high' as const },
+        { ...windowsFix('2026-12 Security Update (26300.10248)', '5135566'), ids: ['CVE-2026-105576', 'KB5135566'], summary: 'Windows CNG Key Isolation Service Information Disclosure Vulnerability', severity: 'medium' as const },
+      ],
+    },
+    {
+      system: 'wsl-ubuntu',
+      kind: 'system',
+      label: 'apt',
+      path: 'apt',
+      packages: 0,
+      notes: ['the package lists are 10 days old, so a newer update is not known: sudo apt update reads them again'],
+      tools: ['apt'],
+      findings: [{ ecosystem: 'Ubuntu', package: 'libssl3t64', version: '3.0.13-0ubuntu3.6', ids: [], summary: 'A security update of noble-security', severity: 'unknown', fixed: '3.0.13-0ubuntu3.7', malicious: false, tools: ['apt'] }],
+    },
   ],
   tools: [
     ...ALL.map((tool, index) => ({ system: 'wsl-ubuntu', part: 'packages' as const, tool, version: ['2.7.1', '0.76.2', '0.122.1'][index] })),
@@ -430,6 +458,9 @@ const scanned: Scan = {
     { system: 'windows', part: 'packages', tool: 'osv-scanner', version: '2.7.0' },
     { system: 'windows', part: 'packages', tool: 'trivy', version: '0.76.2' },
     { system: 'windows', part: 'packages', tool: 'grype', problem: 'not installed' },
+    { system: 'wsl-ubuntu', part: 'updates', tool: 'apt' },
+    { system: 'windows', part: 'updates', tool: 'Windows Update' },
+    { system: 'windows', part: 'updates', tool: 'MSRC' },
   ],
   skipped: [{ system: 'windows', part: 'images', reason: 'none of osv-scanner, trivy, grype is installed on Windows', guide: 'installing-the-scanners' }],
 }
