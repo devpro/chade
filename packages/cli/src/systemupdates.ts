@@ -80,29 +80,31 @@ interface CvrfVulnerability {
 const VENDOR_FIX = 2
 const SEVERITY = 3
 
+// takes the score and the level of the products a KB fixes, as one CVE can weigh more on one product than on another,
+// and falls back on those of the whole CVE when none names these products, which a few advisories do
+function fixOf(cve: string, vulnerability: CvrfVulnerability, products: Set<string>): MsrcFix {
+  const mine = (ids: string[] | undefined) => (ids ?? []).some((id) => products.has(id))
+  const sets = vulnerability.CVSSScoreSets ?? []
+  const scores = (sets.some((set) => mine(set.ProductID)) ? sets.filter((set) => mine(set.ProductID)) : sets).map((set) => set.BaseScore ?? 0)
+  const levels = (vulnerability.Threats ?? []).filter((threat) => threat.Type === SEVERITY)
+  const severity = (levels.find((threat) => mine(threat.ProductID)) ?? levels[0])?.Description?.Value
+  return { cve, title: vulnerability.Title?.Value ?? '', ...(scores.length > 0 ? { score: Math.max(...scores) } : {}), ...(severity ? { severity } : {}) }
+}
+
+// adds the fixes of a month to those known, a CVE once for each KB
+function addFixes(index: MsrcIndex, kb: string, fixes: MsrcFix[]): void {
+  const known = (index[kb] ??= [])
+  for (const fix of fixes) if (!known.some((one) => one.cve === fix.cve)) known.push(fix)
+}
+
 export function indexCvrf(document: { Vulnerability?: CvrfVulnerability[] }): MsrcIndex {
   const index: MsrcIndex = {}
   for (const vulnerability of document.Vulnerability ?? []) {
-    if (!vulnerability.CVE) continue
+    const cve = vulnerability.CVE
+    if (!cve) continue
     for (const remediation of vulnerability.Remediations ?? []) {
-      const kb = remediation.Description?.Value
-      if (remediation.Type !== VENDOR_FIX || !kb || !/^\d+$/.test(kb)) continue
-      // takes the score and the level of the products this KB fixes, as one CVE can weigh more on one product than on another
-      const products = new Set(remediation.ProductID ?? [])
-      const mine = (ids: string[] | undefined) => (ids ?? []).some((id) => products.has(id))
-      // falls back on the highest score of the CVE when no score names these products, which a few advisories do
-      const sets = vulnerability.CVSSScoreSets ?? []
-      const scores = (sets.some((set) => mine(set.ProductID)) ? sets.filter((set) => mine(set.ProductID)) : sets).map((set) => set.BaseScore ?? 0)
-      const levels = (vulnerability.Threats ?? []).filter((threat) => threat.Type === SEVERITY)
-      const severity = (levels.find((threat) => mine(threat.ProductID)) ?? levels[0])?.Description?.Value
-      const fixes = (index[kb] ??= [])
-      if (fixes.some((one) => one.cve === vulnerability.CVE)) continue
-      fixes.push({
-        cve: vulnerability.CVE,
-        title: vulnerability.Title?.Value ?? '',
-        ...(scores.length > 0 ? { score: Math.max(...scores) } : {}),
-        ...(severity ? { severity } : {}),
-      })
+      const kb = remediation.Description?.Value ?? ''
+      if (remediation.Type === VENDOR_FIX && /^\d+$/.test(kb)) addFixes(index, kb, [fixOf(cve, vulnerability, new Set(remediation.ProductID ?? []))])
     }
   }
   return index
@@ -135,34 +137,41 @@ const CVRF = 'https://api.msrc.microsoft.com/cvrf/v3.0/cvrf'
 // A month of advisories is about 20 MB.
 const CVRF_TIMEOUT_MS = 120_000
 
+// downloads the advisories of a month and keeps their index, or says why it cannot
+async function downloadMonth(month: string, file: string, options: MsrcOptions): Promise<MsrcIndex | string> {
+  try {
+    const response = await options.fetch(`${CVRF}/${month}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CVRF_TIMEOUT_MS) })
+    if (!response.ok) return `api.msrc.microsoft.com answered ${response.status}`
+    const read = indexCvrf((await response.json()) as { Vulnerability?: CvrfVulnerability[] })
+    await mkdir(options.folder, { recursive: true })
+    await writeFile(file, JSON.stringify(read))
+    return read
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+// reads the index of a month from the file a download kept, or says why there is none
+async function keptMonth(month: string, file: string, problem: string | undefined): Promise<{ read?: MsrcIndex; problem?: string }> {
+  const read = await readFile(file, 'utf8').then(
+    (text) => JSON.parse(text) as MsrcIndex,
+    () => undefined,
+  )
+  if (read) return { read, ...(problem ? { problem: `the advisories of ${month} cannot be downloaded, ${problem}, and those kept are read` } : {}) }
+  const why = problem ? `cannot be downloaded, ${problem}` : 'were never downloaded'
+  return { problem: `the advisories of ${month} ${why}` }
+}
+
 // downloads each month at each scan, as Microsoft revises its advisories after their release, and keeps its index for an offline scan
 export async function loadMsrc(months: string[], options: MsrcOptions): Promise<{ index: MsrcIndex; problems: string[] }> {
   const index: MsrcIndex = {}
   const problems: string[] = []
   for (const month of months) {
     const file = join(options.folder, `${month}.json`)
-    let problem: string | undefined
-    let read: MsrcIndex | undefined
-    if (!options.offline) {
-      try {
-        const response = await options.fetch(`${CVRF}/${month}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CVRF_TIMEOUT_MS) })
-        if (!response.ok) throw new Error(`api.msrc.microsoft.com answered ${response.status}`)
-        read = indexCvrf((await response.json()) as { Vulnerability?: CvrfVulnerability[] })
-        await mkdir(options.folder, { recursive: true })
-        await writeFile(file, JSON.stringify(read))
-      } catch (error) {
-        problem = error instanceof Error ? error.message : String(error)
-      }
-    }
-    if (!read) {
-      read = await readFile(file, 'utf8').then((text) => JSON.parse(text) as MsrcIndex, () => undefined)
-      if (!read) problems.push(`the advisories of ${month} ${problem ? `cannot be downloaded, ${problem}` : 'were never downloaded'}`)
-      else if (problem) problems.push(`the advisories of ${month} cannot be downloaded, ${problem}, and those kept are read`)
-    }
-    for (const [kb, fixes] of Object.entries(read ?? {})) {
-      const known = (index[kb] ??= [])
-      for (const fix of fixes) if (!known.some((one) => one.cve === fix.cve)) known.push(fix)
-    }
+    const downloaded = options.offline ? undefined : await downloadMonth(month, file, options)
+    const { read, problem } = typeof downloaded === 'object' ? { read: downloaded, problem: undefined } : await keptMonth(month, file, downloaded)
+    if (problem) problems.push(problem)
+    for (const [kb, fixes] of Object.entries(read ?? {})) addFixes(index, kb, fixes)
   }
   return { index, problems }
 }

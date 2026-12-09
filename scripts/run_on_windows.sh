@@ -34,9 +34,9 @@ fi
 
 [[ -f "$root/packages/cli/dist/bin.js" ]] || { echo "run_on_windows: packages/cli/dist is missing, task build builds it" >&2; exit 1; }
 mkdir -p "$dir/node_modules"
-cp -r "$root/packages/cli/bin" "$root/packages/cli/dist" "$root/packages/cli/package.json" "$dir/"
+cp -R "$root/packages/cli/bin" "$root/packages/cli/dist" "$root/packages/cli/package.json" "$dir/"
 # The workspace links its dependencies, and Windows cannot follow a link of the distribution.
-cp -rL "$root/node_modules/commander" "$root/node_modules/yaml" "$dir/node_modules/"
+cp -RL "$root/node_modules/commander" "$root/node_modules/yaml" "$dir/node_modules/"
 
 # The WSL interop escapes quotes in a way cmd.exe does not read, so the line has none, %TEMP% holding no space.
 cmd.exe /d /c "cd /d $win_dir && set CHADE_CONFIG=$win_dir\\cfg\\config.yml&& node bin\\chade.js $*"

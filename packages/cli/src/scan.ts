@@ -172,7 +172,8 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
 
 // ─── The updates of the systems ────────────────────────────────────────────
 
-const lastError = (text: string): string => text.trim().split('\n').findLast((line) => line.trim() !== '')?.trim() ?? ''
+// gives the last line a command wrote on its errors, or its exit code when it wrote none
+const failureOf = (result: { code: number; stderr: string }): string => result.stderr.trim().split('\n').findLast((line) => line.trim() !== '')?.trim() ?? `exit code ${result.code}`
 
 async function scanWindowsUpdate(host: Host, side: Side, options: ScanOptions, gathered: Gathered): Promise<void> {
   const system = side.system.id
@@ -180,7 +181,7 @@ async function scanWindowsUpdate(host: Host, side: Side, options: ScanOptions, g
   const encoded = Buffer.from(WINDOWS_UPDATE_SCRIPT, 'utf16le').toString('base64')
   const result = await host.run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { cwd: host.windows?.cwd(), timeoutMs: TOOL_TIMEOUT_MS })
   if (result.code !== 0) {
-    gathered.skipped.push({ system, part: 'updates', reason: `Windows Update cannot be searched: ${lastError(result.stderr) || `exit code ${result.code}`}` })
+    gathered.skipped.push({ system, part: 'updates', reason: `Windows Update cannot be searched: ${failureOf(result)}` })
     return
   }
   const updates = readWindowsUpdates(result.stdout)
@@ -211,7 +212,7 @@ async function scanApt(host: Host, side: Side, now: number, gathered: Gathered):
     gathered.skipped.push({ system, part: 'updates', reason: 'apt is not installed, and it is the one package manager of Linux read' })
     return
   }
-  gathered.tools.push({ system, part: 'updates', tool: 'apt', ...(result.code === 0 ? {} : { problem: lastError(result.stderr) || `exit code ${result.code}` }) })
+  gathered.tools.push({ system, part: 'updates', tool: 'apt', ...(result.code === 0 ? {} : { problem: failureOf(result) }) })
   if (result.code !== 0) return
   gathered.places.push(aptPlace(system, await distributionName(), readAptUpgradable(result.stdout), await aptListsDate(), now))
 }

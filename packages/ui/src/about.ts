@@ -32,7 +32,9 @@ function findingsLink(found: FindingCount): HTMLElement {
     ...(vulnerabilities > 0 ? [vulnerabilities === 1 ? '1 vulnerability' : `${vulnerabilities} vulnerabilities`] : []),
   ]
   const { critical, high } = found.severities
-  const tone = found.malicious > 0 || critical > 0 ? 'bad' : high > 0 ? 'warn' : ''
+  let tone = ''
+  if (found.malicious > 0 || critical > 0) tone = 'bad'
+  else if (high > 0) tone = 'warn'
   const link = node('a', parts.join(', '), `findings ${tone}`.trim()) as HTMLAnchorElement
   link.href = address({ page: 'security', system: found.system, repository: found.path })
   link.title = Object.entries(found.severities)
