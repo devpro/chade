@@ -3,26 +3,27 @@
 `--config <path>` applies to every command.
 `chade init` writes the configuration only to a `.yml` or `.yaml` file.
 
-Command                     | Effect
-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-`chade init --store <path>` | Creates the store in the folder of `--store`, a git repository or a folder in one, lists the configuration files and the folders of git repositories of the machine, and writes the [configuration](configuration.md) with them after a confirmation
-`chade config <action>`     | `show`, `get`, `set`, `add`, `remove` or `unset` a key of the configuration, as [configuration](configuration.md#change-it) says
-`chade discover`            | Lists the known configuration files and folders of git repositories of the system that the configuration does not have, and the Debian configuration files changed since their installation
-`chade snapshot`            | Collects, redacts, writes and commits the snapshot
-`chade diff [rev]`          | Compares the last snapshot with the previous one, or with `rev`
-`chade ui`                  | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
-`chade daemon <action>`     | `start`, `stop`, `status` or `run` the server of the web interface
-`chade report`              | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
-`chade scan`                | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
-`chade inventory`           | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
-`chade fetch [path...]`     | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
-`chade setup`               | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)
-`chade provision`           | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, and `hiera.yaml` when it is missing, from the last inventory, without running Puppet, and gives the line that installs a newer release of the module, see [provisioning](provisioning.md)
+Command                 | Effect
+------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+`chade init`            | Lists the configuration files and the folders of git repositories of the machine, and writes the [configuration](configuration.md) with them after a confirmation
+`chade config <action>` | `show`, `get`, `set`, `add`, `remove` or `unset` a key of the configuration, as [configuration](configuration.md#change-it) says
+`chade discover`        | Lists the known configuration files and folders of git repositories of the system that the configuration does not have, and the Debian configuration files changed since their installation
+`chade snapshot`        | Collects, redacts, writes and commits the snapshot
+`chade diff [rev]`      | Compares the last snapshot with the previous one, or with `rev`
+`chade ui`              | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
+`chade daemon <action>` | `start`, `stop`, `status` or `run` the server of the web interface
+`chade report`          | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
+`chade scan`            | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
+`chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
+`chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
+`chade setup`           | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)
+`chade provision`       | Writes the newer versions of the tools of Puppet and the profiles of the configuration into the data of the store, and `hiera.yaml` when it is missing, from the last inventory, without running Puppet, and gives the line that installs a newer release of the module, see [provisioning](provisioning.md)
 
 ## Options
 
 Command            | Option                  | Effect
 -------------------|-------------------------|--------------------------------------------------------------------
+`chade init`       | `--store <path>`        | Creates the store in this folder, a git repository or a folder in one, which only `chade snapshot`, `chade diff` and `chade provision` need
 `chade init`       | `--yes`                 | Adds what it finds without asking
 `chade init`       | `--force`               | Overwrites an existing configuration
 `chade discover`   | `--add`                 | Adds what it finds to the configuration

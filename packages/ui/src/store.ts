@@ -366,10 +366,13 @@ function renderView(current: Loaded, view: MachineView): void {
 }
 
 function render(current: Loaded): void {
-  element('store-path').textContent = current.path
+  element('store-path').textContent = current.path ?? ''
+  // hides the command that takes a snapshot, because it fails until a store is set
+  element('store-hint').hidden = current.path === undefined
   const machine = machineOf(current)
   renderMachines(current, machine)
   const content = element('store-content')
+  if (current.path === undefined) return content.replaceChildren(node('p', 'No store yet. The chade config set store <path> command names the git repository that chade snapshot commits into.', 'empty'))
   if (current.error !== undefined) return content.replaceChildren(node('p', current.error, 'error'))
   if (!machine) return content.replaceChildren(node('p', 'No snapshot yet. The chade snapshot command takes the first one.', 'empty'))
   if (!document.getElementById('store-body')) content.replaceChildren(...storeLayout())

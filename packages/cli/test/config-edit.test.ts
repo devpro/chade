@@ -81,13 +81,15 @@ test('get prints a value, a list one line per value, nothing when not set', () =
   assert.equal(getFromConfig(text, 'machine'), undefined)
 })
 
-test('unset removes a key or a section, and keeps the store', () => {
+test('unset removes a key, a section or the store', () => {
   const both = initialConfig('/s', ['windows', 'linux'])
   const change = unsetInConfig(both, 'windows', context)
   assert.equal(change.removed, true)
   assert.equal(parseConfig(change.text, home).windows, undefined)
   assert.equal(unsetInConfig(change.text, 'windows', context).removed, false)
-  assert.throws(() => unsetInConfig(both, 'store', context), /store is required/)
+  const unset = unsetInConfig(both, 'store', context)
+  assert.equal(unset.removed, true)
+  assert.equal(parseConfig(unset.text, home).store, undefined)
 })
 
 test('a relative path is read from the current folder, of Windows as well', () => {

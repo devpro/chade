@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -9,7 +9,7 @@ import { checkDataChange, createActions, createApi, fetchReport, fetchRepositori
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopDaemon, writeState, type DaemonState } from './daemon.js'
-import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, type Config } from './config.js'
+import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, requireStore, type Config } from './config.js'
 import { single, startDaily } from './daily.js'
 import { diff } from './diff.js'
 import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
@@ -25,7 +25,7 @@ import { Registries } from './registries.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, msrcFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
-import { git, repositoryRoot } from './store.js'
+import { prepareStore } from './store.js'
 import { detectHost, systemKinds, type Host } from './system.js'
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
@@ -91,12 +91,15 @@ function addDiscoveries(text: string, discoveries: Discovery[]): string {
   return result
 }
 
-const NEXT_STEPS = [
-  'Next:',
-  '  chade snapshot   commits the first snapshot of this machine into the store',
-  '  chade ui         opens the web interface',
-  'chade config show prints the configuration, and chade config add adds a file or a folder to it.',
-].join('\n')
+// names the store only when there is one, as chade snapshot is the one command that needs it
+function nextSteps(store: boolean): string {
+  return [
+    'Next:',
+    store ? '  chade snapshot   commits the first snapshot of this machine into the store' : '  chade config set store <path>   names the git repository that chade snapshot commits into, when snapshots are wanted',
+    '  chade ui         opens the web interface',
+    'chade config show prints the configuration, and chade config add adds a file or a folder to it.',
+  ].join('\n')
+}
 
 // adds what discover finds to a new configuration, after a confirmation, or at once with --yes
 async function withDiscoveries(text: string, yes: boolean): Promise<string> {
@@ -120,34 +123,27 @@ async function withDiscoveries(text: string, yes: boolean): Promise<string> {
   return addDiscoveries(text, discoveries)
 }
 
+const STORE_PRIVATE = 'The store keeps details of the system: its remote, if any, stays private.'
+
 program
   .command('init')
-  .description('Create the store, a git repository, find the configuration files and the folders of git repositories of this machine, and write the configuration')
-  .requiredOption('--store <path>', 'folder the snapshots are written to, a git repository or a folder in one')
+  .description('Find the configuration files and the folders of git repositories of this machine, write the configuration, and create the store when --store names one')
+  .option('--store <path>', 'folder the snapshots are written to, a git repository or a folder in one, created as a git repository when it is in none')
   .option('--yes', 'add what is found to the configuration without asking')
   .option('--force', 'overwrite an existing configuration')
-  .action(async (options: { store: string; yes?: boolean; force?: boolean }) => {
+  .action(async (options: { store?: string; yes?: boolean; force?: boolean }) => {
     const file = configFile()
     // This check prevents damage to other files when the path is incorrect.
     if (!/\.ya?ml$/i.test(file)) throw new Error(`${file} is not a .yml or .yaml file`)
     if (existsSync(file) && !options.force) throw new Error(`${file} already exists, chade config show prints it, and --force writes a new one`)
-    const store = resolve(expandHome(options.store, home))
-    const root = await repositoryRoot(run, store)
-    if (root) {
-      await mkdir(store, { recursive: true })
-      log.info(root === store ? `Using the git repository ${root} as the store` : `Using ${store} as the store, in the git repository ${root}`)
-    } else {
-      if (existsSync(store) && readdirSync(store).length > 0) throw new Error(`${store} is neither empty nor in a git repository, --store chooses another folder`)
-      await mkdir(store, { recursive: true })
-      await git(run, store, ['init', '--quiet', '--initial-branch=main'])
-      log.info(`Created the store ${store}, a new git repository, where each snapshot is a commit`)
-    }
-    const text = await withDiscoveries(initialConfig(normalizePath(store, editContext()), systemKinds()), Boolean(options.yes))
+    const store = options.store === undefined ? undefined : resolve(expandHome(options.store, home))
+    if (store !== undefined) log.info(await prepareStore(run, store))
+    const text = await withDiscoveries(initialConfig(store === undefined ? undefined : normalizePath(store, editContext()), systemKinds()), Boolean(options.yes))
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, text)
     log.info(`Wrote ${file}`)
-    log.info('The store keeps details of the system: its remote, if any, stays private.')
-    log.info(NEXT_STEPS)
+    if (store !== undefined) log.info(STORE_PRIVATE)
+    log.info(nextSteps(store !== undefined))
   })
 
 program
@@ -166,7 +162,7 @@ program
       if (options.dryRun) for (const entry of entries) log.info(`  ${entry.path}`)
     }
     if (options.dryRun) return
-    log.info(result.commit ? `Committed ${result.commit} in ${config.store}` : 'No change since the last snapshot')
+    log.info(result.commit ? `Committed ${result.commit} in ${requireStore(config)}` : 'No change since the last snapshot')
   })
 
 program
@@ -283,15 +279,15 @@ configCommand
   .argument('<key>', 'key to set, machine or linux.inventories for instance')
   .argument('[values...]', 'value of the key, or the values of the list')
   .action(async (key: string, values: string[]) => {
-    if (key === 'store') {
-      if (values.length !== 1) throw new Error('store takes one value')
-      const store = resolve(expandHome(values[0], home))
-      // keeps chade snapshot working, which commits into the store
-      if (!(await repositoryRoot(run, store))) throw new Error(`${store} is in no git repository, chade init --force --store ${values[0]} creates a new store`)
-    }
-    await writeConfigText(setInConfig(await readConfigText(), key, values, editContext()))
+    // checks the change before the store is created, so that a refused value leaves no folder behind
+    const text = setInConfig(await readConfigText(), key, values, editContext())
+    // keeps chade snapshot working, which commits into the store
+    const prepared = key === 'store' ? await prepareStore(run, resolve(expandHome(values[0], home))) : undefined
+    await writeConfigText(text)
+    if (prepared !== undefined) log.info(prepared)
     const shown = values.length > 0 ? values.join(', ') : 'an empty list'
     log.info(`Set ${key} to ${shown}`)
+    if (prepared !== undefined) log.info(STORE_PRIVATE)
   })
 
 configCommand
@@ -487,7 +483,7 @@ function work(host: Host): { report: () => Promise<Report>; scan: () => Promise<
 async function provision(config: Config, host: Host, change: DataChange): Promise<string> {
   const system = host.systems.find((one) => one.id === change.provisioning.system)
   if (!system) throw new Error(`${change.provisioning.system} is not a system of this machine`)
-  const output = await writePuppetData(puppetFiles(config.store, host.machine, system.id), change)
+  const output = await writePuppetData(puppetFiles(requireStore(config), host.machine, system.id), change)
   const file = inventoryFile(configFile())
   const saved = await readInventory(file)
   if (saved) await saveInventory(file, applyData(saved, change))

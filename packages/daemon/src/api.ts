@@ -17,8 +17,8 @@ export interface ApiOptions {
   machine: string
   // The folders to look into, asked at each call, so a change of the configuration shows without a restart.
   roots: () => Promise<Root[]>
-  // The folder of the store, asked at each call for the same reason.
-  store: () => Promise<string>
+  // The folder of the store, asked at each call for the same reason, and undefined when the configuration names none.
+  store: () => Promise<string | undefined>
   // What chade report measures, which takes the seconds its commands take.
   report: () => Promise<Report>
   // The last report saved, by the daily run or a measure, which the page shows at once.
@@ -134,6 +134,11 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     if (!found) throw new RequestError(404, `${path} is not a repository under the repos folders of ${system}`)
     return found
   }
+  const configuredStore = async (): Promise<string> => {
+    const folder = await options.store()
+    if (folder === undefined) throw new RequestError(404, 'the configuration names no store, chade config set store <path> names one')
+    return folder
+  }
   const limitOf = (query: URLSearchParams): number | undefined => {
     const limit = Number(query.get('limit') ?? undefined)
     return Number.isFinite(limit) ? limit : undefined
@@ -195,6 +200,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     },
     store: async (query) => {
       const folder = await options.store()
+      if (folder === undefined) return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), machines: [] }
       const store = await readStore(folder, options.run, limitOf(query))
       const repository = store.error === undefined ? await storeRepository(folder, await options.roots(), options.run) : undefined
       return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), ...store, ...(repository ? { repository } : {}) }
@@ -203,7 +209,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     'store-machine': async (query) => {
       const machine = query.get('machine')
       if (!machine) throw new RequestError(400, 'a machine of the store is named by its folder')
-      return readMachine(await options.store(), options.run, machine)
+      return readMachine(await configuredStore(), options.run, machine)
     },
     // The last scan, never one started here, as a scan takes minutes and a read of the page is a glance.
     scan: async () => {
@@ -237,7 +243,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const { machine, commit } = snapshot(query)
       const path = query.get('path')
       if (!path) throw new RequestError(400, 'a file of a snapshot is named by its path')
-      return readSnapshotFile(await options.store(), options.run, machine, commit, path)
+      return readSnapshotFile(await configuredStore(), options.run, machine, commit, path)
     },
   }
 }

@@ -1,4 +1,4 @@
-import type { Config } from './config.js'
+import { requireStore, type Config } from './config.js'
 import { runInherit, type Run } from './exec.js'
 import { requireRepository } from './store.js'
 
@@ -11,17 +11,18 @@ export interface DiffOptions {
 }
 
 export async function diffArgs(config: Config, machine: string, run: Run, rev: string | undefined, options: DiffOptions): Promise<string[]> {
-  await requireRepository(run, config.store)
+  const store = requireStore(config)
+  await requireRepository(run, store)
   let base = rev
   if (options.since) {
-    const found = await run('git', ['-C', config.store, 'rev-list', '-1', `--before=${options.since}`, 'HEAD', '--', machine])
+    const found = await run('git', ['-C', store, 'rev-list', '-1', `--before=${options.since}`, 'HEAD', '--', machine])
     base = found.stdout.trim() || EMPTY_TREE
   }
   if (!base) {
-    const previous = await run('git', ['-C', config.store, 'rev-list', '-1', '--skip=1', 'HEAD', '--', machine])
+    const previous = await run('git', ['-C', store, 'rev-list', '-1', '--skip=1', 'HEAD', '--', machine])
     base = previous.stdout.trim() || EMPTY_TREE
   }
-  return ['-C', config.store, 'diff', ...(options.stat ? ['--stat'] : []), base, 'HEAD', '--', machine]
+  return ['-C', store, 'diff', ...(options.stat ? ['--stat'] : []), base, 'HEAD', '--', machine]
 }
 
 export async function diff(config: Config, machine: string, run: Run, rev: string | undefined, options: DiffOptions): Promise<number> {

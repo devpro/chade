@@ -15,13 +15,20 @@ test('a minimal configuration is a store and one system', () => {
   assert.equal(config.windows, undefined)
 })
 
+test('a configuration without a store reads, and init writes none when it is not given', () => {
+  assert.equal(parseConfig('linux: {}\n', home).store, undefined)
+  const written = initialConfig(undefined, ['linux'])
+  assert.doesNotMatch(written, /^store:/m)
+  assert.equal(parseConfig(written, home).store, undefined)
+})
+
 test('a custom inventory is a name and a command', () => {
   const config = parseConfig('store: /s\nlinux:\n  inventories:\n    - apt-manual\n    - name: pip\n      command: pip list\n', home)
   assert.deepEqual(config.linux?.inventories, ['apt-manual', { name: 'pip', command: 'pip list' }])
 })
 
 test('a mistake names what is wrong', () => {
-  assert.throws(() => parseConfig('linux: {}\n', home), /store is required/)
+  assert.throws(() => parseConfig("store: ''\n", home), /store is the path of a git repository/)
   assert.throws(() => parseConfig('store: relative\n', home), /not an absolute path/)
   assert.throws(() => parseConfig('store: /s\nlinx: {}\n', home), /unknown key linx/)
   assert.throws(() => parseConfig('store: /s\nlinux:\n  files: [etc/wsl.conf]\n', home), /not an absolute path/)

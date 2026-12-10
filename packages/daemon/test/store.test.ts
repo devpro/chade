@@ -32,7 +32,7 @@ test('snapshots read from the log, a subject kept whole', () => {
 let folder: string
 let notes: string
 let store: string
-let configured: string
+let configured: string | undefined
 let api: ReturnType<typeof createApi>
 
 const query = (values: Record<string, string>) => new URLSearchParams(values)
@@ -204,6 +204,18 @@ test('a store that is missing, in no repository, or without a snapshot yet, says
     const empty = (await api.store(query({}))) as Store
     assert.deepEqual([empty.machines, empty.error, empty.repository], [[], undefined, undefined])
     await assert.rejects(api['store-machine'](query({ machine: 'PC-A' })), (error: unknown) => error instanceof RequestError && error.status === 404)
+  } finally {
+    configured = store
+  }
+})
+
+test('a configuration without a store gives no path and no machine, and refuses a machine or a file', async () => {
+  try {
+    configured = undefined
+    const none = (await api.store(query({}))) as Store
+    assert.deepEqual([none.path, none.machines, none.error], [undefined, [], undefined])
+    await assert.rejects(api['store-machine'](query({ machine: 'PC-A' })), (error: unknown) => error instanceof RequestError && error.status === 404)
+    await assert.rejects(api['snapshot-file'](query({ machine: 'PC-A', commit: hashes.third, path: 'PC-A/linux/inventories/new name.txt' })), (error: unknown) => error instanceof RequestError && error.status === 404)
   } finally {
     configured = store
   }

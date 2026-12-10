@@ -25,7 +25,8 @@ export interface Machine {
 }
 
 export interface Store {
-  path: string
+  // Absent when the configuration names no store.
+  path?: string
   machines: Machine[]
   // The repository holding the store, when the interface lists it, named as its page is.
   repository?: { system: string; path: string }
@@ -91,10 +92,10 @@ export function parseSnapshots(text: string): Snapshot[] {
 }
 
 export async function readStore(store: string, run: Run, limit = DEFAULT_COMMITS): Promise<Store> {
-  if (!existsSync(store)) return { path: store, machines: [], error: `the store ${store} does not exist, chade init creates it` }
+  if (!existsSync(store)) return { path: store, machines: [], error: `the store ${store} does not exist, chade config set store ${store} creates it` }
   const git = gitOf(store, run)
   if ((await git(['rev-parse', '--is-inside-work-tree'])).code !== 0) {
-    return { path: store, machines: [], error: `the store ${store} is not a folder of a git repository, chade init creates it` }
+    return { path: store, machines: [], error: `the store ${store} is not a folder of a git repository, chade config set store ${store} creates it` }
   }
   const count = Math.min(Math.max(1, Math.floor(limit) || DEFAULT_COMMITS), MAX_COMMITS)
   const machines: Machine[] = []

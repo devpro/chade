@@ -264,7 +264,6 @@ export function getFromConfig(text: string, key: string): string | undefined {
 
 // removes a key, or a whole section, and tells whether it was there
 export function unsetInConfig(text: string, key: string, context: EditContext): { text: string; removed: boolean } {
-  if (key === 'store') throw new Error('store is required, chade config set store <path> changes it')
   if (!SECTIONS.has(key)) knownKey(key)
   const document = readDocument(text)
   const path = key.split('.')

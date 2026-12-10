@@ -9,7 +9,8 @@ Without it, chade works as it does without this page: the inventory, the store a
 ## How it works
 
 1. The Puppet module `devpro-workstation`, from the repository `puppet-workstation`, knows how to install each tool, the default version of each one, and the sha256 of each version it accepts.
-2. The store holds the data of each system: its profiles, the groups of tools to install, and the versions that replace the defaults.
+2. The [store](configuration.md#store) holds the data of each system: its profiles, the groups of tools to install, and the versions that replace the defaults.
+   Without a store, chade shows nothing of Puppet.
 3. chade reads the module, the data and the last run of Puppet, and shows the tools that Puppet installs on the Updates page.
 4. When a tool has a newer version, one button of the Updates page writes it into the data, in the store.
 5. The user runs Puppet with the line that the page gives, and Puppet installs each version of the data.

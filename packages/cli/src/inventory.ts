@@ -206,7 +206,8 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
   for (const system of host.systems) {
     options.log?.(`${system.id}: reading the tools`)
     const newest = async () => (await registries.github(MODULE_REPOSITORY)).version
-    const provisioning = config ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles, newest).catch(() => undefined) : undefined
+    // reads the data of provisioning from the store, so that a configuration without one finds no engine
+    const provisioning = config?.store ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles, newest).catch(() => undefined) : undefined
     const environment = options.environment ?? environmentOf(host.home, process.env)
     // reads the folder of the module too, because its data can move it out of the usual folders
     const direct = provisioning?.bin && system.kind === 'linux' && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct

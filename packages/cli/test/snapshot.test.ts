@@ -184,7 +184,13 @@ test('git-repos lists every repository under the folders and their remotes', asy
 test('a store outside of any git repository is refused', async () => {
   await rm(join(store, '.git'), { recursive: true })
   const config: Config = { store, linux: { files: [], inventories: [], repos: [] }, redact: [] }
-  await assert.rejects(snapshot(config, host(), log), /not a folder of a git repository, chade init creates it/)
+  await assert.rejects(snapshot(config, host(), log), /not a folder of a git repository, chade config set store .+ creates it/)
+})
+
+test('a configuration without a store takes no snapshot and compares none, and names the command that sets one', async () => {
+  const config: Config = { linux: { files: [], inventories: [], repos: [] }, redact: [] }
+  await assert.rejects(snapshot(config, host(), log), /no store, chade config set store <path> names one/)
+  await assert.rejects(diffArgs(config, 'TEST-PC', run, undefined, {}), /no store, chade config set store <path> names one/)
 })
 
 const gitleaks = (await run('gitleaks', ['version'])).code === 0

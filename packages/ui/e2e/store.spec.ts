@@ -18,8 +18,20 @@ test('the top of the page opens the store and marks it, and returns to the repos
   await expect(repositories.names.first()).toBeVisible()
 })
 
+test('without a store in the configuration, the page names the command that sets one @layout', async ({ repositories }, testInfo) => {
+  const store = repositories.as(StorePage)
+  await store.withoutStore()
+  await repositories.menu('Store').click()
+  await expect(store.empty).toHaveText(/^No store yet\. The chade config set store <path> command/)
+  await expect(store.path).toHaveText('')
+  await expect(store.machines).toHaveCount(0)
+  await expect(store.hint).toBeHidden()
+  await store.shot(testInfo, 'store-none')
+})
+
 test('the store opens on the machine of the run, a tile for each kind of thing its last snapshot holds @layout', async ({ server, store }, testInfo) => {
   await expect(store.path).toHaveText(server.store)
+  await expect(store.hint).toHaveText('In a terminal: chade snapshot takes a snapshot')
   await expect(store.machines).toHaveText(['E2E-PC', 'OLD-LAPTOP'])
   await expect(store.machineName).toHaveText('E2E-PC')
   await expect(store.systems).toHaveText(['windows', 'wsl-ubuntu'])

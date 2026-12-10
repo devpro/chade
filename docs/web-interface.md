@@ -189,6 +189,7 @@ View  | The entries of the tile chosen, a tab for each of its lists, what the la
 
 - The page opens on the machine the server runs on, and on the system chosen last on another page.
   A store with more than one machine shows a tab for each.
+- Without a store in the configuration, the page names `chade config set store <path>`, which sets one.
 - The tiles are read from the snapshot:
 
   Tile                | Read from

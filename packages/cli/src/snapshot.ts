@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { Config, SystemConfig } from './config.js'
+import { requireStore, type Config, type SystemConfig } from './config.js'
 import { NOT_FOUND } from './exec.js'
 import { customInventory, gitReposInventory, INVENTORIES, Unavailable, type Context, type Inventory } from './inventories.js'
 import { expandHome, linuxStorePath, windowsStorePath } from './paths.js'
@@ -36,7 +36,8 @@ export function configuredSystems(config: Config, host: Host): System[] {
 }
 
 export async function snapshot(config: Config, host: Host, log: Logger, options: SnapshotOptions = {}): Promise<SnapshotResult> {
-  const repository = await requireRepository(host.run, config.store)
+  const store = requireStore(config)
+  const repository = await requireRepository(host.run, store)
   const systems = configuredSystems(config, host)
   if (systems.length === 0) throw new Error(`the configuration has no section for ${host.systems.map((system) => system.kind).join(' or ')}`)
   const entries = new Map<System, Entry[]>()
@@ -46,7 +47,7 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
   if (options.dryRun) return { entries }
 
   for (const [system, systemEntries] of entries) {
-    const folder = join(config.store, host.machine, system.id)
+    const folder = join(store, host.machine, system.id)
     await clearSystem(folder)
     for (const entry of systemEntries) {
       const target = join(folder, entry.path)
@@ -56,14 +57,14 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
   }
 
   // git -C resolves the machine path from the store folder, and the commit takes only that path, whatever else the repository has staged.
-  await git(host.run, config.store, ['add', '--all', '--', host.machine])
-  const staged = await host.run('git', ['-C', config.store, 'diff', '--cached', '--quiet', '--', host.machine])
+  await git(host.run, store, ['add', '--all', '--', host.machine])
+  const staged = await host.run('git', ['-C', store, 'diff', '--cached', '--quiet', '--', host.machine])
   if (staged.code === 0) return { entries }
-  if (options.secretScan !== false) await scanSecrets(repository, config, host, log)
+  if (options.secretScan !== false) await scanSecrets(repository, store, host, log)
   const message = `${host.machine}: snapshot of ${systems.map((system) => system.id).join(', ')}, ${timestamp(new Date())}`
-  await git(host.run, config.store, ['commit', '--quiet', '--message', message, '--', host.machine])
-  const commit = (await git(host.run, config.store, ['rev-parse', '--short', 'HEAD'])).trim()
-  if (options.push) await git(host.run, config.store, ['push', '--quiet'])
+  await git(host.run, store, ['commit', '--quiet', '--message', message, '--', host.machine])
+  const commit = (await git(host.run, store, ['rev-parse', '--short', 'HEAD'])).trim()
+  if (options.push) await git(host.run, store, ['push', '--quiet'])
   return { commit, entries }
 }
 
@@ -72,14 +73,14 @@ async function clearSystem(folder: string): Promise<void> {
   for (const name of await readdir(folder).catch(() => [])) if (name !== PROVISIONING) await rm(join(folder, name), { recursive: true, force: true })
 }
 
-async function scanSecrets(repository: string, config: Config, host: Host, log: Logger): Promise<void> {
+async function scanSecrets(repository: string, store: string, host: Host, log: Logger): Promise<void> {
   const result = await host.run('gitleaks', ['git', '--staged', '--no-banner', '--redact', repository])
   if (result.code === NOT_FOUND) {
     log.warn('gitleaks is not installed, the snapshot is committed without a secret scan')
     return
   }
   if (result.code === 0) return
-  await git(host.run, config.store, ['reset', '--quiet', '--', host.machine])
+  await git(host.run, store, ['reset', '--quiet', '--', host.machine])
   throw new Error(
     [
       'gitleaks found a secret in the snapshot, nothing was committed.',

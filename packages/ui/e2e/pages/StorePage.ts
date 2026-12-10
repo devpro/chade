@@ -22,6 +22,8 @@ export class StorePage extends AppPage {
   readonly groups: Locator
   readonly body: Locator
   readonly content: Locator
+  readonly empty: Locator
+  readonly hint: Locator
 
   constructor(page: Page) {
     super(page)
@@ -42,6 +44,16 @@ export class StorePage extends AppPage {
     this.tabs = this.body.locator('.detail-tabs .tab')
     this.groups = this.body.locator('.detail-group-title')
     this.content = this.body.locator('.line .text')
+    this.empty = page.locator('#store-content > .empty')
+    this.hint = page.locator('#store-hint')
+  }
+
+  // answers as a server whose configuration names no store, which the server of the run always has
+  async withoutStore(): Promise<void> {
+    await this.page.route('**/api/store', async (route) => {
+      const { version, machine, scannedAt } = (await (await route.fetch()).json()) as Record<string, unknown>
+      await route.fulfill({ json: { version, machine, scannedAt, machines: [] } })
+    })
   }
 
   // Opens the address chade ui gives, going on to the store.
