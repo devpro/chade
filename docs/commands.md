@@ -13,6 +13,7 @@ Command                 | Effect
 `chade ui`              | Opens the [web interface](web-interface.md), starting its server in the background when it is not running
 `chade daemon <action>` | `start`, `stop`, `status` or `run` the server of the web interface
 `chade report`          | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
+`chade disk [folder]`   | Measures what takes the disk, folder by folder, down to what is large, without changing anything, see [system clean-up](cleanup.md#disk)
 `chade scan`            | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
 `chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
 `chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
@@ -39,6 +40,8 @@ Command            | Option                  | Effect
 `chade ui`         | `--port <number>`       | Chooses the port of a server it starts
 `chade daemon`     | `--port <number>`       | Chooses the port of `start`
 `chade report`     | `--json`                | Prints the report as JSON
+`chade disk`       | `--depth <levels>`      | Prints this number of levels of folders, 3 by default
+`chade disk`       | `--json`                | Prints the measure as JSON
 `chade scan`       | `--json`                | Prints the scan as JSON
 `chade scan`       | `--packages`            | Reads the packages only
 `chade scan`       | `--images`              | Reads the container images only

@@ -16,6 +16,7 @@
         <a href="#" data-view="repositories" title="Press r on any page to open a repository">Repositories</a>
         <a href="#store" data-view="store">Store</a>
         <a href="#report" data-view="report">Report</a>
+        <a href="#disk" data-view="disk">Disk</a>
         <a href="#security" data-view="security">Security</a>
         <a href="#updates" data-view="updates">Updates</a>
         <a href="#inventory" data-view="inventory">Inventory</a>
@@ -96,6 +97,21 @@
           <nav id="report-tabs" role="tablist" aria-label="Systems measured"></nav>
         </div>
         <div id="report-sections"></div>
+      </section>
+      <section id="disk" class="page" hidden>
+        <div class="bar">
+          <h2>Disk</h2>
+          <span id="disk-summary" class="page-state"></span>
+          <span id="disk-state" class="path"></span>
+          <button id="disk-measure" class="action" type="button" title="Measure the disk again, which can take a few minutes">Measure</button>
+          <span class="hint">In a terminal: <code>chade disk</code> measures again</span>
+        </div>
+        <div class="bar">
+          <nav id="disk-tabs" role="tablist" aria-label="Systems measured"></nav>
+        </div>
+        <div id="disk-notes"></div>
+        <nav id="disk-path" class="disk-path" aria-label="Folder shown"></nav>
+        <div id="disk-entries"></div>
       </section>
       <section id="security" class="page" hidden>
         <div class="bar">

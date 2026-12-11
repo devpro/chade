@@ -8,7 +8,7 @@
 │   └── pkg.yaml              publication of chade to npmjs.org
 ├── docs/
 │   ├── backlog.md            what is left to do
-│   ├── cleanup.md            report, and the clean-up steps the report links to
+│   ├── cleanup.md            report, disk measure, and the clean-up steps the report links to
 │   ├── commands.md           commands and their options
 │   ├── configuration.md      configuration, chade config, store, inventories and secrets
 │   ├── installation.md       install from npmjs.org or GitHub Packages
@@ -133,7 +133,7 @@ One more, `history`, has a merged branch, a tag, a renamed file, uncommitted cha
 `ahead` and `dirty` are known the same way by a GitLab and an Azure DevOps address, for the mark of the forge in the list.
 The last one, `work`, sits under a system of its own, `sandbox`, with a remote that is one commit ahead: `e2e/actions.spec.ts` fetches, pulls, commits, pushes and branches in it, each test from the state the one before left.
 The store of the run is a subfolder of one more repository, outside of the systems, with two machines and the three snapshots of the first.
-The report is a fixed one, which counts its runs, so the page does not depend on the machine of the run.
+The report and the measure of the disk are fixed ones, which count their runs, so the pages do not depend on the machine of the run.
 A spec signs in the way `chade ui` does, with the address that carries the token, and reaches the page through the page objects of `e2e/pages`, so a change of markup is a change in one place.
 A spec never takes the `page` or `context` fixture of Playwright, nor finds an element itself: a new element or action is a member of its page object first.
 The page objects keep the tab protected, so TypeScript refuses a spec that reads it, and `packages/ui/test/e2e-specs.test.ts`, run by `task test`, refuses the rest.

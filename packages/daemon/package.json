@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./inventory": "./src/inventory.ts",
+    "./disk": "./src/disk.ts",
     "./scan": "./src/scan.ts",
     "./technologies": "./src/technologies.ts"
   },

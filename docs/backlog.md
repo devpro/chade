@@ -44,6 +44,12 @@ What is left to do, in the order agreed.
 
 - Restore scripts generated from a snapshot, `winget import` and `code --install-extension` for instance.
 
+## Disk
+
+- The space a file of Windows takes on the disk, a sparse file and the hard links counting in full today.
+- The drives of Windows other than the system drive.
+- The size of the folders that only root reads, such as `/var/lib/docker`.
+
 ## Web interface
 
 - The graph draws at most 12 lanes.

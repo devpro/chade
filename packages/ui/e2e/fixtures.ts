@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { AppPage } from './pages/AppPage.js'
 import { RepositoriesPage } from './pages/RepositoriesPage.js'
 import { RepositoryPage } from './pages/RepositoryPage.js'
+import { DiskPage } from './pages/DiskPage.js'
 import { DocsPage } from './pages/DocsPage.js'
 import { ReportPage } from './pages/ReportPage.js'
 import { SecurityPage } from './pages/SecurityPage.js'
@@ -29,6 +30,7 @@ export const test = base.extend<{
   history: RepositoryPage
   store: StorePage
   report: ReportPage
+  disk: DiskPage
   docs: DocsPage
   security: SecurityPage
   updates: UpdatesPage
@@ -90,6 +92,12 @@ export const test = base.extend<{
     const report = new ReportPage(page)
     await report.signIn(server.url)
     await use(report)
+  },
+  // The page of the disk, once measured, on the whole file system.
+  disk: async ({ page, server }, use) => {
+    const disk = new DiskPage(page)
+    await disk.signIn(server.url)
+    await use(disk)
   },
   // The page of the scan, on the last one.
   security: async ({ page, server }, use) => {

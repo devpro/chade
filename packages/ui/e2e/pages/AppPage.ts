@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { shot } from '../shot.js'
 
-export type PageName = 'Repositories' | 'Store' | 'Report' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
+export type PageName = 'Repositories' | 'Store' | 'Report' | 'Disk' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
 
 // What every page of the interface has, and the tab of the browser that shows it.
 // The tab stays protected, so that a spec reaches the page only through a page object.

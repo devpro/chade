@@ -8,7 +8,7 @@ The interface opens in the browser, the one of Windows on WSL, and the command r
 Its server runs in the background, on `http://127.0.0.1:7843`: the first `chade ui` starts it, and the next ones find it running.
 `--no-open` prints the address without opening it, and `--port <number>` starts the server on another port.
 
-The top of every page names the machine and links to the eight pages: Repositories, Store, Report, Security, Updates, Inventory, Logs and Docs.
+The top of every page names the machine and links to the nine pages: Repositories, Store, Report, Disk, Security, Updates, Inventory, Logs and Docs.
 
 ## Open a repository
 
@@ -227,6 +227,20 @@ Each command has a button that copies it.
 Measure measures again behind the page, which can take a minute, and Refresh reads the report that a terminal or the daily run saved since.
 The page cleans nothing: the commands run in a terminal.
 
+## Disk
+
+Disk shows what `chade disk` measures: what takes the disk of each system, folder by folder, the largest first, with its size and its share of the folder.
+A tab shows each system measured, Windows and the distribution on WSL, and the tab chosen is the same on Disk, Report and Repositories.
+Above the folders, the page says what the measure could not count, the same in every folder: the folders that only root or an administrator reads,
+and on Windows, that the sizes are those of the files.
+A folder that lists entries opens on them, and the path at the top, a chip for each folder from the root, goes up again, as Back does.
+The address holds the system and the folder shown, so a reload shows the same folder.
+What is smaller than the smallest size listed counts on one line, and a folder that only root or an administrator reads is listed without a size.
+The page opens on the last measure saved, by `chade disk` or the [daily run](#daily-runs), and measures one when none is saved.
+Measure measures again behind the page, which takes from seconds to a few minutes,
+and Refresh reads the measure that a terminal or the daily run saved since.
+The page removes nothing.
+
 ## Security
 
 Security shows the last scan `chade scan` saved, which [packages and images](scan.md) describes, with a tab for each kind of place.
@@ -288,14 +302,14 @@ A link opens the list of the repositories, with only those that have the technol
 
 ## Logs
 
-Logs shows what the scan, the inventory and the report do, from a terminal and from the server, the newest line first.
+Logs shows what the scan, the inventory, the report and the measure of the disk do, from a terminal and from the server, the newest line first.
 A scan gives each image with its position, its size and the time of each scanner, so a long scan shows where it is.
 A chip keeps one job, and the page reads the new lines every 3 seconds while it is looked at.
 The log is `activity.log`, beside the configuration, which keeps about the last 2,000 lines once it reaches 1 MB.
 
 ## Daily runs
 
-While the server runs, it scans the disk, makes the inventory and measures the report once a day, so the pages open on what the day found.
+While the server runs, it scans the disk, makes the inventory, measures the report and the disk once a day, so the pages open on what the day found.
 It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
 A run asked from a page while the daily one goes is that same run.
 The steps of each run show on [Logs](#logs), and its start and its end go to `daemon.log`, beside the configuration.

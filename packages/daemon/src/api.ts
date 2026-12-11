@@ -7,6 +7,7 @@ import { pathKey, readChecks, readRepositories, type IstarciServer, type Reposit
 import { findRepositories, findRepository, listRepositories, repositoryPath, type Root, type Run } from './repositories.js'
 import { updateCounts, type Inventory } from './inventory.js'
 import type { LogLine } from './log.js'
+import type { Disk } from './disk.js'
 import type { Report } from './report.js'
 import { repositoryCounts, type Scan } from './scan.js'
 import { RequestError, type ServerOptions } from './server.js'
@@ -23,6 +24,10 @@ export interface ApiOptions {
   report: () => Promise<Report>
   // The last report saved, by the daily run or a measure, which the page shows at once.
   savedReport?: () => Promise<Report | undefined>
+  // What takes the disk, folder by folder, which du measures in seconds or minutes, and its last measure saved.
+  // Both stay absent on a server that cannot measure it.
+  disk?: () => Promise<Disk>
+  savedDisk?: () => Promise<Disk | undefined>
   // The last scan chade scan saved, and a new one, which takes minutes.
   scan?: { read: () => Promise<Scan | undefined>; run: () => Promise<Scan> }
   // The last inventory saved, and a new one, which asks the registries.
@@ -153,6 +158,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
   const istarci = async (): Promise<IstarciServer | undefined> => options.istarci?.().catch(() => undefined)
   // A report asked while one is measured is that one, as two would measure the same machine twice at once.
   let measuring: Promise<Report> | undefined
+  let sizing: Promise<Disk> | undefined
   return {
     ping: () => Promise.resolve({ version: options.version, machine: options.machine }),
     state: async () => ({
@@ -238,6 +244,17 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       })
       const { machine, date, sections } = await measuring
       return { version: options.version, machine, scannedAt: date, sections }
+    },
+    // The saved measure unless asked to measure again, as for the report.
+    disk: async (query) => {
+      const saved = query.get('fresh') === '1' ? undefined : await options.savedDisk?.()
+      if (saved) return { version: options.version, scannedAt: saved.date, ...saved }
+      if (!options.disk) throw new RequestError(404, 'this server does not measure the disk')
+      sizing ??= options.disk().finally(() => {
+        sizing = undefined
+      })
+      const measured = await sizing
+      return { version: options.version, scannedAt: measured.date, ...measured }
     },
     'snapshot-file': async (query) => {
       const { machine, commit } = snapshot(query)

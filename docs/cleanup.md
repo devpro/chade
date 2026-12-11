@@ -33,6 +33,38 @@ Each finding comes with the command or setting that fixes it, and a link to its 
 `--json` prints the report as JSON.
 Each report is saved to `report.json`, beside the configuration, which the web interface opens on, and its server measures one [every day](web-interface.md#daily-runs).
 
+## Disk
+
+```bash
+chade disk
+```
+
+`chade disk` measures what takes the disk of each system, folder by folder, and changes nothing.
+On WSL, it measures the drive of Windows and the file system of the distribution, each apart, so that one that fails leaves the other.
+It keeps the folders and the files of at least a 2,000th of the total, and of 1 MiB at least,
+so the measure stops by itself at the level where nothing large is left, and the rest counts as smaller.
+A folder lists at most its 50 largest entries.
+
+System  | Folder measured                                     | Tool                                       | Time on a disk of 1 TB
+--------|-----------------------------------------------------|--------------------------------------------|--------------------------------
+Linux   | `/`, without `/proc`, `/mnt/c` and the other mounts | `du` and `find`, with `-x`                 | seconds, minutes the first time
+Windows | the system drive, `C:\`, without the junctions      | `robocopy /L`, which lists without copying | about two minutes
+
+On Windows, `robocopy` writes its list to a log file in `%TEMP%`, removed after the measure,
+as the same list read through the output of a program of Windows started from WSL takes four times as long.
+The Node.js of Windows takes three times as long as `robocopy`, and `du` through `/mnt/c` takes far longer.
+
+A folder that only root or an administrator reads, such as `/var/lib/docker`, is listed without a size,
+and what the file system uses beyond what was measured is given as not measured.
+The [report](#report) measures Docker data with Docker itself.
+`robocopy` gives the size of each file, and not the space it takes on the disk,
+so a sparse file such as the disk image of WSL, and the hard links of Windows in `C:\Windows\WinSxS`, count in full, and the total can pass what is used.
+
+`--depth <levels>` sets the levels printed, 3 by default, and `--json` prints the measure as JSON.
+`chade disk <folder>` measures that folder alone, a path such as `C:\Users` with `robocopy` and the others with `du`, and prints it without saving it.
+Each measure of the whole disks is saved to `disk.json`, beside the configuration, which the [Disk page](web-interface.md#disk) opens on,
+and its server measures one [every day](web-interface.md#daily-runs).
+
 ## WSL memory
 
 WSL takes up to half of the RAM of Windows by default, and keeps the memory Linux uses as cache.

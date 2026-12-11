@@ -44,6 +44,7 @@ ssh passphrase, host key | the ssh agent, then the window of ssh | the ssh agent
 - On WSL, the report measures Windows and the distribution, each in its own sections, see [system clean-up](cleanup.md).
 - A command of a Windows section runs from a Windows prompt, since the same command in WSL acts on Linux.
 - The compaction of the WSL disk image and the memory settings of `.wslconfig` are done from Windows, with WSL shut down.
+- `chade disk` measures Linux with `du` and Windows with `robocopy`, both on WSL, where Windows is read through a log file, see [system clean-up](cleanup.md#disk).
 
 ## Provisioning
 

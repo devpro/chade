@@ -110,7 +110,8 @@ main {
 }
 
 #tabs,
-#report-tabs {
+#report-tabs,
+#disk-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -133,6 +134,10 @@ main {
 
 .tab:hover {
   color: var(--text);
+}
+
+a.tab {
+  text-decoration: none;
 }
 
 .tab[aria-selected='true'] {
@@ -1955,9 +1960,144 @@ a.tab {
 }
 
 #report-state.measuring,
+#disk-state.measuring,
 #updates-state.measuring,
 #security-state.measuring {
   color: var(--accent);
+}
+
+/* The disk: the folder shown, and what it holds, largest first, each with its share of the folder. */
+.disk-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font: 13px var(--mono);
+}
+
+/* A chip for each folder of the path, larger to click than its name alone, the root first. */
+.disk-crumb {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+a.disk-crumb {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a.disk-crumb:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.disk-path .disk-size {
+  margin-left: 12px;
+}
+
+.disk-separator {
+  color: var(--muted);
+}
+
+.disk-here {
+  border-color: transparent;
+  background: none;
+  font-weight: 600;
+}
+
+#disk-notes {
+  margin-bottom: 12px;
+}
+
+.disk-missing {
+  max-width: 1100px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.disk-list {
+  /* keeps a size close to its name on a wide screen, where the eye would lose the line between them */
+  max-width: 1100px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.disk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 240px) 72px 40px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.disk-row:first-child {
+  border-top: 0;
+}
+
+.disk-row:hover {
+  background: var(--quiet-soft);
+}
+
+.disk-name {
+  overflow: hidden;
+  font: 12.5px var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.disk-name {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a.disk-name:hover {
+  text-decoration: underline;
+}
+
+.disk-row.rest .disk-name,
+.disk-row.closed .disk-name,
+.disk-note {
+  color: var(--muted);
+}
+
+.disk-note {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+}
+
+.disk-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--quiet-soft);
+}
+
+.disk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.disk-row.rest .disk-bar span {
+  background: var(--muted);
+}
+
+.disk-size {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.disk-share {
+  color: var(--muted);
+  text-align: right;
 }
 
 /* The security page: a tab for each kind of place, filtered by system and level, each place opened on its packages. */
