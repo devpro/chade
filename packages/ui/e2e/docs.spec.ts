@@ -22,7 +22,7 @@ test('a link to another page of the documentation opens it in the interface, at 
   await docs.link('Web interface', true).click()
   await docs.expectAddress(/#docs\?name=web-interface$/)
   await expect(docs.title).toHaveText('Web interface')
-  await docs.link('daily run').click()
+  await docs.link('daily run').first().click()
   await docs.expectAddress(/#docs\?name=web-interface&at=daily-runs$/)
   await expect(docs.heading('Daily runs')).toBeInViewport()
   await docs.link('system clean-up').first().click()

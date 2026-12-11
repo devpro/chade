@@ -1,5 +1,6 @@
 import { ApiError, route } from './api.js'
 import { element } from './dom.js'
+import { diskPage } from './disk.js'
 import { ago } from './format.js'
 import { docs } from './docs.js'
 import './finder.js'
@@ -35,13 +36,14 @@ interface View {
   title: (params: URLSearchParams) => string
 }
 
-const views: View[] = [list, repository, store, reportPage, securityPage, updatesPage, inventoryPage, logsPage, docs]
+const views: View[] = [list, repository, store, reportPage, diskPage, securityPage, updatesPage, inventoryPage, logsPage, docs]
 // The link of the top of the page each view is reached by, a repository being one of the repositories.
 const links = new Map<View, string>([
   [list, 'repositories'],
   [repository, 'repositories'],
   [store, 'store'],
   [reportPage, 'report'],
+  [diskPage, 'disk'],
   [securityPage, 'security'],
   [updatesPage, 'updates'],
   [inventoryPage, 'inventory'],
@@ -49,11 +51,12 @@ const links = new Map<View, string>([
   [docs, 'docs'],
 ])
 
-// The view the address names: the store, the report, the security page, a repository when it gives one, the list otherwise.
+// The view the address names: the store, the report, the disk, the security page, a repository when it gives one, the list otherwise.
 function current(): View {
   const page = route().get('page')
   if (page === 'store') return store
   if (page === 'report') return reportPage
+  if (page === 'disk') return diskPage
   if (page === 'security') return securityPage
   if (page === 'updates') return updatesPage
   if (page === 'inventory') return inventoryPage
@@ -137,7 +140,7 @@ async function run(action: () => Promise<Read>): Promise<boolean> {
     read = result !== undefined
     element('message').hidden = true
     for (const each of views) each.section.hidden = each !== view
-    document.body.classList.toggle('wide', view === repository || view === store || view === reportPage || view === securityPage || view === updatesPage)
+    document.body.classList.toggle('wide', view === repository || view === store || view === reportPage || view === diskPage || view === securityPage || view === updatesPage)
     loaded(result)
   } catch (error) {
     // A read that failed has said why, and is not tried again behind the message.
@@ -165,7 +168,7 @@ const show = async (): Promise<void> => {
 element('refresh').addEventListener('click', () => void reload(true))
 // A report measured or a scan run behind the page says so when it is done.
 document.addEventListener('chade-measured', (event) => {
-  const measured: View[] = [reportPage, securityPage, updatesPage]
+  const measured: View[] = [reportPage, diskPage, securityPage, updatesPage]
   if (!measured.includes(current())) return
   const { read, error } = (event as CustomEvent<{ read?: Read; error?: unknown }>).detail
   if (error === undefined) loaded(read)

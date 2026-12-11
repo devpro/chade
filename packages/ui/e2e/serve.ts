@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type DataChange, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
+import { createActions, createApi, startServer, type DataChange, type Disk, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const stateFile = process.env.E2E_STATE
@@ -222,6 +222,103 @@ const run: Run = async (command, args, options = {}) => {
   } catch (error) {
     const failure = error as { status?: number; stdout?: string; stderr?: string }
     return { code: failure.status ?? 1, stdout: failure.stdout ?? '', stderr: failure.stderr ?? '' }
+  }
+}
+
+// A measure of the disk with what the page tells apart: a system of Windows and one of Linux, folders to open,
+// a folder of small things only, a large file, what is smaller than the threshold, and folders that could not be read.
+// The size of the home folder grows at each measure, so a test sees that it was measured again.
+const GB = 1_000_000_000
+let sized = 0
+const disk = async (): Promise<Disk> => {
+  sized++
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const home = 88 * GB + sized * 100_000_000
+  return {
+    machine: 'E2E-PC',
+    date: new Date().toISOString(),
+    measures: [
+      {
+        system: 'windows',
+        separator: '\\',
+        usage: { size: 1022 * GB, used: 689.2 * GB, available: 332.9 * GB },
+        threshold: 395_000_000,
+        unreadable: ['C:\\System Volume Information'],
+        fileSizes: true,
+        tree: {
+          name: 'C:\\',
+          kind: 'folder',
+          bytes: 790 * GB,
+          entries: [
+            {
+              name: 'Users',
+              kind: 'folder',
+              bytes: 582.4 * GB,
+              entries: [{ name: 'e2e', kind: 'folder', bytes: 582.4 * GB, entries: [{ name: 'AppData', kind: 'folder', bytes: 520.3 * GB }] }],
+            },
+            { name: 'ProgramData', kind: 'folder', bytes: 72.9 * GB, entries: [{ name: 'docker', kind: 'folder', bytes: 63 * GB }] },
+            { name: 'Windows', kind: 'folder', bytes: 55 * GB, entries: [{ name: 'WinSxS', kind: 'folder', bytes: 25.9 * GB }] },
+            { name: 'hiberfil.sys', kind: 'file', bytes: 27.3 * GB },
+            { name: 'System Volume Information', kind: 'folder', bytes: 0, unreadable: true },
+          ],
+        },
+      },
+      {
+        system: 'wsl-ubuntu',
+        separator: '/',
+        usage: { size: 1081 * GB, used: 281.5 * GB, available: 744.6 * GB },
+        threshold: 52_000_000,
+        unreadable: ['/root', '/var/lib/containerd', '/var/lib/docker'],
+        tree: {
+          name: '/',
+          kind: 'folder',
+          bytes: home + 15.4 * GB,
+          entries: [
+            {
+              name: 'home',
+              kind: 'folder',
+              bytes: home,
+              entries: [
+                {
+                  name: 'e2e',
+                  kind: 'folder',
+                  bytes: home,
+                  entries: [
+                    { name: '.cache', kind: 'folder', bytes: 18.9 * GB, entries: [{ name: 'ms-playwright', kind: 'folder', bytes: 12.1 * GB }, { name: 'JetBrains', kind: 'folder', bytes: 6.2 * GB }] },
+                    { name: '.npm', kind: 'folder', bytes: 17.3 * GB, entries: [{ name: '_cacache', kind: 'folder', bytes: 17.2 * GB }] },
+                    { name: 'repos', kind: 'folder', bytes: 14.8 * GB, entries: [{ name: 'chade', kind: 'folder', bytes: 9.4 * GB }, { name: 'istarci', kind: 'folder', bytes: 5.1 * GB }] },
+                    { name: 'ubuntu-24.04.iso', kind: 'file', bytes: 6.1 * GB },
+                    { name: '.nuget', kind: 'folder', bytes: 3.9 * GB, entries: [{ name: 'packages', kind: 'folder', bytes: 3.9 * GB }] },
+                    { name: '.vscode-server', kind: 'folder', bytes: 1.9 * GB, entries: [{ name: 'bin', kind: 'folder', bytes: 1.2 * GB }, { name: 'extensions', kind: 'folder', bytes: 0.7 * GB }] },
+                    { name: '.config', kind: 'folder', bytes: 213_600_000 },
+                  ],
+                },
+              ],
+            },
+            { name: 'usr', kind: 'folder', bytes: 7 * GB, entries: [{ name: 'lib', kind: 'folder', bytes: 3.5 * GB }, { name: 'share', kind: 'folder', bytes: 1.4 * GB }, { name: 'bin', kind: 'folder', bytes: 984_100_000 }] },
+            {
+              name: 'var',
+              kind: 'folder',
+              bytes: 6.4 * GB,
+              entries: [
+                {
+                  name: 'lib',
+                  kind: 'folder',
+                  bytes: 4 * GB,
+                  entries: [
+                    { name: 'snapd', kind: 'folder', bytes: 3.7 * GB },
+                    { name: 'containerd', kind: 'folder', bytes: 4096, unreadable: true },
+                    { name: 'docker', kind: 'folder', bytes: 4096, unreadable: true },
+                  ],
+                },
+                { name: 'log', kind: 'folder', bytes: 1.3 * GB, entries: [{ name: 'journal', kind: 'folder', bytes: 674_700_000 }] },
+              ],
+            },
+            { name: 'root', kind: 'folder', bytes: 4096, unreadable: true },
+          ],
+        },
+      },
+    ],
   }
 }
 
@@ -532,6 +629,7 @@ const options = {
   roots: async () => roots,
   store: async () => store,
   report,
+  disk,
   // A scan run from the page is the same scan, made now, after the moment a real one takes.
   scan: {
     read: async () => scanned,

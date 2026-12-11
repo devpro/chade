@@ -12,6 +12,7 @@ import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopD
 import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, requireStore, type Config } from './config.js'
 import { single, startDaily } from './daily.js'
 import { diff } from './diff.js'
+import { diskFile, measureDisk, measureFolder, readDisk, renderDisk, type Disk } from './disk.js'
 import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
 import { discover, type Discovery } from './discover.js'
 import { run } from './exec.js'
@@ -326,6 +327,39 @@ async function saveReport(config: Config | undefined, host: Host): Promise<Repor
   return result
 }
 
+program
+  .command('disk')
+  .description('Measure what takes the disk of this system, folder by folder, without changing anything')
+  .argument('[folder]', 'a folder to measure alone, printed and not saved, the whole disk of each system otherwise')
+  .option('--depth <levels>', 'levels of folders printed under the folder measured', '3')
+  .option('--json', 'print the measure as JSON')
+  .action(async (folder: string | undefined, options: { depth: string; json?: boolean }) => {
+    const depth = Number(options.depth)
+    if (!Number.isInteger(depth) || depth < 0) throw new Error('--depth is a number of levels, 0 or more')
+    // The measure needs no store, so it also runs before chade init.
+    const config = existsSync(configFile()) ? await loadConfig() : undefined
+    const host = await detectHost({ machine: config?.machine })
+    const result = folder === undefined ? await measureWholeDisk(host) : await diskOfFolder(host, folder)
+    log.info(options.json ? JSON.stringify(result, null, 2) : renderDisk(result, depth))
+  })
+
+// Measures the whole disk of each system and saves it, for the interface to show the last measure at once.
+async function measureWholeDisk(host: Host): Promise<Disk> {
+  return logged(activityFile(configFile()), 'disk', async () => {
+    const result = await measureDisk(host)
+    const file = diskFile(configFile())
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, `${JSON.stringify(result)}\n`)
+    return result
+  })
+}
+
+// keeps a path of Windows as it is, from WSL too, where resolve would read it as a relative path of Linux
+async function diskOfFolder(host: Host, folder: string): Promise<Disk> {
+  const path = /^[A-Za-z]:/.test(folder) ? folder : resolve(folder)
+  return { machine: host.machine, date: new Date().toISOString(), measures: [await measureFolder(host, path)] }
+}
+
 interface ScanFlags {
   json?: boolean
   packages?: boolean
@@ -471,9 +505,10 @@ program
   })
 
 // The report, the scan and the inventory of the server, one run of each at a time, which the page and the daily run share.
-function work(host: Host): { report: () => Promise<Report>; scan: () => Promise<Scan>; inventory: () => Promise<Inventory> } {
+function work(host: Host): { report: () => Promise<Report>; disk: () => Promise<Disk>; scan: () => Promise<Scan>; inventory: () => Promise<Inventory> } {
   return {
     report: single(async () => measureReport(await loadConfig(), host)),
+    disk: single(async () => measureWholeDisk(host)),
     scan: single(async () => scanMachine(await loadConfig(), host, {})),
     inventory: single(async () => makeInventory(await loadConfig(), host)),
   }
@@ -499,6 +534,8 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
     store: async () => (await loadConfig()).store,
     report: runs.report,
     savedReport: async () => readReport(reportFile(configFile())),
+    disk: runs.disk,
+    savedDisk: async () => readDisk(diskFile(configFile())),
     scan: {
       read: async () => readScan(scanFile(configFile())),
       run: runs.scan,
@@ -609,6 +646,7 @@ daemon
           // After the scan, as it uses what the scan found.
           { name: 'inventory', last: async () => (await readInventory(inventoryFile(file)))?.date, run: runs.inventory },
           { name: 'report', last: async () => (await readReport(reportFile(file)))?.date, run: runs.report },
+          { name: 'disk', last: async () => (await readDisk(diskFile(file)))?.date, run: runs.disk },
         ],
         (line) => log.info(`${new Date().toISOString()} ${line}`),
       )

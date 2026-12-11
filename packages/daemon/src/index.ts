@@ -19,6 +19,7 @@ export {
   type Tag,
 } from './history.js'
 export { pathKey, readChecks, readRepositories, type Check, type CheckStatus, type IstarciServer, type RepositoryCheck } from './istarci.js'
+export { diskNotes, type Disk, type DiskEntry, type DiskMeasure } from './disk.js'
 export type { Measure, Report, Section } from './report.js'
 export { compareVersions, countsOf, packagesOf, repositoryCounts, SEVERITIES, severityRank, WINDOWS_UPDATE, type PackageFindings, type Counts, type FindingCount, type Finding, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from './scan.js'
 export { forgeOf, mainRemote, parseRemoteUrls, webAddress, type Forge, type Remote } from './remote.js'
