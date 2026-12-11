@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
@@ -27,6 +27,13 @@ async function git(folder: string, ...args: string[]): Promise<string> {
   const result = await run('git', ['-C', folder, ...args])
   assert.equal(result.code, 0, `git ${args.join(' ')}: ${result.stderr}`)
   return result.stdout.trim()
+}
+
+// The status of the working tree, without the trim that would take the space of an unstaged change.
+async function porcelain(): Promise<string> {
+  const result = await run('git', ['-C', work, 'status', '--porcelain', '--untracked-files=all'])
+  assert.equal(result.code, 0, result.stderr)
+  return result.stdout.trimEnd()
 }
 
 let folder: string
@@ -124,6 +131,61 @@ test('files are staged and unstaged by name or all at once, a renamed one with b
   assert.match(await git(work, 'status', '--porcelain'), /^R {2}a\.txt -> renamed\.txt$/m)
   await action({ action: 'unstage', files: ['renamed.txt'] })
   assert.equal(await git(work, 'diff', '--cached', '--name-only'), '')
+})
+
+test('a renamed file changed after its rename is staged takes its changes, and leaves its old path alone', async () => {
+  // keeps the file long enough that git still sees a rename once a line or two are added
+  const lines = 'one\n'.repeat(10)
+  await writeFile(join(work, 'a.txt'), lines)
+  await git(work, 'commit', '--quiet', '-am', 'Longer a')
+  await git(work, 'mv', 'a.txt', 'renamed.txt')
+  await writeFile(join(work, 'renamed.txt'), `${lines}two\n`)
+  assert.equal(await porcelain(), 'RM a.txt -> renamed.txt')
+  await action({ action: 'stage', files: ['renamed.txt'] })
+  assert.equal(await porcelain(), 'R  a.txt -> renamed.txt')
+  assert.equal(await git(work, 'show', ':renamed.txt'), `${lines}two`)
+
+  // A new file at the old path is a change of its own, staged only when chosen.
+  await writeFile(join(work, 'a.txt'), 'other\n')
+  await writeFile(join(work, 'renamed.txt'), `${lines}two\nthree\n`)
+  await action({ action: 'stage', files: ['renamed.txt'] })
+  assert.equal(await porcelain(), 'R  a.txt -> renamed.txt\n?? a.txt')
+  await action({ action: 'stage', files: ['a.txt'] })
+  assert.equal(await porcelain(), 'M  a.txt\nA  renamed.txt')
+  await action({ action: 'unstage' })
+  await git(work, 'checkout', '--quiet', '--', 'a.txt')
+  await git(work, 'clean', '--quiet', '--force')
+
+  // Unstaging the edited rename takes both paths out of the index, and keeps the file as it is.
+  await git(work, 'mv', 'a.txt', 'renamed.txt')
+  await writeFile(join(work, 'renamed.txt'), `${lines}two\n`)
+  await action({ action: 'unstage', files: ['renamed.txt'] })
+  assert.equal(await porcelain(), ' D a.txt\n?? renamed.txt')
+  assert.equal(await git(work, 'diff', '--cached', '--name-only'), '')
+
+  // A renamed file deleted after its rename is staged leaves the deletion of the old path.
+  await git(work, 'checkout', '--quiet', '--', 'a.txt')
+  await git(work, 'mv', '--force', 'a.txt', 'renamed.txt')
+  await rm(join(work, 'renamed.txt'))
+  assert.equal(await porcelain(), 'RD a.txt -> renamed.txt')
+  await action({ action: 'stage', files: ['renamed.txt'] })
+  assert.equal(await porcelain(), 'D  a.txt')
+})
+
+test('a rename the index knows only by intent is staged with its old path', async () => {
+  await rename(join(work, 'a.txt'), join(work, 'renamed.txt'))
+  await git(work, 'add', '--intent-to-add', 'renamed.txt')
+  assert.equal(await porcelain(), ' R a.txt -> renamed.txt')
+  await action({ action: 'stage', files: ['renamed.txt'] })
+  assert.equal(await porcelain(), 'R  a.txt -> renamed.txt')
+})
+
+test('a commit of an edited rename takes the rename as staged, and leaves the later changes', async () => {
+  await git(work, 'mv', 'a.txt', 'renamed.txt')
+  await writeFile(join(work, 'renamed.txt'), 'one\ntwo\n')
+  await action({ action: 'commit', message: 'Rename a' })
+  assert.equal(await git(work, 'show', '--format=', '--name-status', 'HEAD'), 'R100\ta.txt\trenamed.txt')
+  assert.equal(await porcelain(), ' M renamed.txt')
 })
 
 test('a commit takes what is staged, with its message, lines and all', async () => {

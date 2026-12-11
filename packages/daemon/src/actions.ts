@@ -138,7 +138,9 @@ async function stage({ git, read, request }: Context): Promise<string> {
     const change = changes.find((candidate) => candidate.path === file)
     if (!change) invalid(`${file} is not among the changes of the repository`)
     // A renamed file is two paths in the index, the one it left and the one it took.
-    paths.push(change.path, ...(change.from ? [change.from] : []))
+    // Once the rename is staged, the path it left is in neither the index nor the working tree, so git add refuses it, and only git reset needs it.
+    const staged = change.staged === 'R' || change.staged === 'C'
+    paths.push(change.path, ...(change.from !== undefined && (request.action === 'unstage' || !staged) ? [change.from] : []))
   }
   return git([...command, '--', ...paths])
 }

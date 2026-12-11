@@ -139,6 +139,7 @@ A pull fast forwards when it can, and otherwise merges with a merge commit, what
 The pull of a branch that is not checked out touches neither the index nor the working tree, and is refused when the branch has commits its upstream does not.
 Before a branch is deleted, a line asks to confirm, and says how many of its commits are in no other branch, remote branch or tag, and are lost with it.
 A branch that was squash merged on the remote has such commits, as the squash made one commit of them, and its remote branch is gone.
+A renamed file is unstaged with both its paths, and staged with both until its rename is staged, as git then holds only the new one.
 Checking Amend fills an empty message with the one of the commit checked out, and with nothing staged only the message changes.
 A notice in a corner of the page says what runs, then what was done or what git answered, and a refusal stays until dismissed.
 One action runs at a time in a repository, and the page reads the repository again after each.
