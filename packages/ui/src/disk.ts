@@ -22,7 +22,7 @@ function trail(measure: DiskMeasure, path: string): { path: string; entry: DiskE
   const found = [{ path: tree.name, entry: tree }]
   const below = path.startsWith(tree.name) ? path.slice(tree.name.length) : ''
   for (const name of below.split(separator).filter(Boolean)) {
-    const last = found[found.length - 1]
+    const last = found.at(-1) ?? found[0]
     const next = last.entry.entries?.find((entry) => entry.kind === 'folder' && entry.name === name && entry.entries)
     if (!next) break
     found.push({ path: join(last.path, name, separator), entry: next })
@@ -88,11 +88,16 @@ function tabs(systems: string[], shown: string | undefined): HTMLElement[] {
   })
 }
 
+// names the root of Linux, a slash alone being too small to click, where the drive of Windows reads as such
+function rootName(path: string): string {
+  return path === '/' ? '/ (root)' : path
+}
+
 // The path of the folder shown, a chip for each folder above it, the root named as such.
 function crumbs(measure: DiskMeasure, folders: { path: string; entry: DiskEntry }[]): (HTMLElement | string)[] {
   const created: (HTMLElement | string)[] = []
   folders.forEach((folder, index) => {
-    const name = index > 0 ? folder.entry.name : folder.path === '/' ? '/ (root)' : folder.path
+    const name = index > 0 ? folder.entry.name : rootName(folder.path)
     if (index > 0) created.push(node('span', '›', 'disk-separator'))
     const chip = index === folders.length - 1 ? node('span', name, 'disk-crumb disk-here') : link(name, measure.system, folder.path)
     chip.classList.add('disk-crumb')
@@ -136,7 +141,7 @@ function render(): void {
   // The notes are about the whole measure, so they stay the same in every folder.
   element('disk-notes').replaceChildren(...diskNotes(measure, bytes).map((note) => node('p', note, 'disk-missing')))
   const folders = trail(measure, asked.at ?? measure.tree.name)
-  const here = folders[folders.length - 1]
+  const here = folders.at(-1) ?? folders[0]
   element('disk-path').replaceChildren(...crumbs(measure, folders), node('span', bytes(here.entry.bytes), 'disk-size'))
   const entries = here.entry.entries ?? []
   const sized = entries.filter((entry) => !entry.unreadable)

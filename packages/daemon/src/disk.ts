@@ -43,12 +43,13 @@ export function diskNotes(measure: DiskMeasure, format: (bytes: number) => strin
   const whole = tree.name === '/' || /^[A-Za-z]:\\$/.test(tree.name)
   if (unreadable.length > 0) {
     const reader = measure.separator === '\\' ? 'an administrator' : 'root'
-    const folders = unreadable.length === 1 ? 'folder' : 'folders'
+    const one = unreadable.length === 1
+    const folders = one ? 'folder' : 'folders'
     const missing = usage && whole ? usage.used - tree.bytes : 0
     notes.push(
       missing > 0
         ? `${format(missing)} of the ${format(usage?.used ?? 0)} used are not measured, in ${unreadable.length} ${folders} that only ${reader} reads.`
-        : `${unreadable.length} ${folders} that only ${reader} reads ${unreadable.length === 1 ? 'is' : 'are'} not measured.`,
+        : `${unreadable.length} ${folders} that only ${reader} reads ${one ? 'is' : 'are'} not measured.`,
     )
   }
   if (unreadable.includes('/var/lib/docker')) notes.push('Docker keeps its data in /var/lib/docker, which the report measures with Docker itself.')

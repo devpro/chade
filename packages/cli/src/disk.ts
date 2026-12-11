@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { diskNotes, type Disk, type DiskEntry, type DiskMeasure } from '@chade/daemon'
+import { diskNotes, trimTrailing, type Disk, type DiskEntry, type DiskMeasure } from '@chade/daemon'
 import { NOT_FOUND } from './exec.js'
 import { diskUsage, formatBytes } from './report.js'
 import { isNativeWindows, type Host, type System } from './system.js'
@@ -63,12 +63,20 @@ export function parseUnreadable(stderr: string): string[] {
 }
 
 // reads a line of robocopy: a file with its size, or a folder refused, whose message is in the language of Windows while its code is not
+// Splits the line on its tabs rather than matching it, as a pattern that backtracks would slow down on the million lines of a drive.
 export function parseRobocopyLine(line: string): { file: [string, number] } | { unreadable: string } | undefined {
-  const file = /^\t[^\t]*\t+\s*(\d+)\t([A-Za-z]:\\.*)$/.exec(line)
-  if (file) return { file: [file[2], Number(file[1])] }
-  const refused = /ERROR 5 \(0x00000005\).*? ([A-Za-z]:\\.*)$/.exec(line)
-  if (refused) return { unreadable: refused[1].length > 3 ? refused[1].replace(/\\+$/, '') : refused[1] }
-  return undefined
+  if (line.startsWith('\t')) {
+    const fields = line.split('\t')
+    const path = fields.at(-1) ?? ''
+    const size = (fields.at(-2) ?? '').trim()
+    return /^\d+$/.test(size) && /^[A-Za-z]:\\/.test(path) ? { file: [path, Number(size)] } : undefined
+  }
+  const code = line.indexOf('ERROR 5 (0x00000005)')
+  if (code < 0) return undefined
+  const drive = line.slice(code).search(/ [A-Za-z]:\\/)
+  if (drive < 0) return undefined
+  const path = line.slice(code + drive + 1)
+  return { unreadable: path.length > 3 ? trimTrailing(path, '\\') : path }
 }
 
 // ── Tree ───────────────────────────────────────────────────────────────────
@@ -133,7 +141,7 @@ export function diskTree(root: string, separator: Separator, folders: Map<string
 // Measures a folder of Linux with du and find, which read a disk ten times faster than Node.js does.
 // -x keeps both on the file system of the folder, out of /proc, /mnt/c and the other mounts.
 async function measureLinux(host: Host, system: System, folder: string): Promise<DiskMeasure> {
-  const root = folder.length > 1 ? folder.replace(/\/+$/, '') : folder
+  const root = folder.length > 1 ? trimTrailing(folder, '/') : folder
   const options = { env: { LC_ALL: 'C' }, timeoutMs: TIMEOUT_MS }
   const du = await host.run('du', ['-x', '-B1', '-0', root], options)
   if (du.code === NOT_FOUND) throw new Error('du is not installed, and chade disk measures Linux with it')
@@ -154,12 +162,12 @@ async function measureLinux(host: Host, system: System, folder: string): Promise
 async function measureWindows(host: Host, system: System, folder: string): Promise<DiskMeasure> {
   const windows = host.windows
   if (!windows) throw new Error('Windows cannot be reached from this system')
-  const root = /^[A-Za-z]:\\?$/.test(folder) ? `${folder.slice(0, 2)}\\` : folder.replace(/\\+$/, '')
+  const root = /^[A-Za-z]:\\?$/.test(folder) ? `${folder.slice(0, 2)}\\` : trimTrailing(folder, '\\')
   // checks the folder first, as robocopy says only where its log is when it cannot list one
   if (!existsSync(await windows.linuxPath(root))) throw new Error(`${root} is not a folder of Windows`)
   const temp = await windows.env('TEMP')
   if (!temp) throw new Error('Windows gives no TEMP folder for the list of robocopy')
-  const log = `${temp}\\chade-disk-${process.pid}.log`
+  const log = String.raw`${temp}\chade-disk-${process.pid}.log`
   const file = await windows.linuxPath(log)
   try {
     const args = [root, 'NUL', '/L', '/E', '/FP', '/BYTES', '/NDL', '/NJH', '/NJS', '/NC', '/XJ', '/R:0', '/W:0', `/UNILOG:${log}`]

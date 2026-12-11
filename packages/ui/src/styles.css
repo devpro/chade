@@ -136,10 +136,6 @@ main {
   color: var(--text);
 }
 
-a.tab {
-  text-decoration: none;
-}
-
 .tab[aria-selected='true'] {
   border-bottom-color: var(--accent);
   color: var(--text);
