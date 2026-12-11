@@ -14,7 +14,7 @@ export interface SystemConfig {
   repos: string[]
 }
 
-export const SCAN_PARTS = ['packages', 'images'] as const
+export const SCAN_PARTS = ['packages', 'images', 'updates'] as const
 
 export type ScanPart = (typeof SCAN_PARTS)[number]
 
@@ -40,7 +40,8 @@ export interface ProvisioningConfig {
 }
 
 export interface Config {
-  store: string
+  // Absent when the configuration names no store, which only chade snapshot, diff and provision need.
+  store?: string
   machine?: string
   linux?: SystemConfig
   windows?: SystemConfig
@@ -68,9 +69,7 @@ export function parseConfig(text: string, home: string): Config {
   const raw: unknown = parse(text) ?? {}
   if (!isObject(raw)) throw new Error('the configuration is not a YAML mapping')
   checkKeys(raw, TOP_KEYS, 'the configuration')
-  if (typeof raw.store !== 'string' || raw.store === '') throw new Error('store is required, the path of the git repository snapshots are written to')
-  const store = expandHome(raw.store, home)
-  if (!isAbsolute(store)) throw new Error(`store ${raw.store} is not an absolute path`)
+  const store = parseStore(raw.store, home)
   if (raw.machine !== undefined && (typeof raw.machine !== 'string' || !isSegment(raw.machine))) {
     throw new Error('machine is a folder name made of letters, digits, dots, dashes and underscores')
   }
@@ -83,7 +82,7 @@ export function parseConfig(text: string, home: string): Config {
     }
   }
   return {
-    store: resolve(store),
+    ...(store === undefined ? {} : { store }),
     machine: raw.machine as string | undefined,
     linux: parseSystem(raw.linux, 'linux'),
     windows: parseSystem(raw.windows, 'windows'),
@@ -93,6 +92,20 @@ export function parseConfig(text: string, home: string): Config {
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
     ...(raw.provisioning === undefined || raw.provisioning === null ? {} : { provisioning: parseProvisioning(raw.provisioning) }),
   }
+}
+
+function parseStore(raw: unknown, home: string): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'string' || raw === '') throw new Error('store is the path of a git repository, or of a folder in one, that snapshots are written to')
+  const store = expandHome(raw, home)
+  if (!isAbsolute(store)) throw new Error(`store ${raw} is not an absolute path`)
+  return resolve(store)
+}
+
+// gives the store of a command that writes or reads snapshots
+export function requireStore(config: Config): string {
+  if (config.store === undefined) throw new Error('the configuration names no store, chade config set store <path> names one')
+  return config.store
 }
 
 function parseProvisioning(raw: unknown): ProvisioningConfig {
@@ -171,8 +184,9 @@ function parseSystem(raw: unknown, kind: Kind): SystemConfig | undefined {
 }
 
 // A section for each system the run captures, in the order of the systems.
-export function initialConfig(store: string, kinds: Kind[]): string {
-  const lines = [`# yaml-language-server: $schema=${SCHEMA_URL}`, '# chade configuration, changed with chade config, documented on the Docs page of chade ui', `store: ${store}`]
+export function initialConfig(store: string | undefined, kinds: Kind[]): string {
+  const lines = [`# yaml-language-server: $schema=${SCHEMA_URL}`, '# chade configuration, changed with chade config, documented on the Docs page of chade ui']
+  if (store !== undefined) lines.push(`store: ${store}`)
   for (const kind of (['linux', 'windows'] as const).filter((known) => kinds.includes(known))) {
     lines.push(
       `${kind}:`,

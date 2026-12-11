@@ -8,17 +8,17 @@ import { findRepositories, findRepository, listRepositories, repositoryPath, typ
 import { updateCounts, type Inventory } from './inventory.js'
 import type { LogLine } from './log.js'
 import type { Report } from './report.js'
-import type { Scan } from './scan.js'
+import { repositoryCounts, type Scan } from './scan.js'
 import { RequestError, type ServerOptions } from './server.js'
-import { readSnapshot, readSnapshotFile, readSnapshotFiles, readSnapshotPatch, readStore, storeRepository } from './store.js'
+import { readMachine, readSnapshotFile, readStore, storeRepository } from './store.js'
 
 export interface ApiOptions {
   version: string
   machine: string
   // The folders to look into, asked at each call, so a change of the configuration shows without a restart.
   roots: () => Promise<Root[]>
-  // The folder of the store, asked at each call for the same reason.
-  store: () => Promise<string>
+  // The folder of the store, asked at each call for the same reason, and undefined when the configuration names none.
+  store: () => Promise<string | undefined>
   // What chade report measures, which takes the seconds its commands take.
   report: () => Promise<Report>
   // The last report saved, by the daily run or a measure, which the page shows at once.
@@ -134,6 +134,11 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     if (!found) throw new RequestError(404, `${path} is not a repository under the repos folders of ${system}`)
     return found
   }
+  const configuredStore = async (): Promise<string> => {
+    const folder = await options.store()
+    if (folder === undefined) throw new RequestError(404, 'the configuration names no store, chade config set store <path> names one')
+    return folder
+  }
   const limitOf = (query: URLSearchParams): number | undefined => {
     const limit = Number(query.get('limit') ?? undefined)
     return Number.isFinite(limit) ? limit : undefined
@@ -195,19 +200,16 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     },
     store: async (query) => {
       const folder = await options.store()
+      if (folder === undefined) return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), machines: [] }
       const store = await readStore(folder, options.run, limitOf(query))
       const repository = store.error === undefined ? await storeRepository(folder, await options.roots(), options.run) : undefined
       return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), ...store, ...(repository ? { repository } : {}) }
     },
-    snapshot: async (query) => {
-      const { machine, commit } = snapshot(query)
-      const path = query.get('path')
-      if (path) return readSnapshotPatch(await options.store(), options.run, machine, commit, path)
-      return readSnapshot(await options.store(), options.run, machine, commit)
-    },
-    'snapshot-files': async (query) => {
-      const { machine, commit } = snapshot(query)
-      return readSnapshotFiles(await options.store(), options.run, machine, commit)
+    // A machine as its last snapshot holds it, the lists read as what they are.
+    'store-machine': async (query) => {
+      const machine = query.get('machine')
+      if (!machine) throw new RequestError(400, 'a machine of the store is named by its folder')
+      return readMachine(await configuredStore(), options.run, machine)
     },
     // The last scan, never one started here, as a scan takes minutes and a read of the page is a glance.
     scan: async () => {
@@ -222,6 +224,11 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     logs: async () => ({ version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), lines: (await options.logs?.()) ?? [] }),
     // The counts alone, as the list reads them twice a minute.
     updates: async () => ({ updates: updateCounts((await options.inventory?.read())?.dependencies ?? []) }),
+    // gives the findings of each repository, which its page links to, without the scan itself, which can be megabytes
+    findings: async () => {
+      const scan = await options.scan?.read()
+      return { findings: scan ? repositoryCounts(scan) : [] }
+    },
     // The saved report unless asked to measure again, a page opening on what the day measured.
     report: async (query) => {
       const saved = query.get('fresh') === '1' ? undefined : await options.savedReport?.()
@@ -236,7 +243,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const { machine, commit } = snapshot(query)
       const path = query.get('path')
       if (!path) throw new RequestError(400, 'a file of a snapshot is named by its path')
-      return readSnapshotFile(await options.store(), options.run, machine, commit, path)
+      return readSnapshotFile(await configuredStore(), options.run, machine, commit, path)
     },
   }
 }

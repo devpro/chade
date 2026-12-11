@@ -51,9 +51,14 @@ case $out in
   *) fail "snapshot without a configuration should point to init, got: $out" ;;
 esac
 
-"$chade" init --store "$(native "$tmp/store")" >/dev/null || fail 'chade init failed'
-[ -d "$tmp/store/.git" ] || fail 'chade init did not create the store as a git repository'
-grep -q '^store: ' "$CHADE_CONFIG" || fail 'chade init did not write the store in the configuration'
+# The store is optional: init writes a configuration without one, and chade config set store creates it.
+"$chade" init >/dev/null || fail 'chade init without --store failed'
+if grep -q '^store: ' "$CHADE_CONFIG"; then fail 'chade init without --store wrote a store in the configuration'; fi
+out=$("$chade" snapshot 2>&1 || true)
+case $out in *'chade config set store'*) ;; *) fail "snapshot without a store should point to chade config set store, got: $out" ;; esac
+"$chade" config set store "$(native "$tmp/store")" >/dev/null || fail 'chade config set store failed'
+[ -d "$tmp/store/.git" ] || fail 'chade config set store did not create the store as a git repository'
+grep -q '^store: ' "$CHADE_CONFIG" || fail 'chade config set store did not write the store in the configuration'
 
 # A single section, with a fixed machine name, so a run on WSL never reaches the Windows host.
 # The commands of chade config set it up, as a person would, without editing the file.
@@ -114,4 +119,4 @@ outputs '^Stopped the server' 'chade daemon stop did not stop the server' daemon
 ui=
 if "$chade" daemon status >/dev/null; then fail 'the server still answers after chade daemon stop'; fi
 
-echo "smoke: $tarball installs, links chade, initializes a store, configures it, snapshots, redacts, diffs, reports and serves the interface (v$version)"
+echo "smoke: $tarball installs, links chade, initializes without a store, creates one, configures it, snapshots, redacts, diffs, reports and serves the interface (v$version)"

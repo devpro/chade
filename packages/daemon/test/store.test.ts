@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { before, test } from 'node:test'
-import { createApi, parseSnapshots, RequestError, type FilePatch, type Report, type Root, type Run, type SnapshotDetail, type Store, type StoredFile } from '../src/index.js'
+import { createApi, parseSnapshots, RequestError, type MachineView, type Report, type Root, type Run, type Store, type StoredFile } from '../src/index.js'
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
 
@@ -32,7 +32,7 @@ test('snapshots read from the log, a subject kept whole', () => {
 let folder: string
 let notes: string
 let store: string
-let configured: string
+let configured: string | undefined
 let api: ReturnType<typeof createApi>
 
 const query = (values: Record<string, string>) => new URLSearchParams(values)
@@ -118,42 +118,43 @@ test('a machine with more snapshots than asked says there is more', async () => 
   )
 })
 
-test('a snapshot gives what it changed since the one before on the same machine, with paths from the store', async () => {
-  const detail = (await api.snapshot(query({ machine: 'PC-A', commit: hashes.second }))) as SnapshotDetail
+test('a machine reads as its last snapshot holds it, each system with its lists and its files, and what that snapshot changed', async () => {
+  const view = (await api['store-machine'](query({ machine: 'PC-A' }))) as MachineView
+  assert.equal(view.name, 'PC-A')
+  assert.equal(view.snapshot?.hash, hashes.third)
   // The commits in between, of another machine and of the notes, are not what it is compared with.
-  assert.equal(detail.previous, hashes.first)
-  assert.equal(detail.commit?.message, 'PC-A: snapshot of linux, windows, 2026-11-10 18:12')
-  assert.deepEqual(detail.files.map(({ path, from, status }) => ({ path, ...(from ? { from } : {}), status })), [
-    { path: 'PC-A/linux/inventories/apt-manual.txt', status: 'M' },
-    { path: 'PC-A/linux/inventories/new name.txt', from: 'PC-A/linux/inventories/old name.txt', status: 'R' },
-    { path: 'PC-A/windows/files/C/Users/ada/.wslconfig', status: 'D' },
-    { path: 'PC-A/windows/inventories/winget.json', status: 'A' },
-  ])
-  const { patch } = (await api.snapshot(query({ machine: 'PC-A', commit: hashes.second, path: 'PC-A/linux/inventories/apt-manual.txt' }))) as FilePatch
-  assert.match(patch, /^diff --git a\/PC-A\/linux\/inventories\/apt-manual\.txt b\/PC-A\/linux\/inventories\/apt-manual\.txt$/m)
-  assert.match(patch, /^\+curl$/m)
-  assert.doesNotMatch(patch, /README|PC-B|systems\/|winget/)
+  assert.equal(view.previous?.hash, hashes.second)
+  assert.deepEqual(
+    view.systems.map((system) => system.name),
+    ['linux', 'windows'],
+  )
+  const [linux, windows] = view.systems
+  assert.deepEqual(
+    linux.lists.map((list) => [list.title, list.path, list.entries.map((entry) => entry.name)]),
+    [
+      ['APT, installed by hand', 'PC-A/linux/inventories/apt-manual.txt', ['git', 'vim', 'curl']],
+      ['new name', 'PC-A/linux/inventories/new name.txt', ['kept as it is, under another name', 'line two', 'line three']],
+    ],
+  )
+  assert.deepEqual(linux.files, [{ path: 'PC-A/linux/files/etc/wsl.conf', shown: '/etc/wsl.conf' }])
+  assert.deepEqual(linux.changes, [{ kind: 'updated', where: 'Configuration files', name: '/etc/wsl.conf', path: 'PC-A/linux/files/etc/wsl.conf' }])
+  assert.deepEqual(
+    windows.lists.map((list) => [list.title, list.entries]),
+    [['WinGet', []]],
+  )
+  assert.deepEqual([windows.files, windows.changes], [[], []])
 })
 
-test('the first snapshot of a machine is compared with nothing, so every file is added', async () => {
-  const detail = (await api.snapshot(query({ machine: 'PC-B', commit: hashes.other }))) as SnapshotDetail
-  assert.equal(detail.previous, undefined)
-  assert.deepEqual(detail.files.map(({ path, from, status }) => ({ path, ...(from ? { from } : {}), status })), [
-    { path: 'PC-B/linux/files/etc/hostname', status: 'A' },
-    { path: 'PC-B/linux/files/icon.bin', status: 'A' },
+test('the first snapshot of a machine is compared with nothing, so everything it holds is added', async () => {
+  const view = (await api['store-machine'](query({ machine: 'PC-B' }))) as MachineView
+  assert.equal(view.previous, undefined)
+  assert.deepEqual(view.systems[0].changes, [
+    { kind: 'added', where: 'Configuration files', name: '/etc/hostname', path: 'PC-B/linux/files/etc/hostname' },
+    { kind: 'added', where: 'Configuration files', name: '/icon.bin', path: 'PC-B/linux/files/icon.bin' },
   ])
-  const { patch } = (await api.snapshot(query({ machine: 'PC-B', commit: hashes.other, path: 'PC-B/linux/files/etc/hostname' }))) as FilePatch
-  assert.match(patch, /^\+pc-b$/m)
 })
 
-test('a snapshot lists every file the machine had then, and gives the content of one', async () => {
-  const { files } = (await api['snapshot-files'](query({ machine: 'PC-A', commit: hashes.first }))) as { files: string[] }
-  assert.deepEqual(files, [
-    'PC-A/linux/files/etc/wsl.conf',
-    'PC-A/linux/inventories/apt-manual.txt',
-    'PC-A/linux/inventories/old name.txt',
-    'PC-A/windows/files/C/Users/ada/.wslconfig',
-  ])
+test('a snapshot gives the content of a file as the machine had it then', async () => {
   const then = (await api['snapshot-file'](query({ machine: 'PC-A', commit: hashes.first, path: 'PC-A/linux/files/etc/wsl.conf' }))) as StoredFile
   assert.deepEqual(then, { path: 'PC-A/linux/files/etc/wsl.conf', content: '[boot]\nsystemd=true\n', binary: false })
   const now = (await api['snapshot-file'](query({ machine: 'PC-A', commit: hashes.third, path: 'PC-A/linux/files/etc/wsl.conf' }))) as StoredFile
@@ -166,24 +167,23 @@ test('a file that is not text is said so, without its bytes', async () => {
 })
 
 test('a request reaches a machine, a snapshot and a file only among those git lists', async () => {
-  const refused = async (route: 'snapshot' | 'snapshot-files' | 'snapshot-file', values: Record<string, string>, status: number) => {
+  const refused = async (route: 'store-machine' | 'snapshot-file', values: Record<string, string>, status: number) => {
     await assert.rejects(
       api[route](query(values)),
       (error: unknown) => error instanceof RequestError && error.status === status,
       `${route} ${JSON.stringify(values)}`,
     )
   }
-  await refused('snapshot', { machine: 'PC-A' }, 400)
-  await refused('snapshot', { machine: 'PC-C', commit: hashes.first }, 404)
-  await refused('snapshot', { machine: '..', commit: hashes.first }, 404)
-  await refused('snapshot', { machine: 'PC-A', commit: 'HEAD' }, 400)
-  await refused('snapshot', { machine: 'PC-A', commit: '--all' }, 400)
+  await refused('store-machine', {}, 400)
+  await refused('store-machine', { machine: 'PC-C' }, 404)
+  await refused('store-machine', { machine: '..' }, 404)
+  await refused('snapshot-file', { machine: 'PC-A' }, 400)
+  await refused('snapshot-file', { machine: 'PC-C', commit: hashes.first, path: 'PC-C/x' }, 404)
+  await refused('snapshot-file', { machine: '..', commit: hashes.first, path: '../README.md' }, 404)
+  await refused('snapshot-file', { machine: 'PC-A', commit: 'HEAD', path: 'PC-A/linux/files/etc/wsl.conf' }, 400)
+  await refused('snapshot-file', { machine: 'PC-A', commit: '--all', path: 'PC-A/linux/files/etc/wsl.conf' }, 400)
   // A commit of the repository, and of the store, that is not one of that machine.
-  await refused('snapshot', { machine: 'PC-A', commit: hashes.other }, 404)
-  // A file the snapshot did not change, and one of another machine.
-  await refused('snapshot', { machine: 'PC-A', commit: hashes.third, path: 'PC-A/linux/inventories/apt-manual.txt' }, 404)
-  await refused('snapshot', { machine: 'PC-A', commit: hashes.third, path: 'PC-B/linux/files/etc/hostname' }, 404)
-  await refused('snapshot-files', { machine: 'PC-B', commit: hashes.third }, 404)
+  await refused('snapshot-file', { machine: 'PC-A', commit: hashes.other, path: 'PC-A/linux/files/etc/wsl.conf' }, 404)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third }, 400)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third, path: '../README.md' }, 404)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third, path: 'PC-B/linux/files/etc/hostname' }, 404)
@@ -203,7 +203,19 @@ test('a store that is missing, in no repository, or without a snapshot yet, says
     await git(configured, 'init', '--quiet', '--initial-branch=main')
     const empty = (await api.store(query({}))) as Store
     assert.deepEqual([empty.machines, empty.error, empty.repository], [[], undefined, undefined])
-    await assert.rejects(api.snapshot(query({ machine: 'PC-A', commit: hashes.first })), (error: unknown) => error instanceof RequestError && error.status === 404)
+    await assert.rejects(api['store-machine'](query({ machine: 'PC-A' })), (error: unknown) => error instanceof RequestError && error.status === 404)
+  } finally {
+    configured = store
+  }
+})
+
+test('a configuration without a store gives no path and no machine, and refuses a machine or a file', async () => {
+  try {
+    configured = undefined
+    const none = (await api.store(query({}))) as Store
+    assert.deepEqual([none.path, none.machines, none.error], [undefined, [], undefined])
+    await assert.rejects(api['store-machine'](query({ machine: 'PC-A' })), (error: unknown) => error instanceof RequestError && error.status === 404)
+    await assert.rejects(api['snapshot-file'](query({ machine: 'PC-A', commit: hashes.third, path: 'PC-A/linux/inventories/new name.txt' })), (error: unknown) => error instanceof RequestError && error.status === 404)
   } finally {
     configured = store
   }

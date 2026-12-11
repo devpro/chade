@@ -79,17 +79,10 @@
         <div class="bar">
           <h2>Store</h2>
           <span id="store-path" class="path"></span>
-          <span id="store-state" class="page-state"></span>
           <span id="store-hint" class="hint">In a terminal: <code>chade snapshot</code> takes a snapshot</span>
         </div>
-        <div class="workspace">
-          <nav id="store-machines" class="pane-side" aria-label="Machines"></nav>
-          <div id="store-resize-side" class="pane-resize side" role="separator" aria-orientation="vertical" aria-label="Width of the machines" tabindex="0" title="Drag to resize, double click to reset"></div>
-          <div id="store-snapshots" class="pane-list" aria-label="Snapshots"></div>
-          <div id="store-file" class="pane-file" aria-label="File of a snapshot" hidden></div>
-          <div id="store-resize" class="pane-resize" role="separator" aria-orientation="vertical" aria-label="Width of the snapshots" tabindex="0" title="Drag to resize, double click to reset"></div>
-          <div id="store-detail" class="pane-detail" aria-label="Snapshot"></div>
-        </div>
+        <nav id="store-machines" role="tablist" aria-label="Machines"></nav>
+        <div id="store-content"></div>
       </section>
       <section id="report" class="page" hidden>
         <div class="bar">

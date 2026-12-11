@@ -8,13 +8,14 @@
 chade init --store ~/system-snapshots
 ```
 
-`chade init` creates the store in the folder of `--store`, a new git repository or a folder in one that exists, and writes the configuration, with every inventory of each system of the machine.
+`chade init` writes the configuration, with every inventory of each system of the machine.
 It lists the configuration files and the folders of git repositories that it finds, and asks to add them.
 
-Option    | Effect
-----------|----------------------------------------------------
-`--yes`   | Adds what it finds without asking, for a script
-`--force` | Writes a new configuration over the one that exists
+Option           | Effect
+-----------------|-----------------------------------------------------------------------------------------------------------
+`--store <path>` | Creates the [store](#store) in this folder, a new git repository or a folder in one that exists, optional
+`--yes`          | Adds what it finds without asking, for a script
+`--force`        | Writes a new configuration over the one that exists
 
 Without a terminal and without `--yes`, it adds nothing, and `chade discover --add` adds what it finds later.
 
@@ -52,7 +53,7 @@ chade config unset windows
 
 A Linux path is written from the home with `~`, and a relative path is read from the current folder.
 A Windows path is written between single quotes in the shell, so that it keeps its backslashes.
-`chade config set store` takes a folder in a git repository only, and `chade init --force --store <path>` creates a new store.
+`chade config set store` creates the store as `chade init --store` does, and `chade config unset store` removes it from the configuration, without changing its folder.
 
 ## Schema
 
@@ -107,7 +108,7 @@ provisioning:
 
 Key                | Content
 -------------------|------------------------------------------------------------------------------------------------------------------------------------
-`store`            | Folder the snapshots are written to, the root of a git repository or a subfolder of one, required
+`store`            | Folder the snapshots are written to, the root of a git repository or a subfolder of one, optional
 `machine`          | Name of the machine folder, detected when absent
 `linux`, `windows` | One section per system, a system without its section is not captured
 `files`            | Absolute paths of files, a folder stands for every file under it
@@ -127,6 +128,10 @@ A Windows path starts with a drive letter or a variable such as `%USERPROFILE%`,
 
 The store is a dedicated repository, or a subfolder of a repository that holds other things, such as personal notes.
 It holds system details, so a remote, if any, stays private.
+
+The store is optional.
+Only `chade snapshot`, `chade diff` and `chade provision` need it, and without it they name the command that sets it.
+The other commands and the web interface work without a store, and the Store page names the command that sets it.
 
 The store has one folder per machine, and in it one folder per system: `windows` for the Windows host, the name of the distribution on WSL, `linux` on Linux.
 A file keeps its absolute path under `files/`, an inventory is a file of `inventories/`.
@@ -152,7 +157,7 @@ Name                    | System  | Source                                      
 `vscode-extensions`     | Windows | `code --list-extensions --show-versions`           | Extensions of VS Code on Windows
 `wsl-distros`           | Windows | `wsl.exe --list --quiet`                           | WSL distributions
 `git-config`            | Windows | `git config --global --list`                       | Global git settings
-`scheduled-tasks`       | Windows | `schtasks /query`                                  | Scheduled task names, those under `\Microsoft\` left out
+`scheduled-tasks`       | Windows | `schtasks /query`                                  | Scheduled task names, those under `\Microsoft\` and `\SoftLanding\` left out
 `git-repos`             | Both    | `git remote -v` in each repository under `repos`   | Repository paths and remotes
 
 An inventory whose tool is not installed is skipped, and the run says so.

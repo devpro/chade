@@ -121,6 +121,104 @@ export function parseDockerDf(output: string): DockerUsage[] {
     })
 }
 
+export interface DockerDisk {
+  images: { id: string; name: string; unique: number; containers: number; created: number }[]
+  containers: { name: string; image: string; running: boolean }[]
+  volumes: { name: string; anonymous: boolean; links: number; size: number }[]
+  cache: { size: number; shared: boolean; inUse: boolean; lastUsed: number }[]
+}
+
+// reads a Docker date such as "2026-10-28 10:02:05.0337 +0000 UTC", which Date.parse refuses
+function dockerDate(text: string | undefined): number {
+  const match = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?:\.\d+)? ([+-]\d\d)(\d\d)/.exec(text ?? '')
+  return match ? Date.parse(`${match[1]}T${match[2]}${match[3]}:${match[4]}`) : Number.NaN
+}
+
+// reads `docker system df -v --format json`, and the name, image ID and state of each container from `docker container inspect`,
+// because the image a container names may since have gone to another image
+export function parseDockerDisk(df: string, inspect: string): DockerDisk {
+  const value = JSON.parse(df) as Record<'Images' | 'Containers' | 'Volumes' | 'BuildCache', Record<string, string>[] | null>
+  const containers = inspect
+    .split('\n')
+    .map((line) => line.trim().split('\t'))
+    .filter((fields) => fields.length === 3)
+    .map(([name, image, state]) => ({ name: name.replace(/^\//, ''), image, running: state === 'running' }))
+  return {
+    images: (value.Images ?? []).map((row) => ({
+      id: row.ID,
+      name: row.Repository === '<none>' ? '<none>' : `${row.Repository}:${row.Tag}`,
+      unique: parseSize(row.UniqueSize) ?? 0,
+      containers: Number(row.Containers) || 0,
+      created: dockerDate(row.CreatedAt),
+    })),
+    containers,
+    volumes: (value.Volumes ?? []).map((row) => ({
+      name: row.Name,
+      anonymous: (row.Labels ?? '').split(',').includes('com.docker.volume.anonymous='),
+      // Docker writes N/A where it did not measure, and such a volume is left alone
+      links: Number.isNaN(Number(row.Links)) ? 1 : Number(row.Links),
+      size: parseSize(row.Size) ?? 0,
+    })),
+    cache: (value.BuildCache ?? []).map((row) => ({
+      size: parseSize(row.Size) ?? 0,
+      shared: row.Shared === 'true',
+      inUse: row.InUse === 'true',
+      // counts an entry never used again from when it was made, as `builder prune --filter until` does
+      lastUsed: dockerDate(row.LastUsedAt) || dockerDate(row.CreatedAt),
+    })),
+  }
+}
+
+// the build cache that holds layers of images too, so that freeing it waits for the images
+export function sharedCache(disk: DockerDisk): number {
+  return disk.cache.filter((entry) => entry.shared).reduce((total, entry) => total + entry.size, 0)
+}
+
+const WEEK = 7 * 24 * 3600 * 1000
+
+// names what each prune removes, so that none is run for nothing and none is missed
+export function dockerHints(disk: DockerDisk, now = Date.now()): string[] {
+  const hints: string[] = []
+  const total = (sizes: number[]): number => sizes.reduce((sum, size) => sum + size, 0)
+  const hint = (bytes: number, text: string, command: string): void => {
+    if (bytes > WORTH) hints.push(`${formatBytes(bytes)} of ${text}:`, `  ${command}`)
+  }
+  const old = (time: number): boolean => now - time > WEEK
+  const unused = disk.images.filter((image) => image.containers === 0)
+  // a rebuild leaves the image it replaced untagged, and the filter of a week keeps every recent one
+  hint(total(unused.filter((image) => image.name === '<none>').map((image) => image.unique)), 'untagged images, left by rebuilds, are unused, and removed with', 'docker image prune -f')
+  hint(
+    total(unused.filter((image) => image.name !== '<none>' && old(image.created)).map((image) => image.unique)),
+    'tagged images are unused and older than a week, and removed with',
+    'docker image prune -a --filter until=168h -f',
+  )
+  // the cache shared with images is freed only with them, and the recent cache speeds up the next build
+  hint(
+    total(disk.cache.filter((entry) => !entry.shared && !entry.inUse && old(entry.lastUsed)).map((entry) => entry.size)),
+    'build cache is unused for a week, and removed with',
+    'docker builder prune -a -f --filter until=168h',
+  )
+  // no image prune removes an image that a stopped container still uses
+  const running = new Set(disk.containers.filter((container) => container.running).map((container) => container.image))
+  const stopped = disk.containers.filter((container) => !container.running && !running.has(container.image))
+  const kept = new Set(stopped.map((container) => container.image))
+  hint(
+    total(disk.images.filter((image) => kept.has(image.id)).map((image) => image.unique)),
+    'images are kept only by stopped containers, which are removed, their volumes kept, with',
+    `docker container rm ${stopped.map((container) => container.name).sort((a, b) => a.localeCompare(b)).join(' ')}`,
+  )
+  const free = disk.volumes.filter((volume) => volume.links === 0)
+  hint(total(free.filter((volume) => volume.anonymous).map((volume) => volume.size)), 'anonymous volumes are unused, and removed with', 'docker volume prune -f')
+  // `docker volume prune -f` keeps a named volume, which may hold data still wanted, so each one is named
+  const named = free.filter((volume) => !volume.anonymous)
+  hint(
+    total(named.map((volume) => volume.size)),
+    'named volumes are unused, and removed, with their data, with',
+    `docker volume rm ${named.map((volume) => volume.name).sort((a, b) => a.localeCompare(b)).join(' ')}`,
+  )
+  return hints
+}
+
 export interface Distribution {
   name: string
   basePath: string
@@ -341,20 +439,34 @@ async function linuxDisk(host: Host, root: Usage | undefined): Promise<Section> 
   return section
 }
 
-const PRUNES: Record<string, string> = {
-  Images: 'docker image prune -a --filter until=168h -f',
-  'Local Volumes': 'docker volume prune -f',
-  'Build Cache': 'docker builder prune -f',
+async function dockerDisk(host: Host): Promise<DockerDisk | undefined> {
+  const df = await host.run('docker', ['system', 'df', '-v', '--format', 'json'])
+  if (df.code !== 0) return undefined
+  try {
+    const ids = (JSON.parse(df.stdout) as { Containers?: { ID: string }[] | null }).Containers?.map((container) => container.ID) ?? []
+    const inspect = ids.length > 0 ? await host.run('docker', ['container', 'inspect', '--format', '{{.Name}}\t{{.Image}}\t{{.State.Status}}', ...ids]) : undefined
+    return parseDockerDisk(df.stdout, inspect?.code === 0 ? inspect.stdout : '')
+  } catch {
+    return undefined
+  }
 }
 
 async function docker(host: Host, native: boolean): Promise<Section | undefined> {
   const result = await host.run('docker', ['system', 'df', '--format', 'json'])
   if (result.code === NOT_FOUND || result.code !== 0) return undefined
-  const section: Section = { title: 'Docker', measures: [], hints: [], guide: 'weekly-prune-and-trim' }
+  const section: Section = { title: 'Docker', measures: [], hints: [], guide: 'docker-data' }
+  const disk = await dockerDisk(host)
+  const shared = disk ? sharedCache(disk) : 0
+  let onDisk = 0
   for (const usage of parseDockerDf(result.stdout)) {
-    section.measures.push({ label: usage.type, bytes: usage.size, detail: `${formatBytes(usage.reclaimable)} reclaimable, ${usage.active} of ${usage.total} in use` })
-    if (usage.reclaimable > WORTH && PRUNES[usage.type]) section.hints.push(`${formatBytes(usage.reclaimable)} of ${usage.type.toLowerCase()} are unused, and removed with:`, `  ${PRUNES[usage.type]}`)
+    const cache = usage.type === 'Build Cache'
+    const sharing = cache && shared > 0 ? `, ${formatBytes(shared)} shared with images` : ''
+    section.measures.push({ label: usage.type, bytes: usage.size, detail: `${formatBytes(usage.reclaimable)} reclaimable${sharing}, ${usage.active} of ${usage.total} in use` })
+    onDisk += usage.size - (cache ? shared : 0)
   }
+  // `docker system df` counts the shared build cache in both the images and the cache
+  section.measures.push({ label: 'on disk', bytes: onDisk })
+  if (disk) section.hints.push(...dockerHints(disk))
   // Docker Desktop keeps the settings of its engine in the profile of the user.
   const daemonFile = native ? join(host.home, '.docker', 'daemon.json') : '/etc/docker/daemon.json'
   const daemon = await readFile(daemonFile, 'utf8').catch(() => '{}')

@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
+import { join } from 'node:path'
 import { run as defaultRun, type Run } from './exec.js'
 import type { Kind } from './inventories.js'
 import { isSegment } from './paths.js'
@@ -24,10 +25,13 @@ export function isNativeWindows(host: Host): boolean {
   return !host.systems.some((system) => system.kind === 'linux')
 }
 
-export function isWsl(env: NodeJS.ProcessEnv): boolean {
+// requires the Windows interop as well as the kernel, because a container on a WSL 2 kernel names microsoft too and cannot reach Windows;
+// WSL with systemd names the entry WSLInterop-late
+export function isWsl(env: NodeJS.ProcessEnv, proc = '/proc'): boolean {
   if (env.WSL_DISTRO_NAME) return true
   try {
-    return /microsoft/i.test(readFileSync('/proc/sys/kernel/osrelease', 'utf8'))
+    if (!/microsoft/i.test(readFileSync(join(proc, 'sys/kernel/osrelease'), 'utf8'))) return false
+    return readdirSync(join(proc, 'sys/fs/binfmt_misc')).some((entry) => entry.startsWith('WSLInterop'))
   } catch {
     return false
   }
@@ -45,10 +49,10 @@ export interface DetectOptions {
 }
 
 // The systems one run captures: Windows alone on Windows, the distribution and its Windows host on WSL, Linux alone otherwise.
-export function systemKinds(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): Kind[] {
+export function systemKinds(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, proc = '/proc'): Kind[] {
   if (platform === 'win32') return ['windows']
   if (platform !== 'linux') throw new Error('chade runs on Linux, on WSL and on Windows')
-  return isWsl(env) ? ['windows', 'linux'] : ['linux']
+  return isWsl(env, proc) ? ['windows', 'linux'] : ['linux']
 }
 
 export async function detectHost(options: DetectOptions = {}): Promise<Host> {

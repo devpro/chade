@@ -56,8 +56,8 @@ export interface Target {
   list?: Listed[]
 }
 
-function target(side: Side, kind: Place['kind'], path: string, read: { folder?: string; list?: Listed[] }, unused?: Place['unused']): Target {
-  const place: Place = { system: side.system.id, kind, label: labelOf(side, path), path, packages: 0, findings: [], notes: [], tools: [], ...(unused ? { unused } : {}) }
+function target(side: Side, kind: Place['kind'], path: string, read: { folder?: string; list?: Listed[] }, unused?: Place['unused'], repository?: string): Target {
+  const place: Place = { system: side.system.id, kind, label: labelOf(side, path), path, ...(repository ? { repository } : {}), packages: 0, findings: [], notes: [], tools: [], ...(unused ? { unused } : {}) }
   return { place, ...read }
 }
 
@@ -178,7 +178,60 @@ export async function machineTargets(side: Side, current: string): Promise<Targe
   const gobin = await side.env('GOBIN')
   if (gobin) await add('machine', gobin, folder)
   await add('cache', join(home, '.nuget', 'packages'), nuget, { reason: 'the cache of NuGet, which a restore fills again', command: 'dotnet nuget locals global-packages --clear' })
+  for (const root of await dotnetRoots(side)) await add('machine', join(root, 'shared'), (path) => runtimes(side, path).then((list) => ({ list })))
   return targets
+}
+
+// ─── .NET runtimes ─────────────────────────────────────────────────────────
+// reads the runtimes apart, as no restore lists a runtime, and most advisories of .NET are fixed in it
+
+// lists the folders dotnet installs to: for the user, by Microsoft, and by the package manager of the distribution
+async function dotnetRoots(side: Side): Promise<string[]> {
+  const { home, join } = side
+  const set = await side.env('DOTNET_ROOT')
+  if (side.windows) {
+    const programs = await Promise.all(['ProgramFiles', 'ProgramFiles(x86)'].map((name) => side.env(name)))
+    const localAppData = await side.env('LOCALAPPDATA')
+    return [set, join(home, '.dotnet'), localAppData && join(localAppData, 'Microsoft', 'dotnet'), ...programs.map((folder) => folder && join(folder, 'dotnet'))].filter((root) => root !== undefined)
+  }
+  return [set, join(home, '.dotnet'), '/usr/share/dotnet', '/usr/lib/dotnet', '/usr/lib64/dotnet', '/opt/dotnet'].filter((root) => root !== undefined)
+}
+
+// reads each runtime of a shared folder, <framework>/<version>, from its deps.json, as an uninstall leaves an empty folder
+async function runtimes(side: Side, path: string): Promise<Listed[]> {
+  const local = await side.local(path)
+  const listed: Listed[] = []
+  for (const framework of await children(local)) {
+    for (const version of await children(posix.join(local, framework))) {
+      const text = await readFile(posix.join(local, framework, version, `${framework}.deps.json`), 'utf8').catch(() => undefined)
+      const runtime = text === undefined ? undefined : parseRuntimeDeps(text)
+      if (runtime) listed.push(runtime)
+    }
+  }
+  return listed
+}
+
+// matches the runtime identifiers the advisories name, as a build of a distribution, such as ubuntu.24.04-x64, has the same source
+const PORTABLE = /^(?:win|osx|linux|linux-musl)-[a-z\d]+$/
+
+function portableRid(rid: string): string {
+  if (PORTABLE.test(rid)) return rid
+  const arch = rid.slice(rid.lastIndexOf('-') + 1)
+  return rid.startsWith('alpine') ? `linux-musl-${arch}` : `linux-${arch}`
+}
+
+// names a runtime as the package <framework>.Runtime.<rid>/<version> under its runtime target
+export function parseRuntimeDeps(text: string): Listed | undefined {
+  const deps = JSON.parse(text) as { runtimeTarget?: { name?: string }; targets?: Record<string, Record<string, unknown>> }
+  const target = deps.runtimeTarget?.name
+  const rid = target?.split('/')[1]
+  if (!target || !rid) return undefined
+  const suffix = `.Runtime.${rid}`
+  for (const key of Object.keys(deps.targets?.[target] ?? {})) {
+    const [name, version] = key.split('/')
+    if (name.endsWith(suffix) && version) return { ecosystem: 'NuGet', name: `${name.slice(0, -rid.length)}${portableRid(rid)}`, version }
+  }
+  return undefined
 }
 
 // What an install leaves in a working tree, each read for itself, and not the lock files, which are the code.
@@ -247,11 +300,11 @@ export async function repositoryTargets(side: Side, root: Root, relatives: strin
       const path = [base, ...found.relative].join(root.separator)
       if (found.kind === 'assets') {
         const list = await readFile(posix.join(local, ...found.relative), 'utf8').then(parseProjectAssets, () => [])
-        targets.push(target(side, 'repository', path, { list }))
+        targets.push(target(side, 'repository', path, { list }, undefined, base))
         continue
       }
       const reason = repository.error ? undefined : unusedReason(repository.commit?.date, repository.changed + repository.untracked, found.modified, options)
-      targets.push(target(side, 'repository', path, { folder: path }, reason ? { reason, command: removeCommand(side, path) } : undefined))
+      targets.push(target(side, 'repository', path, { folder: path }, reason ? { reason, command: removeCommand(side, path) } : undefined, base))
     }
   }
   return targets

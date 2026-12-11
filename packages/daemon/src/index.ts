@@ -20,7 +20,7 @@ export {
 } from './history.js'
 export { pathKey, readChecks, readRepositories, type Check, type CheckStatus, type IstarciServer, type RepositoryCheck } from './istarci.js'
 export type { Measure, Report, Section } from './report.js'
-export { compareVersions, countsOf, packagesOf, SEVERITIES, severityRank, type PackageFindings, type Counts, type Finding, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from './scan.js'
+export { compareVersions, countsOf, packagesOf, repositoryCounts, SEVERITIES, severityRank, WINDOWS_UPDATE, type PackageFindings, type Counts, type FindingCount, type Finding, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from './scan.js'
 export { forgeOf, mainRemote, parseRemoteUrls, webAddress, type Forge, type Remote } from './remote.js'
 export { findRepositories, findRepository, listRepositories, parseStatus, readRepository, repositoryPath, trackedFiles, type Listing, type Repository, type Root, type Run, type Status } from './repositories.js'
 export { isCompose, isDockerfile, TECHNOLOGIES, technologiesOf, type Technology } from './technologies.js'
@@ -54,16 +54,5 @@ export {
 export { parseLog, type LogLine } from './log.js'
 export { trimTrailing } from './text.js'
 export { RequestError, startServer, type Server, type ServerOptions } from './server.js'
-export {
-  parseSnapshots,
-  readSnapshot,
-  readSnapshotFile,
-  readSnapshotFiles,
-  readSnapshotPatch,
-  readStore,
-  type Machine,
-  type Snapshot,
-  type SnapshotDetail,
-  type Store,
-  type StoredFile,
-} from './store.js'
+export { compareLists, readList, shownPath, type Entry, type EntryChange, type Group, type StoredConfig, type StoredList } from './machine.js'
+export { parseSnapshots, readMachine, readSnapshotFile, readStore, type Machine, type MachineView, type Snapshot, type Store, type StoredFile, type SystemView } from './store.js'

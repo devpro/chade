@@ -10,7 +10,7 @@ Command line tool and local web interface to get insights on one machine and man
 - Lists every git repository of the machine with its current state and provides common git actions.
 - Measures what takes disk and memory and how to clean it.
 - Shows the technologies of the repositories, and which tools, packages and images have a newer version.
-- Finds the vulnerable and malicious packages and the container images on the disk, and what nothing uses.
+- Finds the vulnerable and malicious packages and the container images on the disk, the security updates the systems have not installed, and what nothing uses.
 
 > [!IMPORTANT]
 > Chade never changes the system, and changes a git repository only when asked in the web interface.
@@ -29,17 +29,18 @@ Command line tool and local web interface to get insights on one machine and man
    npm install --global @devprofr/chade
    ```
 
-2. Create the store and the configuration:
+2. Create the configuration, with a store:
 
    ```bash
    chade init --store ~/system-snapshots
    ```
 
-   `--store` names the folder of the store, a git repository that keeps one commit for each snapshot, in any folder.
+   chade lists the configuration files and the folders of git repositories that it finds on the machine, and asks to add them to the configuration.
+   `--store` is optional, and names the folder of the store, a git repository that keeps one commit for each snapshot, in any folder.
    chade creates the repository, or uses a folder in a repository that exists.
-   It then lists the configuration files and the folders of git repositories that it finds on the machine, and asks to add them to the configuration.
+   Only `chade snapshot` needs the store, and `chade config set store <path>` adds one later.
 
-3. Take the first snapshot, then open the web interface:
+3. Take the first snapshot, when there is a store, then open the web interface:
 
    ```bash
    chade snapshot

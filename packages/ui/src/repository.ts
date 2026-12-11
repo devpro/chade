@@ -1,5 +1,5 @@
 import type { Branch, Check, Commit, Detail, Diff, FileChange, FilePatch, LastCommit, Tag } from '@chade/daemon'
-import { aboutSection, readUpdates } from './about.js'
+import { aboutSection, readAbout } from './about.js'
 import { address, get, post } from './api.js'
 import { copyHash, element, node, svg } from './dom.js'
 import { counts, diffLines, fileHead, fileItems, label, resizable, resizableSide, statusOf } from './files.js'
@@ -823,12 +823,9 @@ export const repository = {
     }
     render(detail)
     void loadChecks(system, path)
-    void readUpdates()
-      .then(() => {
-        if (detail === loaded) renderBranches(loaded)
-      })
-      // The page shows without the updates when their read fails.
-      .catch(() => undefined)
+    void readAbout().then(() => {
+      if (detail === loaded) renderBranches(loaded)
+    })
     return detail
   },
 }

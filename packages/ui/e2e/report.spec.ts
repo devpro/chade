@@ -40,8 +40,12 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   await report.showSystem('wsl-ubuntu')
   await expect(report.titles).toHaveText(['Memory', 'Docker', 'Journal', 'Repositories'])
   await expect(report.summary).toHaveText('1 section with something to clean')
-  await expect(report.card('Docker').advice).toHaveText('31.0 GB of images are unused, and removed with:')
-  await expect(report.card('Docker').commands).toHaveText(['docker image prune -a --filter until=168h -f'])
+  await expect(report.card('Docker').advice).toHaveText([
+    '22.5 GB of untagged images, left by rebuilds, are unused, and removed with:',
+    '8.5 GB of tagged images are unused and older than a week, and removed with:',
+  ])
+  await expect(report.card('Docker').commands).toHaveText(['docker image prune -f', 'docker image prune -a --filter until=168h -f'])
+  await expect(report.card('Docker').guide).toHaveAttribute('href', '#docs?name=cleanup&at=docker-data')
   const memory = report.card('Memory')
   await expect(memory.card).not.toHaveClass(/todo/)
   // A short value sits where a size would, and a long one under its label.

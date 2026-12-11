@@ -1,6 +1,6 @@
 // The scan module alone, as the rest of the daemon is for Node and not for the page.
-import { packagesOf, SEVERITIES, type Finding, type PackageFindings, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from '@chade/daemon/scan'
-import { get, post } from './api.js'
+import { packagesOf, SEVERITIES, WINDOWS_UPDATE, type Finding, type PackageFindings, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from '@chade/daemon/scan'
+import { get, keepAddress, post, route } from './api.js'
 import { docsAddress } from './docs.js'
 import { commandLine, element, node } from './dom.js'
 import { bytes } from './format.js'
@@ -21,8 +21,9 @@ const LEVELS: Level[] = ['malicious', ...SEVERITIES]
 const TONES: Record<Level, string> = { malicious: 'bad', critical: 'bad', high: 'warn', medium: 'info', low: 'quiet', unknown: 'quiet' }
 // The kind of a place is its tab, so a place never repeats it.
 const KINDS: { kind: PlaceKind; name: string; title: string }[] = [
+  { kind: 'system', name: 'System', title: 'The security updates that the systems have not installed: Windows Update, apt' },
   { kind: 'repository', name: 'Repositories', title: 'Installed in a repository: node_modules, .terraform, .venv, restored .NET projects' },
-  { kind: 'machine', name: 'Installed', title: 'Installed for the user: global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries' },
+  { kind: 'machine', name: 'Installed', title: 'Installed for the user: global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, .NET runtimes' },
   { kind: 'cache', name: 'Caches', title: 'The npx cache, the NuGet cache, the Terraform plugin cache' },
   { kind: 'image', name: 'Images', title: 'The container images Docker holds' },
 ]
@@ -35,6 +36,8 @@ let tab: Tab | undefined
 let levels = new Set<Level>(LEVELS)
 let unusedOnly = false
 let filter = ''
+// names the one repository shown, which the page of a repository links to, and a click lets go
+let only: string | undefined
 // The places left open stay open as the filters change.
 const opened = new Set<string>()
 
@@ -48,10 +51,16 @@ function badge(text: string, tone: string, title = ''): HTMLElement {
   return created
 }
 
-// The advisory on OSV, which has a page for the identifiers trivy gives as well.
-function advisory(id: string): HTMLElement {
+// links an advisory to OSV, which has a page for the identifiers trivy gives as well, and an update of Windows to Microsoft, which OSV does not know
+function advisoryUrl(id: string, finding: Finding): string {
+  if (finding.ecosystem === WINDOWS_UPDATE && /^KB\d+$/.test(id)) return `https://support.microsoft.com/help/${id.slice(2)}`
+  if (finding.ecosystem === WINDOWS_UPDATE) return `https://msrc.microsoft.com/update-guide/vulnerability/${encodeURIComponent(id)}`
+  return `https://osv.dev/vulnerability/${encodeURIComponent(id)}`
+}
+
+function advisory(id: string, finding: Finding): HTMLElement {
   const link = node('a', id, 'advisory') as HTMLAnchorElement
-  link.href = `https://osv.dev/vulnerability/${encodeURIComponent(id)}`
+  link.href = advisoryUrl(id, finding)
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
   return link
@@ -93,9 +102,11 @@ function shownFindings(place: Place): Finding[] {
   return textFindings(place).filter((finding) => levels.has(levelOf(finding)))
 }
 
-// The places of a tab before the levels, which the counts of the levels are taken from.
+// gives the places of a tab before the levels, which the counts of the levels are taken from
 function inScope(scan: Scan, kind: PlaceKind): Place[] {
-  return scan.places.filter((place) => place.kind === kind && (system === undefined || place.system === system) && (!unusedOnly || place.unused))
+  return scan.places.filter(
+    (place) => place.kind === kind && (system === undefined || place.system === system) && (only === undefined || place.repository === only) && (!unusedOnly || place.unused),
+  )
 }
 
 // A place shows with a finding of the chosen levels, or, every level chosen, with a note such as an operating system past its end of life.
@@ -117,6 +128,8 @@ function levelBadges(findings: Finding[]): HTMLElement[] {
 function fixText(group: PackageFindings): string {
   if (group.findings.some((finding) => finding.malicious)) return 'remove it'
   if (!group.fixed) return 'no fix yet'
+  // installs an update of Windows, which replaces no version of a package
+  if (/^KB\d+$/.test(group.fixed)) return `install ${group.fixed}`
   return group.unfixed > 0 ? `update to ${group.fixed}, ${group.unfixed} without fix` : `update to ${group.fixed}`
 }
 
@@ -134,7 +147,9 @@ function packageRow(group: PackageFindings, place: Place): HTMLElement {
     if (mixed) line.append(node('span', levelOf(finding), `level-text ${TONES[levelOf(finding)]}`))
     const summary = node('span', finding.summary, 'summary')
     summary.title = finding.summary
-    line.append(advisory(finding.ids[0]), summary)
+    // apt names no advisory, only the pocket of the update
+    if (finding.ids.length > 0) line.append(advisory(finding.ids[0], finding))
+    line.append(summary)
     // A finding some scanners missed is named with those that saw it, as one alone is often an advisory the others do not know yet.
     if (place.tools.some((tool) => !finding.tools.includes(tool))) {
       const tools = node('span', `only ${finding.tools.join(', ')}`, 'tools')
@@ -143,7 +158,7 @@ function packageRow(group: PackageFindings, place: Place): HTMLElement {
     }
     advisories.append(line)
   }
-  row.append(level, node('td', `${group.package} ${group.version}`, 'package'), fix, advisories)
+  row.append(level, node('td', `${group.package} ${group.version}`.trim(), 'package'), fix, advisories)
   return row
 }
 
@@ -220,7 +235,7 @@ function maliciousAlert(scan: Scan): HTMLElement[] {
   for (const { place, finding } of found) {
     const item = node('li')
     const where = showsSystem(scan) ? `${place.label}, ${place.system}` : place.label
-    item.append(node('span', `${finding.package} ${finding.version}`, 'package'), advisory(finding.ids[0]), node('span', `in ${where}`, 'place-label'))
+    item.append(node('span', `${finding.package} ${finding.version}`, 'package'), advisory(finding.ids[0], finding), node('span', `in ${where}`, 'place-label'))
     list.append(item)
   }
   alert.append(list)
@@ -279,6 +294,9 @@ function toggles(scan: Scan, kind: Tab): HTMLElement[] {
     group.setAttribute('aria-label', 'System')
     group.append(...[undefined, ...systems].map((name) => toggle(name ?? 'All systems', system === name, name ? `Only ${name}` : 'Every system of the machine', () => (system = name), 'segment')))
     groups.push(group)
+  }
+  if (only !== undefined && kind !== 'scanners') {
+    groups.push(toggle(`${only.split(/[\\/]/).findLast(Boolean)} ✕`, true, `Only what ${only} installed: a click shows every place`, () => (only = undefined), 'chip quiet'))
   }
   if (kind === 'scanners') return groups
   const counts = levelCounts(inScope(scan, kind).flatMap(textFindings))
@@ -352,6 +370,8 @@ function stateText(): string {
 }
 
 function render(): void {
+  // keeps the repository in the address, so that a reload shows the same, and never changes the address of a page that a scan ends on
+  if (route().get('page') === 'security') keepAddress({ page: 'security', system: only === undefined ? undefined : system, repository: only })
   const state = element('security-state')
   state.textContent = stateText()
   state.classList.toggle('measuring', scanning)
@@ -412,7 +432,13 @@ export const securityPage = {
     read = undefined
   },
   age: (): string | undefined => (scanning ? 'Scanning…' : undefined),
-  async show(): Promise<Read> {
+  async show(params: URLSearchParams): Promise<Read> {
+    // opens on the places of the repository that the address names, which are all on the tab of the repositories, and stays there when let go
+    only = params.get('repository') ?? undefined
+    if (only !== undefined) {
+      system = params.get('system') ?? undefined
+      tab = 'repository'
+    }
     read ??= dated(await get<Read>('scan'))
     render()
     return read

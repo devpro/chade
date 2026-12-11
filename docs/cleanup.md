@@ -59,6 +59,28 @@ sudo microk8s stop
 
 `sudo microk8s start` brings MicroK8s back when needed.
 
+## Docker data
+
+`docker system df` counts the build cache that holds layers of images twice: in the images and in the build cache.
+The report gives this shared cache, and the size **on disk** counts it once.
+The shared cache is freed only once the images that hold its layers are removed.
+
+Each kind of unused data has its own command, and the report gives the one for each kind above 5 GB:
+
+Unused data                             | Command                                          | What stays
+----------------------------------------|--------------------------------------------------|-------------------------------------------
+Untagged images, left by each rebuild   | `docker image prune -f`                          | Images a container uses
+Tagged images older than a week         | `docker image prune -a --filter until=168h -f`   | Images a container uses, and recent images
+Build cache unused for a week           | `docker builder prune -a -f --filter until=168h` | Cache shared with images, and recent cache
+Images that only stopped containers use | `docker container rm <names>`                    | Volumes of the containers
+Anonymous volumes no container uses     | `docker volume prune -f`                         | Named volumes
+Named volumes no container uses         | `docker volume rm <names>`                       | Other volumes
+
+A rebuild of a project leaves the image it replaced untagged, and the filter of a week keeps it, so `docker image prune -f` removes it at any age.
+`docker builder prune` without `-a` removes only dangling cache.
+No image prune removes an image that a container uses, even a stopped one, so the report names the stopped containers that keep images.
+The report names the unused named volumes, as their data may still be wanted.
+
 ## Docker build cache cap
 
 Docker 29 collects nothing below 750 GiB of build cache, so the cap is set in `/etc/docker/daemon.json`:
@@ -81,13 +103,15 @@ One weekly timer removes the unused Docker data and trims the disk:
 ```bash
 sudo tee /etc/systemd/system/docker-prune.service >/dev/null <<'EOF'
 [Unit]
-Description=Remove unused Docker images and volumes, and trim the disk
+Description=Remove unused Docker images, build cache and volumes, and trim the disk
 After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
+ExecStart=/usr/bin/docker image prune -f
 ExecStart=/usr/bin/docker image prune -a --filter until=168h -f
+ExecStart=/usr/bin/docker builder prune -a -f --filter until=168h
 ExecStart=/usr/bin/docker volume prune -f
 ExecStart=/sbin/fstrim -av
 EOF
@@ -110,7 +134,9 @@ systemctl list-timers docker-prune.timer
 ```
 
 `Persistent=true` runs a week missed while WSL was shut down at its next start.
+`docker image prune -f` removes the untagged images, which each rebuild leaves, at any age.
 `docker image prune -a --filter until=168h` removes the images no container uses and older than a week.
+`docker builder prune -a -f --filter until=168h` removes the build cache unused for a week, once the images that share it are gone.
 `docker volume prune -f` removes anonymous volumes only, so named volumes stay.
 
 A first run frees what is already there:

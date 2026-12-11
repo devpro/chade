@@ -1,0 +1,314 @@
+{
+ "DocumentTitle": {
+  "Value": "December 2026 Security Updates"
+ },
+ "Vulnerability": [
+  {
+   "CVE": "CVE-2026-142748",
+   "Title": {
+    "Value": ".NET Framework Remote Code Execution Vulnerability"
+   },
+   "Threats": [
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Critical"
+     },
+     "ProductID": [
+      "12079-21989"
+     ]
+    }
+   ],
+   "CVSSScoreSets": [
+    {
+     "BaseScore": 9.8,
+     "ProductID": [
+      "12079-21989"
+     ]
+    }
+   ],
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5137299"
+     },
+     "Type": 2,
+     "ProductID": [
+      "12079-21989"
+     ],
+     "SubType": "Security Update"
+    }
+   ]
+  },
+  {
+   "CVE": "CVE-2026-103566",
+   "Title": {
+    "Value": "Windows Hyper-V Elevation of Privilege Vulnerability"
+   },
+   "Threats": [
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "12389"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "12390"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "20437"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "20438"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "21945"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "21946"
+     ]
+    }
+   ],
+   "CVSSScoreSets": [
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "12389"
+     ]
+    },
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "12390"
+     ]
+    },
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "20437"
+     ]
+    },
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "20438"
+     ]
+    },
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "21945"
+     ]
+    },
+    {
+     "BaseScore": 8.2,
+     "ProductID": [
+      "21946"
+     ]
+    }
+   ],
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update"
+    },
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update"
+    },
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "21945",
+      "21946"
+     ],
+     "SubType": "Security Update"
+    }
+   ]
+  },
+  {
+   "CVE": "CVE-2026-105576",
+   "Title": {
+    "Value": "Windows CNG Key Isolation Service Information Disclosure Vulnerability"
+   },
+   "Threats": [
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "12389"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "12390"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "20437"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "20438"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "21945"
+     ]
+    },
+    {
+     "Type": 3,
+     "Description": {
+      "Value": "Important"
+     },
+     "ProductID": [
+      "21946"
+     ]
+    }
+   ],
+   "CVSSScoreSets": [
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "12389"
+     ]
+    },
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "12390"
+     ]
+    },
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "20437"
+     ]
+    },
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "20438"
+     ]
+    },
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "21945"
+     ]
+    },
+    {
+     "BaseScore": 4.7,
+     "ProductID": [
+      "21946"
+     ]
+    }
+   ],
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update"
+    },
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update"
+    },
+    {
+     "Description": {
+      "Value": "5135566"
+     },
+     "Type": 2,
+     "ProductID": [
+      "21945",
+      "21946"
+     ],
+     "SubType": "Security Update"
+    }
+   ]
+  }
+ ]
+}

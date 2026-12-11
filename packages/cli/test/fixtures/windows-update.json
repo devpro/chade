@@ -1,0 +1,73 @@
+[
+  {
+    "Title": "2026-12 .NET 10.0.16 Security Update for x64 Client (KB5137383)",
+    "KB": [
+      "5137383"
+    ],
+    "Severity": "Important",
+    "CVEs": [
+      "CVE-2026-133284",
+      "CVE-2026-133298",
+      "CVE-2026-133302"
+    ],
+    "Categories": [
+      ".NET 10.0",
+      "Security Updates"
+    ],
+    "Date": "2026-12-08T00:00:00.0000000"
+  },
+  {
+    "Title": "Windows Malicious Software Removal Tool x64 - v5.148 (KB890830)",
+    "KB": [
+      "890830"
+    ],
+    "Severity": null,
+    "CVEs": [],
+    "Categories": [
+      "EU Browser Choice Update-For Europe Only",
+      "Update Rollups",
+      "Windows 10",
+      "Windows 10 LTSB",
+      "Windows 10, version 1903 and later",
+      "Windows 11"
+    ],
+    "Date": "2026-12-08T00:00:00.0000000"
+  },
+  {
+    "Title": "Security Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.465.16.0) - Current Channel (Broad)",
+    "KB": [
+      "2267602"
+    ],
+    "Severity": null,
+    "CVEs": [],
+    "Categories": [
+      "Definition Updates",
+      "Microsoft Defender Antivirus"
+    ],
+    "Date": "2026-12-09T00:00:00.0000000"
+  },
+  {
+    "Title": "2026-12 .NET Framework Security Update (KB5137299)",
+    "KB": [
+      "5137299"
+    ],
+    "Severity": null,
+    "CVEs": [],
+    "Categories": [
+      "Security Updates"
+    ],
+    "Date": "2026-12-08T00:00:00.0000000"
+  },
+  {
+    "Title": "2026-12 Security Update (KB5135566) (26300.10248)",
+    "KB": [
+      "5135566"
+    ],
+    "Severity": null,
+    "CVEs": [],
+    "Categories": [
+      "Security Updates"
+    ],
+    "Date": "2026-12-08T00:00:00.0000000"
+  }
+]

@@ -180,21 +180,32 @@ function snapshot(subject: string): void {
 }
 mkdirSync(store, { recursive: true })
 git(notes, 'init', '--quiet', '--initial-branch=main')
+// The packages of a machine at work, more than a list shows at first.
+const APT = ['ansible', 'apt-transport-https', 'azure-cli', 'build-essential', 'ca-certificates', 'containerd.io', 'curl', 'docker-ce', 'git', 'gnupg', 'htop', 'make', 'nodejs', 'unzip', 'vim']
 stored('E2E-PC/wsl-ubuntu/files/etc/wsl.conf', '[boot]\nsystemd=true\n')
 stored('E2E-PC/wsl-ubuntu/files/etc/docker/daemon.json', '{\n  "log-driver": "local"\n}\n')
-stored('E2E-PC/wsl-ubuntu/inventories/apt-manual.txt', 'curl\ngit\nvim\n')
+stored('E2E-PC/wsl-ubuntu/files/home/e2e/.bashrc', 'export EDITOR=vim\n')
+stored('E2E-PC/wsl-ubuntu/inventories/apt-manual.txt', `${APT.join('\n')}\n`)
+stored('E2E-PC/wsl-ubuntu/inventories/npm-global.txt', 'npm@10.9.0\ntypescript@5.6.3\n')
+stored('E2E-PC/wsl-ubuntu/inventories/vscode-extensions.txt', 'editorconfig.editorconfig@0.18.2\nms-vscode-remote.remote-wsl@0.99.0\n')
+stored('E2E-PC/wsl-ubuntu/inventories/systemd-services.txt', 'containerd.service\ndocker.service\nssh.service\n')
+stored('E2E-PC/wsl-ubuntu/inventories/git-config.txt', 'user.name=E2E Tester\nuser.email=e2e@example.test\ninit.defaultbranch=main\n')
+stored('E2E-PC/wsl-ubuntu/inventories/git-repos.txt', '~/repos/clean\torigin\tgit@github.com:e2e/clean.git\n~/repos/scratch\t-\n')
+stored('E2E-PC/wsl-ubuntu/inventories/crontab.txt', '')
 stored('E2E-PC/windows/files/C/Users/e2e/.wslconfig', '[wsl2]\nmemory=8GB\n')
-stored('E2E-PC/windows/inventories/winget.json', '{\n  "Packages": ["Git.Git"]\n}\n')
+stored('E2E-PC/windows/inventories/winget.json', `${JSON.stringify({ Sources: [{ Packages: [{ PackageIdentifier: 'Git.Git' }, { PackageIdentifier: 'Microsoft.VisualStudioCode' }] }] }, null, 2)}\n`)
+stored('E2E-PC/windows/inventories/wsl-distros.txt', 'Ubuntu\n')
 snapshot('E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-09 08:30')
 stored('OLD-LAPTOP/linux/files/etc/hostname', 'old-laptop\n')
 stored('OLD-LAPTOP/linux/files/icon.bin', Buffer.from([0x89, 0x50, 0x00, 0x01]))
 snapshot('OLD-LAPTOP: snapshot of linux, 2026-11-09 19:00')
-stored('E2E-PC/wsl-ubuntu/inventories/apt-manual.txt', 'curl\ngit\njq\nvim\n')
+stored('E2E-PC/wsl-ubuntu/inventories/apt-manual.txt', `${[...APT, 'jq'].sort().join('\n')}\n`)
 stored('E2E-PC/windows/files/C/Users/e2e/.wslconfig', '[wsl2]\nmemory=12GB\nswap=0\n')
 snapshot('E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-10 18:12')
 stored('E2E-PC/wsl-ubuntu/files/etc/docker/daemon.json', undefined)
 stored('E2E-PC/wsl-ubuntu/files/etc/wsl.conf', '[boot]\nsystemd=true\n\n[interop]\nappendWindowsPath=false\n')
-stored('E2E-PC/wsl-ubuntu/inventories/snap.txt', 'core22 20260101\n')
+stored('E2E-PC/wsl-ubuntu/inventories/snap.txt', 'Name    Version   Rev   Tracking       Publisher   Notes\ncore22  20260101  1748  latest/stable  canonical** base\n')
+stored('E2E-PC/wsl-ubuntu/inventories/npm-global.txt', 'npm@11.0.0\ntsx@4.20.0\n')
 snapshot('E2E-PC: snapshot of windows, wsl-ubuntu, 2026-11-11 09:00')
 
 const roots: Root[] = ['windows', 'wsl-ubuntu', 'sandbox', 'missing'].map((system) => ({
@@ -269,11 +280,17 @@ const report = async (): Promise<Report> => {
         title: 'Docker',
         measures: [
           { label: 'Images', bytes: 48_200_000_000, detail: '31.0 GB unused' },
-          { label: 'Build cache', bytes: 9_100_000_000, detail: '9.1 GB unused' },
+          { label: 'Build cache', bytes: 9_100_000_000, detail: '9.1 GB unused, 6.5 GB shared with images' },
           { label: 'Volumes', bytes: 1_200_000_000 },
+          { label: 'on disk', bytes: 52_000_000_000 },
         ],
-        hints: ['31.0 GB of images are unused, and removed with:', '  docker image prune -a --filter until=168h -f'],
-        guide: 'docker',
+        hints: [
+          '22.5 GB of untagged images, left by rebuilds, are unused, and removed with:',
+          '  docker image prune -f',
+          '8.5 GB of tagged images are unused and older than a week, and removed with:',
+          '  docker image prune -a --filter until=168h -f',
+        ],
+        guide: 'docker-data',
       },
       { system: 'wsl-ubuntu', title: 'Journal', measures: [{ label: 'systemd journal', bytes: 839_500_000 }], hints: [] },
       {
@@ -338,6 +355,7 @@ const finding = (ecosystem: string, name: string, version: string, id: string, s
   malicious: id.startsWith('MAL-'),
   tools,
 })
+const windowsFix = (title: string, kb: string) => ({ ecosystem: 'Windows Update', package: title, version: '', fixed: `KB${kb}`, malicious: false, tools: ['Windows Update'] })
 const scanned: Scan = {
   machine: 'E2E-PC',
   date: new Date(Date.now() - 2 * 3600_000).toISOString(),
@@ -347,6 +365,8 @@ const scanned: Scan = {
       kind: 'repository',
       label: '~/repos/portal/node_modules',
       path: '/home/e2e/repos/portal/node_modules',
+      // names a repository of the run, so that its page links to these findings
+      repository: join(root, 'wsl-ubuntu', 'clean'),
       packages: 371,
       notes: [],
       tools: ALL,
@@ -406,6 +426,31 @@ const scanned: Scan = {
       tools: ['osv-scanner', 'trivy'],
       findings: [finding('npm', 'tar', '7.5.10', 'GHSA-23hp-3jrh-7fpw', 'critical', 'node-tar: Decompression/parse DoS via unlimited input', '7.5.19')],
     },
+    // gives the security updates of Windows Update and apt, each CVE of an update a finding fixed by installing it
+    {
+      system: 'windows',
+      kind: 'system',
+      label: 'Windows Update',
+      path: 'Windows Update',
+      packages: 0,
+      notes: [],
+      tools: ['Windows Update'],
+      findings: [
+        { ...windowsFix('2026-12 .NET Framework Security Update', '5137299'), ids: ['CVE-2026-142748', 'KB5137299'], summary: '.NET Framework Remote Code Execution Vulnerability', severity: 'critical' as const },
+        { ...windowsFix('2026-12 Security Update (26300.10248)', '5135566'), ids: ['CVE-2026-103566', 'KB5135566'], summary: 'Windows Hyper-V Elevation of Privilege Vulnerability', severity: 'high' as const },
+        { ...windowsFix('2026-12 Security Update (26300.10248)', '5135566'), ids: ['CVE-2026-105576', 'KB5135566'], summary: 'Windows CNG Key Isolation Service Information Disclosure Vulnerability', severity: 'medium' as const },
+      ],
+    },
+    {
+      system: 'wsl-ubuntu',
+      kind: 'system',
+      label: 'apt',
+      path: 'apt',
+      packages: 0,
+      notes: ['the package lists are 10 days old, so a newer update is not known: sudo apt update reads them again'],
+      tools: ['apt'],
+      findings: [{ ecosystem: 'Ubuntu', package: 'libssl3t64', version: '3.0.13-0ubuntu3.6', ids: [], summary: 'A security update of noble-security', severity: 'unknown', fixed: '3.0.13-0ubuntu3.7', malicious: false, tools: ['apt'] }],
+    },
   ],
   tools: [
     ...ALL.map((tool, index) => ({ system: 'wsl-ubuntu', part: 'packages' as const, tool, version: ['2.7.1', '0.76.2', '0.122.1'][index] })),
@@ -413,6 +458,9 @@ const scanned: Scan = {
     { system: 'windows', part: 'packages', tool: 'osv-scanner', version: '2.7.0' },
     { system: 'windows', part: 'packages', tool: 'trivy', version: '0.76.2' },
     { system: 'windows', part: 'packages', tool: 'grype', problem: 'not installed' },
+    { system: 'wsl-ubuntu', part: 'updates', tool: 'apt' },
+    { system: 'windows', part: 'updates', tool: 'Windows Update' },
+    { system: 'windows', part: 'updates', tool: 'MSRC' },
   ],
   skipped: [{ system: 'windows', part: 'images', reason: 'none of osv-scanner, trivy, grype is installed on Windows', guide: 'installing-the-scanners' }],
 }

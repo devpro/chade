@@ -98,6 +98,8 @@ History  | Commits of every branch and tag from the newest, drawn as a graph, ea
 Changes  | Message, author and date of the commit chosen, and the list of the files it changed
 
 - Under the tags come the technologies of the repository, and the link to its [updates](#updates), amber when one fixes a known vulnerability.
+- Then comes the link to the findings of the last [scan](#security) in what the repository installed, red for a malicious package or a critical finding, amber for a high one.
+  The Security page then shows the places of this repository alone, until its chip is clicked.
 - A branch or a tag chooses the commit it points at, and scrolls the history to it, reading older commits when it is not among those listed.
 - The tags start closed under their heading, which gives their count, and once opened show the 20 newest, then all of them on demand.
 - `⊘` beside a branch hides it: the history leaves out the commits no other branch, tag or HEAD reaches, the branch stays listed and marked hidden, and `◉` shows it again.
@@ -177,20 +179,40 @@ IstarCI runs on Linux and WSL alone, so chade on Windows without WSL shows none 
 
 ## Store
 
-Store opens the store of the configuration, laid out as the page of a repository.
+Store shows what the last snapshot of a machine holds, a tile for each kind of thing, and a view of each in place of the tiles.
 
-Part      | Content
-----------|------------------------------------------------------------------------------------------------------------------
-Machines  | Machine folders of the store, each with its systems and the number of its snapshots, the one of the server marked
-Snapshots | Commits that changed the folder of the machine chosen, from the newest
-Snapshot  | Message, author and date of the snapshot chosen, then its changes or its files, under the system they belong to
+Part  | Content
+------|-----------------------------------------------------------------------------------------------------------------------------
+Head  | The machine, the choice of its system, the age of its last snapshot, What changed, History, and the search
+Tiles | One value and one sentence for each kind of thing the system holds, with what the last snapshot changed of it
+View  | The entries of the tile chosen, a tab for each of its lists, what the last snapshot changed, what the search finds, or one file
 
-- The page opens on the machine the server runs on, and on its last snapshot.
-- Changes lists what the snapshot changed since the one before on the same machine, the first snapshot adding every file.
-- Files lists every file the machine had at the snapshot, and a file opens its content.
-- What is long is shown in steps, as on the page of a repository.
-- When the repository of the store is under `repos`, a link opens its page, where a snapshot is pushed from.
-- The 300 last snapshots of a machine are listed, and a button at their end shows 300 older ones.
+- The page opens on the machine the server runs on, and on the system chosen last on another page.
+  A store with more than one machine shows a tab for each.
+- Without a store in the configuration, the page names `chade config set store <path>`, which sets one.
+- The tiles are read from the snapshot:
+
+  Tile                | Read from
+  --------------------|----------------------------------------------------------------------------------------------
+  Packages            | `apt-manual`, `snap`, `winget`, `npm-global`, `dotnet-tools`
+  VS Code extensions  | `vscode-extensions`
+  Configuration files | `files` of the configuration, each named by its path on its system, under its folder
+  Services and jobs   | `systemd-services`, `systemd-user-services`, `crontab`, `scheduled-tasks`
+  Git                 | `git-config`, its user named on the tile, and the folders of `repos`, each repository under its folder
+  WSL distributions   | `wsl-distros`
+  Puppet              | the data of [provisioning](provisioning.md), and the report of its last run
+  Another inventory   | its lines, under its name
+
+- An entry reads as people name it: a WinGet package or an extension by its name with its publisher under it, a repository under its folder with the forge and the owner of its remote.
+  Settings read as keys and their whole values.
+- What the last snapshot changed is said by entry: a package added, removed or updated from one version to another, a file added, removed or changed.
+  The first snapshot of a machine adds everything it holds.
+- A list with no entry takes no tile, and is named under the tiles.
+- The search finds the entries and the files whose name or value holds its text, on every tile.
+- A configuration file, a changed file, and View the file of a list open the file as the snapshot holds it.
+  Escape and the link above the title go back one step, to the list, then to the tiles.
+- When the repository of the store is under `repos`, History opens the last snapshot on its page, where the history of the snapshots is.
+- What changed is greyed out when the last snapshot changed nothing on the system.
 
 The page changes nothing: a snapshot is taken in a terminal, with `chade snapshot`.
 
@@ -211,8 +233,9 @@ Security shows the last scan `chade scan` saved, which [packages and images](sca
 
 Tab          | Content
 -------------|-----------------------------------------------------------------------------
-Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`
-Installed    | What is installed for the user, global packages, each Node.js of nvm, tools
+System       | The security updates the systems have not installed, Windows Update and apt
+Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project
+Installed    | What is installed for the user, global packages, each Node.js of nvm, tools, and the .NET runtimes
 Caches       | The npx, NuGet and Terraform caches
 Images       | The container images
 Scanners     | The scanners of each system with their versions, and the parts skipped, why

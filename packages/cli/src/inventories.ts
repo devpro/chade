@@ -160,12 +160,15 @@ export function systemdUnits(text: string): string {
     .join('\n')
 }
 
-// The tasks Windows ships live under \Microsoft\, and the next run time changes on every call, so only the names of the others are kept.
+// The tasks Windows ships live under \Microsoft\ and \SoftLanding\, the second ones made anew under new names,
+// and the next run time changes on every call, so only the names of the others are kept.
+const WINDOWS_TASKS = ['\\Microsoft\\', '\\SoftLanding\\']
+
 export function scheduledTasks(csv: string): string {
   const names = csv
     .split(/\r?\n/)
     .map((line) => /^"([^"]*)"/.exec(line)?.[1])
-    .filter((name): name is string => !!name && !name.startsWith('\\Microsoft\\'))
+    .filter((name): name is string => !!name && !WINDOWS_TASKS.some((folder) => name.startsWith(folder)))
   return [...new Set(names)].sort().join('\n')
 }
 

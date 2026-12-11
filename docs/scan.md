@@ -1,7 +1,7 @@
 # Packages and images
 
-`chade scan` reads what is installed on the disk, packages and container images, and changes nothing.
-It reports the packages that are malicious or have a known vulnerability, and what nothing uses, with the command that removes it.
+`chade scan` reads what is installed on the disk, packages and container images, and the security updates that the systems have not installed, and changes nothing.
+It reports the packages that are malicious or have a known vulnerability, the updates that fix one, and what nothing uses, with the command that removes it.
 
 The scan reads what an install left, never the code: the lock files and manifests of a repository are the code of its commits, which IstarCI reads.
 Only the disk as it is now is read, never the history of a repository.
@@ -17,6 +17,7 @@ Each system of the machine is read by its own tools, Windows and the distributio
 Place                     | What is read                                                                                                                              | Unused when
 --------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------
 Installed for the user    | Global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, those of `/usr/local/bin` and `~/.local/bin` included | A Node.js of nvm on Linux is neither the default nor the one running chade
+.NET runtime              | Each runtime of each dotnet folder, `~/.dotnet`, those of Microsoft and of the distribution, `/usr/lib/dotnet` for example                | Never
 Installed in a repository | `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project, under the `repos` of each system         | Nothing happened in the repository for 30 days, see below
 Cache                     | The npx cache, the NuGet cache, the Terraform plugin cache                                                                                | Always for npx and NuGet, which their tool fills again
 Container image           | Every image Docker holds                                                                                                                  | No container, running or stopped, was created from it
@@ -39,6 +40,7 @@ Option       | Effect
 `--json`     | Prints the scan as JSON
 `--packages` | Reads the packages only
 `--images`   | Reads the container images only
+`--updates`  | Reads the security updates the systems have not installed only
 `--offline`  | Downloads no database, and reads those already on the machine
 
 ## Scanners
@@ -50,7 +52,9 @@ trivy       | Reads each place, matches against the database of Aqua            
 grype       | Matches the packages osv-scanner and trivy read against the database of Anchore | Reads each image from Docker           | 0.104.4, 0.122.1
 
 grype reads lock files and not what an install left, `node_modules` giving it nothing, so it is given the packages the two others read, as a CycloneDX list.
-The packages chade lists itself, the NuGet cache and a restored .NET project, go to the three of them, so grype alone still reads those.
+The packages chade lists itself, the NuGet cache, a restored .NET project and the .NET runtimes, go to the three of them, so grype alone still reads those.
+A runtime is listed as the package the advisories of .NET name, `Microsoft.NETCore.App.Runtime.linux-x64` for example, read from its `deps.json`.
+A runtime that a distribution builds, such as `ubuntu.24.04-x64`, has the same source, and is listed under the name of Microsoft, `linux-x64`.
 
 Each scanner names an advisory its own way: a GHSA, the CVE behind it, `UBUNTU-CVE-2026-1` for the CVE of a distribution, `v1.7.30` for the version `1.7.30` of a Go module.
 Two findings are one when they have the package, the version once a leading `v` or `go` is left out, and an identifier or a CVE in common.
@@ -159,6 +163,28 @@ The match of the packages of Ubuntu takes more than 2 GB and some minutes, as it
 
 The temporary files of the images are deleted at the end of the scan, and those of a scan that was killed by a scan of a later day.
 
+## Updates of the systems
+
+The updates of a system are not packages that the scanners read, so the scan asks the system itself.
+
+System  | What is read                                                                       | Level
+--------|------------------------------------------------------------------------------------|--------------------------------------------------------------------
+Windows | The security updates that Windows Update has not installed, with the CVEs they fix | The CVSS score of each CVE, or the level Microsoft gives the update
+Linux   | The packages that apt upgrades from a security pocket, such as `noble-security`    | None, as apt does not give one
+
+Windows Update decides which update applies to the machine, against Microsoft or the server of the organization, as Windows does by itself, and needs no administrator.
+It names no CVE for a cumulative update of Windows or of .NET Framework.
+So each month of the [security update guide](https://msrc.microsoft.com/update-guide) of Microsoft, in its CVRF form, gives the CVEs that each KB fixes.
+The scan downloads the month of each missing update and the month before, about 20 MB each, at each scan, as Microsoft changes them after their release.
+It keeps the CVEs of each KB in `msrc`, beside the configuration, which `--offline` reads.
+Only the name of a month goes to Microsoft.
+
+Each CVE of a missing update is a finding, so the text filter of the Security page finds an update by a CVE it fixes.
+The update is installed by Windows Update, which installs the latest cumulative update, the KB itself or a later one.
+
+chade never runs `apt update`, which needs root, so apt knows only the updates of its last lists, and a note says when they are 7 days old or more.
+apt runs `apt update` itself each day with its timer, and unattended-upgrades installs most security updates on Ubuntu.
+
 ## Unused
 
 A repository's `node_modules`, `.terraform` or `.venv` is unused when the repository has no commit, no change in its working tree,
@@ -179,13 +205,13 @@ The size of an image counts the layers it shares with others, so removing it fre
 ```yaml
 scan:
   unusedDays: 60
-  skip: [images]
+  skip: [images, updates]
 ```
 
 Key          | Content
 -------------|------------------------------------------------------------------------------------------------------------
 `unusedDays` | Days without a commit, a change or an install after which a folder of a repository is unused, 30 by default
-`skip`       | Parts the scan leaves out, `packages` or `images`, which `--packages` and `--images` override
+`skip`       | Parts the scan leaves out, `packages`, `images` or `updates`, which `--packages`, `--images` and `--updates` override
 
 ```bash
 chade config set scan.unusedDays 60
@@ -194,6 +220,8 @@ chade config add scan.skip images
 
 ## Limits
 
+- Only apt is read on Linux, not dnf, zypper or pacman.
+- A Windows several months behind gets the CVEs of the months of the updates it misses, and not those of the cumulative updates these replace.
 - A Go advisory often has no CVSS score, and reads as `unknown` severity.
 - Only Go binaries say what they hold, so another binary is not read.
 - Docker Desktop shares one engine between Windows and WSL, so the images are read once, by Linux.

@@ -167,6 +167,11 @@ export class RepositoryPage extends AppPage {
     return this.page.locator('#branches').getByRole('link', { name: text })
   }
 
+  // finds the link to the findings of the last scan in the repository, by its text
+  findingsLink(text: string): Locator {
+    return this.page.locator('#branches').getByRole('link', { name: text })
+  }
+
   // A button that shows more of a list or of a file, by its text.
   more(text: string): Locator {
     return this.page.getByRole('button', { name: text })
