@@ -419,7 +419,7 @@ async function readAlerts(): Promise<Alert[]> {
   return kept.alerts
 }
 
-const UPDATES_MS = 6 * 3600_000
+const UPDATES_MS = 6 * 3_600_000
 
 // The hourly check reads the updates of the systems only when their last read is some hours old, and a check asked reads them all, as one may just be installed.
 async function check(host: Host, asked: boolean): Promise<Alert[]> {

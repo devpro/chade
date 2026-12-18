@@ -68,15 +68,33 @@ async function readVersion(path: string, versions: Versions): Promise<string | u
 
 const DELETED = ' (deleted)'
 
+interface Process {
+  pid: string
+  path: string
+  // The file was replaced or removed since the start.
+  deleted: boolean
+}
+
 // The processes of the user that run a Node.js, by the file they were started from.
-async function processes(proc: string): Promise<{ pid: string; path: string; deleted: boolean }[]> {
-  const found: { pid: string; path: string; deleted: boolean }[] = []
+async function processes(proc: string): Promise<Process[]> {
+  const found: Process[] = []
   for (const pid of (await readdir(proc).catch(() => [])).filter((name) => /^\d+$/.test(name))) {
     const exe = await readlink(join(proc, pid, 'exe')).catch(() => '')
     const path = exe.endsWith(DELETED) ? exe.slice(0, -DELETED.length) : exe
     if (path.endsWith('/node')) found.push({ pid, path, deleted: exe.endsWith(DELETED) })
   }
   return found
+}
+
+// The Node.js of a process that the search did not find, as it lies elsewhere or was replaced.
+async function startedFrom({ pid, path, deleted }: Process, proc: string, versions: Versions): Promise<Found | undefined> {
+  if (!deleted) {
+    const version = await readVersion(path, versions)
+    return version ? { path, version, running: [] } : undefined
+  }
+  // The link of the process opens the file it runs even once that file is replaced.
+  const version = versionIn(await readFile(join(proc, pid, 'exe')).catch(() => Buffer.alloc(0)))
+  return version ? { path, version, running: [], replaced: true } : undefined
 }
 
 // The Node.js a distribution builds is left to the updates of the distribution, which fixes it without changing its version.
@@ -88,17 +106,12 @@ export async function linuxRuntimes(host: Host, home: string, versions: Versions
     const version = await readVersion(path, versions)
     if (version) found.set(path, { path, version, running: [] })
   }
-  for (const { pid, path, deleted } of await processes(proc)) {
-    const key = deleted ? `${path}${DELETED}` : path
-    let one = found.get(key)
-    if (!one) {
-      // The link of the process opens the file it runs even once that file is replaced.
-      const version = deleted ? versionIn(await readFile(join(proc, pid, 'exe')).catch(() => Buffer.alloc(0))) : await readVersion(path, versions)
-      if (!version) continue
-      one = { path, version, running: [], ...(deleted ? { replaced: true } : {}) }
-      found.set(key, one)
-    }
-    one.running.push(`process ${pid}`)
+  for (const process of await processes(proc)) {
+    const key = process.deleted ? `${process.path}${DELETED}` : process.path
+    const one = found.get(key) ?? (await startedFrom(process, proc, versions))
+    if (!one) continue
+    one.running.push(`process ${process.pid}`)
+    found.set(key, one)
   }
   for (const path of Object.keys(versions)) if (!(await stat(path).catch(() => undefined))) delete versions[path]
   return [...found.values()]
@@ -110,9 +123,10 @@ export async function linuxRuntimes(host: Host, home: string, versions: Versions
 export const WINDOWS_RUNTIMES_SCRIPT = [
   "$ErrorActionPreference = 'SilentlyContinue'",
   '$running = @(Get-Process node | Where-Object { $_.Path } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Path = $_.Path } })',
-  '$globs = @("$env:ProgramFiles\\nodejs\\node.exe", "${env:ProgramFiles(x86)}\\nodejs\\node.exe", "$env:APPDATA\\nvm\\v*\\node.exe", "$env:APPDATA\\fnm\\node-versions\\*\\installation\\node.exe",',
-  '  "$env:LOCALAPPDATA\\Volta\\tools\\image\\node\\*\\node.exe", "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Packages\\OpenJS.NodeJS*\\*\\node.exe", "$env:USERPROFILE\\.nuget\\packages\\microsoft.playwright\\*\\.playwright\\node\\win32_x64\\node.exe")',
-  'if ($env:NVM_HOME) { $globs += "$env:NVM_HOME\\v*\\node.exe" }',
+  // asks for the folder of the 32-bit programs by a call, as its name in braces would be read as a value of the template
+  String.raw`$globs = @("$env:ProgramFiles\nodejs\node.exe", "$([Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))\nodejs\node.exe", "$env:APPDATA\nvm\v*\node.exe", "$env:APPDATA\fnm\node-versions\*\installation\node.exe",`,
+  String.raw`  "$env:LOCALAPPDATA\Volta\tools\image\node\*\node.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\OpenJS.NodeJS*\*\node.exe", "$env:USERPROFILE\.nuget\packages\microsoft.playwright\*\.playwright\node\win32_x64\node.exe")`,
+  String.raw`if ($env:NVM_HOME) { $globs += "$env:NVM_HOME\v*\node.exe" }`,
   '$paths = @(Get-Command node.exe -All -CommandType Application | ForEach-Object { $_.Source }) + @($globs | ForEach-Object { Get-Item -Path $_ } | ForEach-Object { $_.FullName }) + @($running | ForEach-Object { $_.Path })',
   '$files = @($paths | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { [pscustomobject]@{ Path = $_; Version = (Get-Item -LiteralPath $_).VersionInfo.ProductVersion } })',
   'ConvertTo-Json -InputObject ([pscustomobject]@{ Files = $files; Running = $running }) -Depth 3 -Compress',
@@ -131,7 +145,10 @@ export function readWindowsRuntimes(text: string): Found[] {
 async function windowsRuntimes(host: Host): Promise<Found[]> {
   const encoded = Buffer.from(WINDOWS_RUNTIMES_SCRIPT, 'utf16le').toString('base64')
   const result = await host.run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { cwd: host.windows?.cwd(), timeoutMs: 120_000 })
-  if (result.code !== 0) throw new Error(`PowerShell cannot list the Node.js of Windows: ${result.stderr.trim().split('\n')[0] || `exit code ${result.code}`}`)
+  if (result.code !== 0) {
+    const reason = result.stderr.trim().split('\n')[0] || `exit code ${result.code}`
+    throw new Error(`PowerShell cannot list the Node.js of Windows: ${reason}`)
+  }
   return readWindowsRuntimes(result.stdout)
 }
 
@@ -238,8 +255,9 @@ export async function runtimePlaces(host: Host, side: Side, advisories: Advisori
   return found.map((one) => {
     const fixed = fixedBy(one.version, advisories)
     const label = `${labelOf(side, one.path)}${one.replaced ? ', replaced and still running' : ''}`
-    const act = fixed || one.replaced ? (side.windows ? windowsAct(one.path, fixed, winget) : linuxAct(one, fixed)) : {}
-    return place(system, label, one.replaced ? `${one.path}${DELETED}` : one.path, one, advisories, now, act)
+    const act = side.windows ? windowsAct(one.path, fixed, winget) : linuxAct(one, fixed)
+    // A Node.js without a vulnerability needs nothing, unless a process still runs the one it replaced.
+    return place(system, label, one.replaced ? `${one.path}${DELETED}` : one.path, one, advisories, now, fixed || one.replaced ? act : {})
   })
 }
 

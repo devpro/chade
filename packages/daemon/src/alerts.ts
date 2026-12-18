@@ -55,8 +55,10 @@ export function alertReason(place: Place, finding: Finding, exploited: ReadonlyS
   if (finding.malicious) return 'malicious'
   if (PASSIVE.has(place.kind) || (place.cached && !place.running)) return undefined
   const attacked = finding.ids.some((id) => exploited.has(id.toUpperCase()))
-  if (EXPOSED.has(place.kind)) return attacked ? 'exploited' : finding.severity === 'critical' ? 'critical' : undefined
-  return attacked && finding.severity === 'critical' ? 'exploited' : undefined
+  const critical = finding.severity === 'critical'
+  if (!EXPOSED.has(place.kind)) return attacked && critical ? 'exploited' : undefined
+  if (attacked) return 'exploited'
+  return critical ? 'critical' : undefined
 }
 
 // The CVE rather than the identifier of one database, as it is the name the news gives.

@@ -125,8 +125,8 @@ export const inRange = (version: string, range: string): boolean => range.split(
 function fixOf(version: string, patched: string): string | undefined {
   return patched
     .split('||')
-    .map((condition) => /\d+\.\d+\.\d+/.exec(condition)?.[0])
-    .find((fixed) => fixed !== undefined && majorOf(fixed) === majorOf(version))
+    .map((condition) => condition.trim().replace(/^\D+/, ''))
+    .find((fixed) => /^\d+\.\d+\.\d+$/.test(fixed) && majorOf(fixed) === majorOf(version))
 }
 
 function matched(version: string, advisory: NodeAdvisory): { fixed?: string } | undefined {

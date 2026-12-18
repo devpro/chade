@@ -260,45 +260,70 @@ interface Affected {
 // Parts of an advisory that chade does not read.
 const DROPPED = new Set(['references', 'credits', 'upstream', 'related'])
 
-// Keeps of each advisory what it says of the package it was found in, line by line.
-// osv-scanner repeats, for each package, every package of every distribution the advisory affects, hundreds of megabytes for an image,
-// and it indents its JSON, so a list ends at the line indented as the one that opened it.
-export function osvFilter(): (line: string) => string | undefined {
+// A list of an advisory being read, which ends at the line indented as the one that opened it.
+interface Block {
+  indent: string
+  key: string
+  lines: string[]
+  found: Affected[]
+}
+
+const closes = (line: string, text: string): boolean => line === text || line === `${text},`
+
+// Adds a line to a list, and keeps each entry that names the package once it is whole.
+function addLine(block: Block, line: string, name: string): void {
+  if (block.key !== 'affected') return
+  block.lines.push(line)
+  // an entry of the list, one step deeper than the list
+  if (!closes(line, `${block.indent}  }`)) return
+  const entry = JSON.parse(block.lines.join('\n').replace(/,$/, '')) as Affected
+  block.lines = []
+  if (entry.package?.name?.toLowerCase() !== name) return
+  block.found.push({ package: { name: entry.package.name }, ranges: (entry.ranges ?? []).map(({ events }) => ({ events })) })
+}
+
+function openedBy(line: string): Block | undefined {
+  const opened = /^(\s*)"(\w+)": \[$/.exec(line)
+  if (!opened || (opened[2] !== 'affected' && !DROPPED.has(opened[2]))) return undefined
+  return { indent: opened[1], key: opened[2], lines: [], found: [] }
+}
+
+// Gives the name of each package as its lines come, the package being written before its advisories.
+function nameReader(): (line: string) => string {
   let name = ''
   let named = true
-  let block: { indent: string; key: string; lines: string[]; found: Affected[] } | undefined
+  return (line) => {
+    if (/^\s*"package": \{$/.test(line)) named = false
+    const value = named ? undefined : /^\s*"name": (".*"),?$/.exec(line)?.[1]
+    if (value) {
+      name = (JSON.parse(value) as string).toLowerCase()
+      named = true
+    }
+    return name
+  }
+}
+
+// Keeps of each advisory what it says of the package it was found in, line by line.
+// osv-scanner repeats, for each package, every package of every distribution the advisory affects, hundreds of megabytes for an image,
+// and it indents its JSON, so the lines alone tell where a list starts and ends.
+export function osvFilter(): (line: string) => string | undefined {
+  const readName = nameReader()
+  let name = ''
+  let block: Block | undefined
   return (raw) => {
     const line = raw.trimEnd()
-    if (block) {
-      if (line === `${block.indent}]` || line === `${block.indent}],`) {
-        const { indent, key, found } = block
-        block = undefined
-        return `${indent}"${key}": ${JSON.stringify(found)}${line.endsWith(',') ? ',' : ''}`
-      }
-      if (block.key !== 'affected') return undefined
-      block.lines.push(line)
-      // an entry of the list, one step deeper than the list
-      if (line === `${block.indent}  }` || line === `${block.indent}  },`) {
-        const entry = JSON.parse(block.lines.join('\n').replace(/,$/, '')) as Affected
-        block.lines = []
-        if (entry.package?.name?.toLowerCase() === name) block.found.push({ package: { name: entry.package.name }, ranges: (entry.ranges ?? []).map(({ events }) => ({ events })) })
-      }
+    if (!block) {
+      block = openedBy(line)
+      if (block) return undefined
+      name = readName(line)
+      return line
+    }
+    if (!closes(line, `${block.indent}]`)) {
+      addLine(block, line, name)
       return undefined
     }
-    const opened = /^(\s*)"(\w+)": \[$/.exec(line)
-    if (opened && (opened[2] === 'affected' || DROPPED.has(opened[2]))) {
-      block = { indent: opened[1], key: opened[2], lines: [], found: [] }
-      return undefined
-    }
-    // the package comes before its advisories
-    if (/^\s*"package": \{$/.test(line)) named = false
-    else if (!named) {
-      const value = /^\s*"name": (".*"),?$/.exec(line)?.[1]
-      if (value) {
-        name = (JSON.parse(value) as string).toLowerCase()
-        named = true
-      }
-    }
-    return line
+    const { indent, key, found } = block
+    block = undefined
+    return `${indent}"${key}": ${JSON.stringify(found)}${line.endsWith(',') ? ',' : ''}`
   }
 }

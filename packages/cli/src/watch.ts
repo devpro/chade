@@ -47,7 +47,7 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
   const tools: ToolUse[] = []
   const skipped: Skipped[] = []
   const { advisories, problems } = await loadAdvisories(options.fetch ?? fetch, previous?.advisories)
-  options.log?.(`advisories read${[...problems].map(([source, problem]) => `, ${source} ${problem}`).join('')}`)
+  options.log?.(['advisories read', ...[...problems].map(([source, problem]) => `${source} ${problem}`)].join(', '))
   const versions: Versions = { ...previous?.versions }
   const sides = await sidesOf(host, { places, tools, skipped })
   for (const side of sides) {
