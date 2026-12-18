@@ -24,7 +24,7 @@ export interface Finding {
 // names the ecosystem, the place and the tool of the updates of Windows, which the scan writes and the page links to Microsoft
 export const WINDOWS_UPDATE = 'Windows Update'
 
-export type PlaceKind = 'system' | 'machine' | 'repository' | 'cache' | 'image'
+export type PlaceKind = 'system' | 'runtime' | 'machine' | 'repository' | 'cache' | 'image'
 
 // Where packages are installed: a folder of the machine, of a repository or of a cache, or a container image.
 export interface Place {
@@ -44,12 +44,21 @@ export interface Place {
   unused?: { reason: string; command: string }
   // The scanners that read it.
   tools: string[]
+  // The name and the version of a runtime, which is the place itself and not a package in it.
+  version?: string
+  // What runs it now, processes and containers, as an update changes nothing until they start again.
+  running?: string[]
+  // What ends its findings: the command, or what to do when no command is known.
+  command?: string
+  advice?: string
+  // A runtime that lies in a cache, which raises no alert until something runs it.
+  cached?: boolean
 }
 
 // A scanner of one system, with its version, or why it did not run: not installed, or failed.
 export interface ToolUse {
   system: string
-  part: 'packages' | 'images' | 'updates'
+  part: 'packages' | 'images' | 'updates' | 'runtimes'
   tool: string
   version?: string
   problem?: string

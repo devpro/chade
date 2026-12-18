@@ -4,6 +4,8 @@
 
 export const DAY_MS = 24 * 3600 * 1000
 const HOUR_MS = 3600 * 1000
+// Less than the hour between two looks, as a run that ended some seconds after a look would miss the next one.
+export const HOURLY_MS = 50 * 60_000
 // The server answers the page first, and the work of the day comes a minute later.
 const FIRST_MS = 60_000
 
@@ -12,6 +14,8 @@ export interface DailyJob {
   // The date of the last run, saved by the job itself, absent before the first.
   last: () => Promise<string | undefined>
   run: () => Promise<unknown>
+  // The age of the last run that makes the next one due, a day when absent.
+  every?: number
 }
 
 // Runs each job whose last run is a day old or more, one after the other, as the scan and the report each take the machine for a while.
@@ -19,14 +23,15 @@ export async function runDue(jobs: DailyJob[], log: (line: string) => void, now 
   const ran: string[] = []
   for (const job of jobs) {
     const last = await job.last()
-    if (last !== undefined && now - Date.parse(last) < DAY_MS) continue
-    log(`daily ${job.name}: starting`)
+    if (last !== undefined && now - Date.parse(last) < (job.every ?? DAY_MS)) continue
+    const name = `${job.every === undefined ? 'daily' : 'hourly'} ${job.name}`
+    log(`${name}: starting`)
     try {
       await job.run()
       ran.push(job.name)
-      log(`daily ${job.name}: done`)
+      log(`${name}: done`)
     } catch (error) {
-      log(`daily ${job.name}: failed, ${error instanceof Error ? error.message : String(error)}`)
+      log(`${name}: failed, ${error instanceof Error ? error.message : String(error)}`)
     }
   }
   return ran

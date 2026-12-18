@@ -11,7 +11,7 @@ import { NOT_FOUND, type Run } from '../src/exec.js'
 import { grypeListArgs, readGrype } from '../src/grype.js'
 import { parseImages } from '../src/images.js'
 import { matchIds, mergeFindings, packageKey, plainVersion } from '../src/merge.js'
-import { compareVersions, cycloneDx, osvArgs, osvImageArgs, purlOf, readOsvOutput, severityOf } from '../src/osv.js'
+import { compareVersions, cycloneDx, osvArgs, osvFilter, osvImageArgs, purlOf, readOsvOutput, severityOf } from '../src/osv.js'
 import { labelOf, linuxSide, machineTargets, parseProjectAssets, parseRuntimeDeps, removeCommand, repositoryTargets, resolveNvm, unusedReason } from '../src/places.js'
 import { security } from '../src/report.js'
 import { readScan, renderScan, saveScan, scan, sizeScript } from '../src/scan.js'
@@ -494,4 +494,27 @@ test('the scan settings are a number of days and the parts to leave out', () => 
   assert.throws(() => parseConfig('store: /s\nscan:\n  unusedDays: 0\n', '/h'), /scan.unusedDays is a whole number/)
   assert.throws(() => parseConfig('store: /s\nscan:\n  skip: [caches]\n', '/h'), /caches is not one of packages, images, updates/)
   assert.throws(() => parseConfig('store: /s\nscan:\n  days: 3\n', '/h'), /scan has an unknown key days/)
+})
+
+test('the fix of a package is the first version above the one installed, whatever the order a scanner gives', () => {
+  const trivy = (version: string) => readTrivy(JSON.stringify({ Results: [{ Type: 'node-pkg', Vulnerabilities: [{ VulnerabilityID: 'CVE-2025-55182', PkgName: 'next', InstalledVersion: version, FixedVersion: '15.0.5, 15.3.6, 16.0.7', Severity: 'CRITICAL' }] }] })).findings[0]
+  assert.equal(trivy('15.3.2').fixed, '15.3.6')
+  assert.equal(trivy('16.0.6').fixed, '16.0.7')
+  assert.equal(trivy('17.0.0').fixed, undefined)
+  // A scanner that names the fix of an older branch does not lower the one another scanner gives.
+  const older = { ...trivy('16.0.6'), fixed: '15.0.5', tools: ['grype'] }
+  assert.equal(mergeFindings([older, trivy('16.0.6')])[0].fixed, '16.0.7')
+  assert.equal(mergeFindings([trivy('16.0.6'), older])[0].fixed, '16.0.7')
+})
+
+test('the output of osv-scanner read through its filter gives the same findings, without the other packages of each advisory', async () => {
+  const text = await fixture('osv-scanner-2.7.1.json')
+  const filter = osvFilter()
+  const filtered = JSON.stringify(JSON.parse(text), null, 2).split('\n').map(filter).filter((line) => line !== undefined).join('\n')
+  assert.deepEqual(readOsvOutput(filtered), readOsvOutput(text))
+  const advisory = (name: string) => ({ package: { name, ecosystem: 'Ubuntu' }, ranges: [{ type: 'ECOSYSTEM', events: [{ introduced: '0' }, { fixed: name === 'curl' ? '2' : '9' }] }], versions: ['1'] })
+  const large = { results: [{ source: { path: 'a' }, packages: [{ package: { name: 'curl', version: '1', ecosystem: 'Ubuntu' }, groups: [{ ids: ['CVE-1'] }], vulnerabilities: [{ affected: [advisory('other'), advisory('curl')], id: 'CVE-1', references: [{ url: 'x' }] }] }] }] }
+  const kept = JSON.stringify(large, null, 2).split('\n').map(osvFilter()).filter((line) => line !== undefined).join('\n')
+  assert.ok(!kept.includes('other') && !kept.includes('"url"'))
+  assert.equal(readOsvOutput(kept)[0].findings[0].fixed, '2')
 })

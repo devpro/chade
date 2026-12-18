@@ -15,6 +15,10 @@ export interface RunOptions {
   env?: NodeJS.ProcessEnv
   // stops the command and the commands it started
   signal?: AbortSignal
+  // Gives what to keep of each line of the output, as it comes, for a command that writes more than memory should hold.
+  filter?: (line: string) => string | undefined
+  // The most the output can hold, 256 MB when absent.
+  maxBytes?: number
 }
 
 export type Run = (command: string, args: string[], options?: RunOptions) => Promise<Result>
@@ -22,19 +26,68 @@ export type Run = (command: string, args: string[], options?: RunOptions) => Pro
 // The exit code a shell gives a command it cannot find, so "not installed" reads the same here as in a script.
 export const NOT_FOUND = 127
 
-export const run: Run = (command, args, options = {}) =>
-  options.signal
+// The exit code a shell gives a command it found and could not run, as the output is not whole and must not be read as a result.
+const CUT = 126
+const MAX_BYTES = 256 * 1024 * 1024
+
+export const run: Run = (command, args, options = {}) => {
+  if (options.filter) return runFiltered(command, args, options, options.filter)
+  return options.signal
     ? runStoppable(command, args, options, options.signal)
     : new Promise((resolve) => {
         execFile(
           command,
           args,
-          { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, timeout: options.timeoutMs ?? 300_000, windowsHide: true },
+          { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, encoding: 'buffer', maxBuffer: options.maxBytes ?? MAX_BYTES, timeout: options.timeoutMs ?? 300_000, windowsHide: true },
           (error, stdout, stderr) => {
-            resolve({ code: exitCode(error), stdout: stdout.toString(options.encoding ?? 'utf8'), stderr: stderr.toString('utf8') })
+            const cut = error !== null && String((error as { code?: unknown }).code) === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+            resolve({ code: cut ? CUT : exitCode(error), stdout: stdout.toString(options.encoding ?? 'utf8'), stderr: cut ? tooLarge(options) : stderr.toString('utf8') })
           },
         )
       })
+}
+
+const tooLarge = (options: RunOptions): string => `its output is larger than ${Math.round((options.maxBytes ?? MAX_BYTES) / 1024 ** 2)} MB`
+
+// runs a command and keeps of its output what the filter gives, line by line
+function runFiltered(command: string, args: string[], options: RunOptions, filter: (line: string) => string | undefined): Promise<Result> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const kept: string[] = []
+    const stderr: Buffer[] = []
+    let size = 0
+    let rest = ''
+    let failure: string | undefined
+    const timer = setTimeout(() => child.kill(), options.timeoutMs ?? 300_000)
+    const keep = (line: string): void => {
+      const text = filter(line)
+      if (text === undefined) return
+      kept.push(text)
+      size += text.length + 1
+    }
+    child.stdout.setEncoding(options.encoding ?? 'utf8')
+    child.stdout.on('data', (chunk: string) => {
+      if (failure) return
+      const lines = (rest + chunk).split('\n')
+      rest = lines.pop() ?? ''
+      try {
+        lines.forEach(keep)
+      } catch (error) {
+        failure = `its output cannot be read: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (size > (options.maxBytes ?? MAX_BYTES)) failure = tooLarge(options)
+      if (failure) child.kill()
+    })
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+    const end = (code: number): void => {
+      clearTimeout(timer)
+      if (rest !== '' && !failure) keep(rest)
+      resolve(failure ? { code: CUT, stdout: '', stderr: failure } : { code, stdout: kept.join('\n'), stderr: Buffer.concat(stderr).toString('utf8') })
+    }
+    child.on('error', (error: NodeJS.ErrnoException) => end(error.code === 'ENOENT' ? NOT_FOUND : 1))
+    child.on('close', (code) => end(code ?? CUT))
+  })
+}
 
 // runs a command that the signal or the timeout stops with the commands it started.
 // Starts it detached on Linux, so that it leads a process group, because execFile ignores this option.

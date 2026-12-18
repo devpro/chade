@@ -523,6 +523,19 @@ const scanned: Scan = {
       tools: ['osv-scanner', 'trivy'],
       findings: [finding('npm', 'tar', '7.5.10', 'GHSA-23hp-3jrh-7fpw', 'critical', 'node-tar: Decompression/parse DoS via unlimited input', '7.5.19')],
     },
+    {
+      system: 'windows',
+      kind: 'runtime',
+      label: String.raw`C:\Program Files\nodejs\node.exe`,
+      path: String.raw`C:\Program Files\nodejs\node.exe`,
+      packages: 0,
+      version: 'Node.js 26.14.0',
+      running: ['process 4120'],
+      command: 'winget upgrade --id OpenJS.NodeJS.LTS --exact',
+      notes: [],
+      tools: [],
+      findings: [finding('Node.js', 'Node.js', '26.14.0', 'CVE-2026-143945', 'critical', "Node.js: V8's JSON parser has a use-after-free", '26.15.1', ['osv.dev'])],
+    },
     // gives the security updates of Windows Update and apt, each CVE of an update a finding fixed by installing it
     {
       system: 'windows',
@@ -638,6 +651,8 @@ const options = {
       return { ...scanned, date: new Date().toISOString() }
     },
   },
+  // Nothing to act on, so that the count shows only in the tests that give it alerts.
+  alerts: { read: async () => [], run: async () => [] },
   // writes into the inventory of the page, as the CLI writes into the saved inventory
   provision: async (change: DataChange) => {
     const provisioning = listed.provisioning?.find((one) => one.system === change.provisioning.system)

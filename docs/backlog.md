@@ -23,6 +23,13 @@ What is left to do, in the order agreed.
 - The packages of an rpm image, Red Hat or SUSE, which osv-scanner 2.7.1 cannot match from a list, so it reads the image at each scan.
 - More scanners as layers, each one optional: Docker Scout for images, and a reader of jars without Maven.
 
+## Alerts
+
+- The other runtimes, PHP, Python, Java, Go and .NET, as only Node.js is read: PHP2Shell, CVE-2026-109618, raises nothing today.
+- The CVEs of the updates of apt, which names none, so a missing update of Linux raises no alert.
+- The Node.js of an image without `NODE_VERSION`.
+- A notification of the system, for when the interface is not open.
+
 ## Inventory
 
 - More dependencies: Helm charts, GitHub Actions, GitLab CI, Azure Pipelines, Go, Python and Java.

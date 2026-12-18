@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { Alert } from './alerts.js'
 import { checkDataChange, runAction, type ActionRequest, type DataChange } from './actions.js'
 import { fetchReport, fetchRepositories, selectRepositories } from './fetch.js'
 import { branchLoss, repositoryDetail, repositoryDiff, repositoryFilePatch } from './history.js'
@@ -30,6 +31,8 @@ export interface ApiOptions {
   savedDisk?: () => Promise<Disk | undefined>
   // The last scan chade scan saved, and a new one, which takes minutes.
   scan?: { read: () => Promise<Scan | undefined>; run: () => Promise<Scan> }
+  // What needs an action now, from the last scan and the last check, and a new check, which takes seconds.
+  alerts?: { read: () => Promise<Alert[]>; run: () => Promise<Alert[]> }
   // The last inventory saved, and a new one, which asks the registries.
   inventory?: { read: () => Promise<Inventory | undefined>; run: () => Promise<Inventory> }
   // The last lines of the log of the jobs.
@@ -58,6 +61,10 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
         scanning = undefined
       })
       return { version: options.version, ...(await scanning) }
+    },
+    alerts: async () => {
+      if (!options.alerts) throw new RequestError(404, 'this server does not check the alerts')
+      return { alerts: await options.alerts.run() }
     },
     inventory: async () => {
       if (!options.inventory) throw new RequestError(404, 'this server makes no inventory')
@@ -222,6 +229,8 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const scan = await options.scan?.read()
       return { version: options.version, machine: options.machine, ...(scan ? { scan } : {}) }
     },
+    // Read by every page, for the count in the header.
+    alerts: async () => ({ alerts: (await options.alerts?.read()) ?? [] }),
     // The last inventory. A read of the page never asks a registry.
     inventory: async () => {
       const inventory = await options.inventory?.read()

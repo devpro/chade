@@ -10,6 +10,27 @@ Its server runs in the background, on `http://127.0.0.1:7843`: the first `chade 
 
 The top of every page names the machine and links to the nine pages: Repositories, Store, Report, Disk, Security, Updates, Inventory, Logs and Docs.
 
+## Alerts
+
+A red count shows in the header of every page when something needs an action now, and nothing shows the rest of the time.
+A click opens the list.
+The name of a problem opens the tab of the [Security](#security) page it is on, filtered on its CVE, and All findings opens the page as it is.
+It gives each problem with its CVE, the version that fixes it, the places it lies in, those that run marked so, and the command when one is known.
+`chade alerts` gives the same in a terminal.
+
+Found in                                       | Raises an alert when the vulnerability is
+-----------------------------------------------|------------------------------------------------
+Node.js, or an update of Windows not installed | Critical, or used in attacks whatever its level
+A package of a repository or of the user       | Critical and used in attacks
+Any place                                      | A malicious package
+
+"Used in attacks" means that the [list of CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) names the CVE.
+The packages of an image and of a cache raise no alert, unless one is malicious, as most of them never run.
+The Security page lists every finding, whatever its level.
+
+Check again reads the machine again, which takes less than a minute, and the count leaves once every problem is gone.
+A package of a repository is read by the [scan](#security) only, so its alert leaves with the next scan.
+
 ## Open a repository
 
 `t` opens a search over the repositories of all the systems, from any page.
@@ -249,6 +270,7 @@ Security shows the last scan `chade scan` saved, which [packages and images](sca
 Tab          | Content
 -------------|-----------------------------------------------------------------------------
 System       | The security updates the systems have not installed, Windows Update and apt
+Runtimes     | Each Node.js of the machine, as [packages and images](scan.md#runtimes) says
 Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project
 Installed    | What is installed for the user, global packages, each Node.js of nvm, tools, and the .NET runtimes
 Caches       | The npx, NuGet and Terraform caches
@@ -312,6 +334,7 @@ The log is `activity.log`, beside the configuration, which keeps about the last 
 
 While the server runs, it scans the disk, makes the inventory, measures the report and the disk once a day, so the pages open on what the day found.
 It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
+The check of the [alerts](#alerts) runs every hour, and reads the updates of the systems every 6 hours, as the advisories of Microsoft are large.
 A run asked from a page while the daily one goes is that same run.
 The steps of each run show on [Logs](#logs), and its start and its end go to `daemon.log`, beside the configuration.
 `chade config set daily false` stops them, from the next start of the server, as [configuration](configuration.md) says.

@@ -22,6 +22,7 @@ const TONES: Record<Level, string> = { malicious: 'bad', critical: 'bad', high: 
 // The kind of a place is its tab, so a place never repeats it.
 const KINDS: { kind: PlaceKind; name: string; title: string }[] = [
   { kind: 'system', name: 'System', title: 'The security updates that the systems have not installed: Windows Update, apt' },
+  { kind: 'runtime', name: 'Runtimes', title: 'Each Node.js of the machine, those that a tool brings and those of the images included' },
   { kind: 'repository', name: 'Repositories', title: 'Installed in a repository: node_modules, .terraform, .venv, restored .NET projects' },
   { kind: 'machine', name: 'Installed', title: 'Installed for the user: global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, .NET runtimes' },
   { kind: 'cache', name: 'Caches', title: 'The npx cache, the NuGet cache, the Terraform plugin cache' },
@@ -55,6 +56,7 @@ function badge(text: string, tone: string, title = ''): HTMLElement {
 function advisoryUrl(id: string, finding: Finding): string {
   if (finding.ecosystem === WINDOWS_UPDATE && /^KB\d+$/.test(id)) return `https://support.microsoft.com/help/${id.slice(2)}`
   if (finding.ecosystem === WINDOWS_UPDATE) return `https://msrc.microsoft.com/update-guide/vulnerability/${encodeURIComponent(id)}`
+  if (finding.ecosystem === 'Node.js' && id.startsWith('CVE-')) return `https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}`
   return `https://osv.dev/vulnerability/${encodeURIComponent(id)}`
 }
 
@@ -190,12 +192,14 @@ function placeItem(place: Place, scan: Scan): HTMLElement {
   main.append(node('span', place.label, 'place-label'))
   const meta: string[] = []
   if (showsSystem(scan)) meta.push(place.system)
+  if (place.version) meta.push(place.version)
   if (place.packages > 0) meta.push(`${place.packages} packages`)
   if (meta.length > 0) main.append(node('span', meta.join(' · '), 'place-meta'))
   // A note, such as a system past its end of life, says more than any one finding, so it shows with the place closed.
   main.append(...place.notes.map((note) => node('span', note, 'note')))
   const facts = node('span', '', 'place-facts')
   facts.append(...levelBadges(shownFindings(place)))
+  if (place.running) facts.append(badge('running', 'info', place.running.join(', ')))
   if (place.unused) facts.append(badge(place.bytes === undefined ? 'unused' : `unused · ${bytes(place.bytes)}`, 'unused', `Nothing uses it: ${place.unused.reason}`))
   summary.append(main, facts)
   details.append(summary)
@@ -208,6 +212,8 @@ function placeItem(place: Place, scan: Scan): HTMLElement {
     opened.add(key)
     if (details.querySelector('table')) return
     if (place.unused) details.append(cleanBox(place, place.unused))
+    if (place.command) details.append(commandLine(place.command))
+    else if (place.advice) details.append(node('p', `To do: ${place.advice}.`, 'advice'))
     if (shownFindings(place).length > 0) details.append(findingsTable(place))
   })
   if (opened.has(key)) details.open = true
@@ -439,7 +445,18 @@ export const securityPage = {
       system = params.get('system') ?? undefined
       tab = 'repository'
     }
-    read ??= dated(await get<Read>('scan'))
+    // An alert names its tab and its advisory, which the filters left from before must not hide.
+    const wanted = KINDS.find(({ kind }) => kind === params.get('tab'))
+    if (wanted) {
+      tab = wanted.kind
+      filter = params.get('find') ?? ''
+      element<HTMLInputElement>('security-filter').value = filter
+      system = undefined
+      unusedOnly = false
+      levels = new Set(LEVELS)
+    }
+    // An alert can come from a check later than the scan this page has read.
+    if (wanted || !read) read = dated(await get<Read>('scan'))
     render()
     return read
   },

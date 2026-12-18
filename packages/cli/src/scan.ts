@@ -8,7 +8,7 @@ import { NOT_FOUND, type Run } from './exec.js'
 import { GRYPE_OFFLINE, grypeListArgs, readGrype } from './grype.js'
 import { scanImages } from './images.js'
 import { mergeFindings, packageKey } from './merge.js'
-import { cycloneDx, OSV_FOUND, osvArgs, purlOf, readOsvOutput, type OsvSource } from './osv.js'
+import { cycloneDx, OSV_FOUND, osvArgs, osvFilter, purlOf, readOsvOutput, type OsvSource } from './osv.js'
 import { linuxSide, machineTargets, repositoryTargets, windowsSide, type Side, type Target } from './places.js'
 import type { Fetch } from './registries.js'
 import { folderSize, formatBytes } from './report.js'
@@ -95,7 +95,7 @@ function noScanner(side: Side, part: string): Skipped {
 // Each part of the scan adds its results here.
 type Gathered = Pick<Scan, 'places' | 'skipped' | 'tools'>
 
-async function sidesOf(host: Host, gathered: Gathered): Promise<Side[]> {
+export async function sidesOf(host: Host, gathered: Gathered): Promise<Side[]> {
   const sides: Side[] = []
   for (const system of host.systems) {
     if (system.kind === 'linux') {
@@ -293,7 +293,7 @@ async function readWithOsv(run: Run, tool: Tool, side: Side, targets: Target[], 
   if (lists.size > 0) calls.push({ folders: [], lists: [...lists.keys()] })
   const listKeys = new Map([...lists].map(([path, one]) => [keyOf(side, path), one]))
   for (const call of calls) {
-    const result = await run(tool.command, osvArgs({ ...call, offline }), { cwd: tool.cwd, timeoutMs: TOOL_TIMEOUT_MS })
+    const result = await run(tool.command, osvArgs({ ...call, offline }), { filter: osvFilter(), cwd: tool.cwd, timeoutMs: TOOL_TIMEOUT_MS })
     if (result.code !== 0 && result.code !== OSV_FOUND) return `exited with ${result.code}: ${lastLine(result.stderr)}`
     for (const source of readOsvOutput(result.stdout)) {
       const owner = listKeys.get(keyOf(side, source.path)) ?? ownerOf(side, source, folders)

@@ -15,6 +15,7 @@ Command                 | Effect
 `chade report`          | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
 `chade disk [folder]`   | Measures what takes the disk, folder by folder, down to what is large, without changing anything, see [system clean-up](cleanup.md#disk)
 `chade scan`            | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
+`chade alerts`          | Checks what needs an action now, Node.js, the updates of the systems and the vulnerabilities used in attacks, and exits with 1 when there is something, without changing anything, see [alerts](web-interface.md#alerts)
 `chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
 `chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
 `chade setup`           | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)
@@ -42,6 +43,7 @@ Command            | Option                  | Effect
 `chade report`     | `--json`                | Prints the report as JSON
 `chade disk`       | `--depth <levels>`      | Prints this number of levels of folders, 3 by default
 `chade disk`       | `--json`                | Prints the measure as JSON
+`chade alerts`     | `--json`                | Prints the alerts as JSON
 `chade scan`       | `--json`                | Prints the scan as JSON
 `chade scan`       | `--packages`            | Reads the packages only
 `chade scan`       | `--images`              | Reads the container images only

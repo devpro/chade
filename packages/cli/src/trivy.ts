@@ -1,5 +1,6 @@
 import type { Finding, Severity } from '@chade/daemon'
-import { packageKey } from './merge.js'
+import { packageKey, plainVersion } from './merge.js'
+import { compareVersions } from './osv.js'
 
 // Checked with trivy 0.76.2 on 2026-11-22, the options of images being those IstarCI reads them with.
 // rootfs reads what an install left, node_modules among it, where fs reads the lock files, which are the code.
@@ -59,6 +60,14 @@ export interface TrivyRead {
 
 const LEVELS = new Set<Severity>(['critical', 'high', 'medium', 'low'])
 
+// trivy joins the fixed versions of several branches with a comma, oldest branch first, and an older branch is no fix.
+// One version alone is kept as it is, as the versions of a distribution have an order of their own.
+function fixOf(version: string, fixes: string | undefined): { fixed?: string } {
+  const all = (fixes ?? '').split(',').map((one) => one.trim()).filter(Boolean)
+  const fixed = all.length > 1 ? all.filter((one) => compareVersions(one, plainVersion(version)) > 0).toSorted(compareVersions)[0] : all[0]
+  return fixed ? { fixed } : {}
+}
+
 export function readTrivy(text: string): TrivyRead {
   const report = JSON.parse(text === '' ? '{}' : text) as TrivyReport
   const results = report.Results ?? []
@@ -74,8 +83,7 @@ export function readTrivy(text: string): TrivyRead {
         ids: [vulnerability.VulnerabilityID ?? '', ...(vulnerability.VendorIDs ?? [])].filter(Boolean),
         summary: vulnerability.Title ?? '',
         severity: LEVELS.has(severity) ? severity : 'unknown',
-        // trivy joins the fixed versions of several branches with a comma, the first being the nearest.
-        ...(vulnerability.FixedVersion ? { fixed: vulnerability.FixedVersion.split(',')[0].trim() } : {}),
+        ...fixOf(vulnerability.InstalledVersion ?? '', vulnerability.FixedVersion),
         malicious: false,
         tools: ['trivy'],
       }

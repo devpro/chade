@@ -1,3 +1,4 @@
+import { showAlerts } from './alerts.js'
 import { ApiError, route } from './api.js'
 import { element } from './dom.js'
 import { diskPage } from './disk.js'
@@ -142,6 +143,7 @@ async function run(action: () => Promise<Read>): Promise<boolean> {
     for (const each of views) each.section.hidden = each !== view
     document.body.classList.toggle('wide', view === repository || view === store || view === reportPage || view === diskPage || view === securityPage || view === updatesPage)
     loaded(result)
+    void showAlerts()
   } catch (error) {
     // A read that failed has said why, and is not tried again behind the message.
     read = true
@@ -173,6 +175,7 @@ document.addEventListener('chade-measured', (event) => {
   const { read, error } = (event as CustomEvent<{ read?: Read; error?: unknown }>).detail
   if (error === undefined) loaded(read)
   else fail(error)
+  void showAlerts()
 })
 window.addEventListener('hashchange', () => void show())
 setInterval(() => {

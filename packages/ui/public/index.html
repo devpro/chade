@@ -23,10 +23,12 @@
         <a href="#logs" data-view="logs">Logs</a>
         <a href="#docs" data-view="docs">Docs</a>
       </nav>
+      <button id="alerts-button" type="button" popovertarget="alerts" hidden></button>
       <span id="scanned"></span>
       <button id="refresh" type="button" title="The page reads again by itself every 30 seconds, and this reads now">Refresh</button>
       <span id="version"></span>
     </header>
+    <section id="alerts" popover aria-label="Security alerts"></section>
     <main>
       <p id="message" hidden></p>
       <section id="list" hidden>

@@ -1,16 +1,16 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, type DataChange, type Inventory } from '@chade/daemon'
+import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, withWatch, type Alert, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopDaemon, writeState, type DaemonState } from './daemon.js'
 import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, requireStore, type Config } from './config.js'
-import { single, startDaily } from './daily.js'
+import { HOURLY_MS, single, startDaily } from './daily.js'
 import { diff } from './diff.js'
 import { diskFile, measureDisk, measureFolder, readDisk, renderDisk, type Disk } from './disk.js'
 import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
@@ -28,6 +28,7 @@ import { countsOf, imageListsFolder, msrcFolder, readScan, renderScan, saveScan,
 import { snapshot, type Logger } from './snapshot.js'
 import { prepareStore } from './store.js'
 import { detectHost, systemKinds, type Host } from './system.js'
+import { alertsFrom, readWatch, renderAlerts, saveWatch, watch, watchFile, type SavedWatch } from './watch.js'
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 
@@ -320,7 +321,7 @@ async function measureReport(config: Config | undefined, host: Host): Promise<Re
 }
 
 async function saveReport(config: Config | undefined, host: Host): Promise<Report> {
-  const result = await report(config, host, await readScan(scanFile(configFile())))
+  const result = await report(config, host, await readWholeScan())
   const file = reportFile(configFile())
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, `${JSON.stringify(result, null, 2)}\n`)
@@ -390,8 +391,57 @@ async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFl
   result.places.push(...kept)
   await mkdir(dirname(file), { recursive: true })
   await saveScan(file, result)
+  // reads the runtimes with the packages, and not the updates, which the scan has just read
+  if (packages) return withWatch(result, await checkAndSave(host, false, progress))
+  return withWatch(result, await readWatch(watchFile(configFile())))
+}
+
+// The last scan with what chade alerts read since.
+async function readWholeScan(): Promise<Scan | undefined> {
+  const scanned = await readScan(scanFile(configFile()))
+  return scanned && withWatch(scanned, await readWatch(watchFile(configFile())))
+}
+
+async function checkAndSave(host: Host, updates: boolean, progress: Progress): Promise<SavedWatch> {
+  const file = watchFile(configFile())
+  const result = await watch(host, await readWatch(file), { updates, msrc: msrcFolder(configFile()), log: progress })
+  await saveWatch(file, result)
   return result
 }
+
+// Keeps the alerts until one of the two files changes, as each page asks twice a minute and a scan can be tens of megabytes.
+let kept: { stamp: string; alerts: Alert[] } | undefined
+
+async function readAlerts(): Promise<Alert[]> {
+  const files = [scanFile(configFile()), watchFile(configFile())]
+  const stamp = (await Promise.all(files.map(async (file) => (await stat(file).catch(() => undefined))?.mtimeMs ?? 0))).join(' ')
+  if (kept?.stamp !== stamp) kept = { stamp, alerts: alertsFrom(await readScan(files[0]), await readWatch(files[1])) }
+  return kept.alerts
+}
+
+const UPDATES_MS = 6 * 3600_000
+
+// The hourly check reads the updates of the systems only when their last read is some hours old, and a check asked reads them all, as one may just be installed.
+async function check(host: Host, asked: boolean): Promise<Alert[]> {
+  const last = (await readWatch(watchFile(configFile())))?.updatesDate
+  const updates = asked || last === undefined || Date.now() - Date.parse(last) >= UPDATES_MS
+  await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(host, updates, progress))
+  return readAlerts()
+}
+
+program
+  .command('alerts')
+  .description('Check what needs an action now: malicious packages, vulnerabilities that attackers use, and critical ones of Node.js and of the updates not installed, without changing anything')
+  .option('--json', 'print the alerts as JSON')
+  .action(async (options: { json?: boolean }) => {
+    const config = existsSync(configFile()) ? await loadConfig() : undefined
+    const host = await detectHost({ machine: config?.machine })
+    const result = await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(host, true, progress), options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
+    const alerts = await readAlerts()
+    log.info(options.json ? JSON.stringify(alerts, null, 2) : renderAlerts(alerts, result))
+    // lets a script act on an alert
+    if (alerts.length > 0) process.exitCode = 1
+  })
 
 program
   .command('scan')
@@ -417,7 +467,7 @@ async function makeInventory(config: Config | undefined, host: Host, terminal?: 
 }
 
 async function listAndSave(config: Config | undefined, host: Host, progress: Progress): Promise<Inventory> {
-  const result = await inventory(config, host, { scan: await readScan(scanFile(configFile())), log: progress })
+  const result = await inventory(config, host, { scan: await readWholeScan(), log: progress })
   const file = inventoryFile(configFile())
   await mkdir(dirname(file), { recursive: true })
   await saveInventory(file, result)
@@ -505,11 +555,13 @@ program
   })
 
 // The report, the scan and the inventory of the server, one run of each at a time, which the page and the daily run share.
-function work(host: Host): { report: () => Promise<Report>; disk: () => Promise<Disk>; scan: () => Promise<Scan>; inventory: () => Promise<Inventory> } {
+function work(host: Host): { report: () => Promise<Report>; disk: () => Promise<Disk>; scan: () => Promise<Scan>; alerts: () => Promise<Alert[]>; hourly: () => Promise<Alert[]>; inventory: () => Promise<Inventory> } {
   return {
     report: single(async () => measureReport(await loadConfig(), host)),
     disk: single(async () => measureWholeDisk(host)),
     scan: single(async () => scanMachine(await loadConfig(), host, {})),
+    alerts: single(async () => check(host, true)),
+    hourly: single(async () => check(host, false)),
     inventory: single(async () => makeInventory(await loadConfig(), host)),
   }
 }
@@ -537,9 +589,10 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
     disk: runs.disk,
     savedDisk: async () => readDisk(diskFile(configFile())),
     scan: {
-      read: async () => readScan(scanFile(configFile())),
+      read: readWholeScan,
       run: runs.scan,
     },
+    alerts: { read: readAlerts, run: runs.alerts },
     inventory: {
       read: async () => readInventory(inventoryFile(configFile())),
       run: runs.inventory,
@@ -640,6 +693,9 @@ daemon
     log.info(`chade serves ${host.machine} on ${server.address}`)
     // The daily runs follow the configuration read at start, as a change of daily applies with the next server.
     if ((await loadConfig()).daily !== false) {
+      const say = (line: string): void => log.info(`${new Date().toISOString()} ${line}`)
+      // Apart from the others, as a scan takes up to half an hour and an alert does not wait for it.
+      startDaily([{ name: 'alerts', every: HOURLY_MS, last: async () => (await readWatch(watchFile(file)))?.date, run: runs.hourly }], say)
       startDaily(
         [
           { name: 'scan', last: async () => (await readScan(scanFile(file)))?.date, run: runs.scan },
@@ -648,7 +704,7 @@ daemon
           { name: 'report', last: async () => (await readReport(reportFile(file)))?.date, run: runs.report },
           { name: 'disk', last: async () => (await readDisk(diskFile(file)))?.date, run: runs.disk },
         ],
-        (line) => log.info(`${new Date().toISOString()} ${line}`),
+        say,
       )
     }
   })

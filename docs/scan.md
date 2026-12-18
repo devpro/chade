@@ -163,6 +163,31 @@ The match of the packages of Ubuntu takes more than 2 GB and some minutes, as it
 
 The temporary files of the images are deleted at the end of the scan, and those of a scan that was killed by a scan of a later day.
 
+## Runtimes
+
+No scanner matches a Node.js that nvm, an installer or another tool put on the machine, so chade does it.
+`chade alerts` reads them in less than a minute, every hour when the server runs, and `chade scan` with the packages.
+
+System  | What is read
+--------|-----------------------------------------------------------------------------------------------------------------------------------
+Linux   | Each file `node` of the home folder, `/opt`, `/usr/local` and `/usr/bin`, and those that run
+Windows | The `PATH`, `Program Files`, nvm, fnm, Volta, winget, the Playwright of NuGet, and those that run
+Docker  | The images that give `NODE_VERSION` in their environment, as those built from `node` do
+
+The version is read in the file, which is never run.
+A process that still runs a Node.js replaced by an update shows as such, as it keeps the vulnerability until it starts again.
+A Node.js built by a distribution is left to the updates of the distribution, which fixes it without a new version number.
+
+Source                             | What it gives
+-----------------------------------|-------------------------------------------------------------------
+`raw.githubusercontent.com/nodejs` | The advisories of the project, and the end of life of each version
+`api.osv.dev`                      | The urgent advisories, often days before the project lists them
+`www.cisa.gov`                     | The CVEs used in attacks
+
+Each one is downloaded whole, so no version, no path and no name of the machine is sent.
+A source that does not answer keeps what it gave the last time, and is named under Scanners.
+The result is saved to `alerts.json`, beside the configuration.
+
 ## Updates of the systems
 
 The updates of a system are not packages that the scanners read, so the scan asks the system itself.

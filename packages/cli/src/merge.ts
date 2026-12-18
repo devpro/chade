@@ -42,11 +42,18 @@ export function mergeFindings(findings: Finding[]): Finding[] {
   return merged
 }
 
+// Tells whether a fix is a better one than the fix known: above the version installed first, as a scanner can name the fix of an older branch, then the lowest.
+function nearer(fixed: string, known: string, version: string): boolean {
+  const above = (one: string): boolean => compareVersions(one, version) > 0
+  if (above(fixed) !== above(known)) return above(fixed)
+  return compareVersions(fixed, known) < 0
+}
+
 function mergeInto(same: Finding, finding: Finding): void {
   for (const id of finding.ids) if (!same.ids.some((known) => known.toUpperCase() === id.toUpperCase())) same.ids.push(id)
   for (const tool of finding.tools) if (!same.tools.includes(tool)) same.tools.push(tool)
   if (SEVERITIES.indexOf(finding.severity) < SEVERITIES.indexOf(same.severity)) same.severity = finding.severity
-  if (finding.fixed && (!same.fixed || compareVersions(finding.fixed, same.fixed) < 0)) same.fixed = finding.fixed
+  if (finding.fixed && (!same.fixed || nearer(finding.fixed, same.fixed, plainVersion(same.version)))) same.fixed = finding.fixed
   same.summary ||= finding.summary
   same.malicious ||= finding.malicious
 }

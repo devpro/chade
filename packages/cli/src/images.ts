@@ -10,6 +10,7 @@ import { mergeFindings, packageKey } from './merge.js'
 import {
   OSV_FOUND,
   osvDatabase,
+  osvFilter,
   osvFoundNoPackage,
   osvImageArgs,
   osvImageListArgs,
@@ -158,7 +159,8 @@ async function all(work: Work, jobs: Job[], read: (job: Job) => Promise<void>): 
 // Reads one image with one scanner, with its time in the log.
 async function timed(work: Work, tool: Tool, job: Job, what: string, read: () => Promise<Read | string>): Promise<Read | string> {
   const start = Date.now()
-  const result = await read()
+  // One image that cannot be read is said on its place, and never ends the scan of the others.
+  const result = await read().catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
   const outcome = typeof result === 'string' ? `failed, ${result}` : 'done'
   work.options.log?.(`${job.step}: ${job.place.label}: ${tool.name} ${what}${outcome}, ${seconds(start)}`)
   return result
@@ -246,7 +248,7 @@ async function listPackages(work: Work, tool: Tool, image: DockerImage): Promise
 // An image read and matched by the same call, as a list would lose findings.
 async function readInFull(work: Work, tool: Tool, image: DockerImage, update: boolean): Promise<Read | string> {
   return withSource(work, tool, image, async (source, archive) => {
-    const read = await work.run(tool.command, osvImageArgs(source, archive, !update), { cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
+    const read = await work.run(tool.command, osvImageArgs(source, archive, !update), { filter: osvFilter(), cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
     if (osvFoundNoPackage(read.code, read.stderr)) return { findings: [], notes: [], packages: [] }
     const problem = problemOf(read)
     if (problem !== undefined) return problem
@@ -267,7 +269,7 @@ interface Matched {
 async function matchDatabase(work: Work, tool: Tool, name: string, packages: OsvListed[], matched: Matched): Promise<void> {
   const file = join(work.folder, `${name.replaceAll(/\W/g, '-')}.cdx.json`)
   const path = (tool.cwd ? win32 : posix).join(tool.temp.system, file)
-  const match = (update: boolean): Promise<Result> => work.run(tool.command, osvListArgs(path, update), { cwd: tool.cwd, timeoutMs: 2 * IMAGE_TIMEOUT_MS })
+  const match = (update: boolean): Promise<Result> => work.run(tool.command, osvListArgs(path, update), { filter: osvFilter(), cwd: tool.cwd, timeoutMs: 2 * IMAGE_TIMEOUT_MS })
   try {
     await writeFile(join(tool.temp.local, file), osvList(packages))
     let updated = !work.options.offline

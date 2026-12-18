@@ -61,3 +61,12 @@ test('the daily runs are on unless the configuration says daily: false', () => {
   assert.equal(parseConfig('store: /s\ndaily: false\n', '/h').daily, false)
   assert.throws(() => parseConfig('store: /s\ndaily: weekly\n', '/h'), /daily is true or false/)
 })
+
+test('a job of every hour runs again before the day, and says so', async () => {
+  const runs: string[] = []
+  const lines: string[] = []
+  const last = new Date(NOW - 55 * 60_000).toISOString()
+  await runDue([{ ...job('alerts', last, runs), every: 50 * 60_000 }, job('scan', last, runs)], (line) => lines.push(line), NOW)
+  assert.deepEqual(runs, ['alerts'])
+  assert.deepEqual(lines, ['hourly alerts: starting', 'hourly alerts: done'])
+})
