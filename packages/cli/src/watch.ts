@@ -68,7 +68,7 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
   const docker = sides.find((one) => !one.windows) ?? sides[0]
   if (docker) places.push(...(await imagePlaces(host, docker.system.id, advisories, now)))
   const date = new Date(now).toISOString()
-  const reread = options.scanned ? await readAgain(host, sides, options.scanned, previous, advisories.exploited, now, options.log, skipped) : (previous?.reread ?? [])
+  const reread = options.scanned ? await readAgain(host, sides, { ...options, scanned: options.scanned, now }, previous, advisories.exploited, skipped) : (previous?.reread ?? [])
   let updatesDate = previous?.updatesDate
   if (options.updates) {
     const read = await scan(undefined, host, { packages: false, images: false, updates: true, offline: false, unusedDays: 0, msrc: options.msrc, fetch: options.fetch, now, log: options.log })
@@ -87,7 +87,8 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
 // The runtimes and the systems are read whole by each check, so only the places of packages are read again.
 const READ_WHOLE = new Set<Place['kind']>(['runtime', 'system'])
 
-async function readAgain(host: Host, sides: Side[], scanned: Scan, previous: SavedWatch | undefined, exploited: string[], now: number, log: Progress | undefined, skipped: Skipped[]): Promise<Reread[]> {
+async function readAgain(host: Host, sides: Side[], options: Pick<WatchOptions, 'log'> & { scanned: Scan; now: number }, previous: SavedWatch | undefined, exploited: string[], skipped: Skipped[]): Promise<Reread[]> {
+  const { scanned, now, log } = options
   const attacked = new Set(exploited)
   const raising = withWatch(scanned, previous).places.filter((place) => !READ_WHOLE.has(place.kind) && place.findings.some((finding) => alertReason(place, finding, attacked)))
   const read = await rereadPlaces(host, sides, raising, now, log ?? (() => undefined), skipped)

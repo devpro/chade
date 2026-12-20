@@ -71,7 +71,9 @@ interface Clock {
   sleep: (ms: number) => Promise<unknown>
 }
 
-export async function waitUntilFree(read: () => Promise<Load[]>, log: Progress, clock: Clock = { now: Date.now, sleep: delay }): Promise<void> {
+const REAL_CLOCK: Clock = { now: Date.now, sleep: delay }
+
+export async function waitUntilFree(read: () => Promise<Load[]>, log: Progress, clock = REAL_CLOCK): Promise<void> {
   const start = clock.now()
   let busy = busyWith(await read())
   if (!busy) return

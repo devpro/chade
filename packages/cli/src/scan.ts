@@ -200,6 +200,27 @@ function notReadBy(old: Place, fresh: Place, tools: Tool[], problems: Map<Scanne
   return undefined
 }
 
+// The places still there to be read again, the others given to gone, or to skip with the reason.
+async function targetsAgain(host: Host, side: Side, places: Place[], gone: (place: Place) => void, skip: (place: Place, reason: string) => void): Promise<Map<Place, Target>> {
+  let known: Promise<Target[]> | undefined
+  const machine = (): Promise<Target[]> => (known ??= machineTargets(side, process.version))
+  const targets = new Map<Place, Target>()
+  for (const place of places) {
+    if (place.kind === 'image') {
+      if (await imageGone(host.run, place.path)) gone(place)
+      continue
+    }
+    try {
+      const one = await targetAgain(side, place, machine)
+      if (one) targets.set(place, one)
+      else gone(place)
+    } catch (error) {
+      skip(place, error instanceof Error ? error.message : String(error))
+    }
+  }
+  return targets
+}
+
 async function rereadSide(host: Host, side: Side, places: Place[], now: number, log: Progress, skipped: Skipped[]): Promise<Reread[]> {
   const system = side.system.id
   const done: Reread[] = []
@@ -208,22 +229,7 @@ async function rereadSide(host: Host, side: Side, places: Place[], now: number, 
     skipped.push({ system, part: 'packages', reason: `${place.label} is not read again: ${reason}` })
     log(`${system}: ${place.label} is not read again: ${reason}`)
   }
-  let known: Promise<Target[]> | undefined
-  const machine = (): Promise<Target[]> => (known ??= machineTargets(side, process.version))
-  const targets = new Map<Place, Target>()
-  for (const place of places) {
-    if (place.kind === 'image') {
-      if (await imageGone(host.run, place.path)) add(place)
-      continue
-    }
-    try {
-      const one = await targetAgain(side, place, machine)
-      if (one) targets.set(place, one)
-      else add(place)
-    } catch (error) {
-      skip(place, error instanceof Error ? error.message : String(error))
-    }
-  }
+  const targets = await targetsAgain(host, side, places, add, skip)
   if (targets.size === 0) return done
   const tools = await scannersOf(host, side, 'packages', [])
   log(`${system}: reading again ${targets.size} place(s) that raise an alert`)
