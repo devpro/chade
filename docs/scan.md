@@ -42,6 +42,23 @@ Option       | Effect
 `--images`   | Reads the container images only
 `--updates`  | Reads the security updates the systems have not installed only
 `--offline`  | Downloads no database, and reads those already on the machine
+`--now`      | Starts at once, without waiting for a busy machine
+
+## Busy machine
+
+A scan first looks at the load of each system of the machine, Windows and the distribution both on WSL, and waits while one of them is busy:
+
+- Half of its processor or more is in use when the scan looks.
+- Less than 4 GB of its memory is free, or less than a quarter of it on a machine with less than 16 GB.
+
+It looks again every minute, and starts after an hour on a machine that stays busy, so that no machine is left without a scan.
+The terminal and the [Logs](web-interface.md#logs) page say why it waits, and `--now` starts it at once.
+A scan of the web interface, asked from the page or daily, waits the same way.
+With `--json`, only Logs says it.
+
+Its commands then run at the lowest priority of the processor, so work that starts during the scan goes first.
+`chade alerts` has the same priority and does not wait, as it is short.
+The priority does not apply to the use of the disk, to the work of Docker itself, nor to the tools of Windows started from WSL.
 
 ## Scanners
 
@@ -166,7 +183,7 @@ The temporary files of the images are deleted at the end of the scan, and those 
 ## Runtimes
 
 No scanner matches a Node.js that nvm, an installer or another tool put on the machine, so chade does it.
-`chade alerts` reads them in less than a minute, every hour when the server runs, and `chade scan` with the packages.
+`chade alerts` reads them in about a minute, every hour when the server runs, and `chade scan` with the packages.
 
 System  | What is read
 --------|-----------------------------------------------------------------------------------------------------------------------------------

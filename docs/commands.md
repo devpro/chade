@@ -15,7 +15,7 @@ Command                 | Effect
 `chade report`          | Measures disk and memory and suggests what to clean, without changing anything, see [system clean-up](cleanup.md)
 `chade disk [folder]`   | Measures what takes the disk, folder by folder, down to what is large, without changing anything, see [system clean-up](cleanup.md#disk)
 `chade scan`            | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
-`chade alerts`          | Checks what needs an action now, Node.js, the updates of the systems and the vulnerabilities used in attacks, and exits with 1 when there is something, without changing anything, see [alerts](web-interface.md#alerts)
+`chade alerts`          | Checks what needs an action now, Node.js, the updates of the systems, the vulnerabilities used in attacks and the packages that already raise an alert, and exits with 1 when there is something, without changing anything, see [alerts](web-interface.md#alerts)
 `chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
 `chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
 `chade setup`           | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)

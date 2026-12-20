@@ -28,8 +28,11 @@ Any place                                      | A malicious package
 The packages of an image and of a cache raise no alert, unless one is malicious, as most of them never run.
 The Security page lists every finding, whatever its level.
 
-Check again reads the machine again, which takes less than a minute, and the count leaves once every problem is gone.
-A package of a repository is read by the [scan](#security) only, so its alert leaves with the next scan.
+Check again reads the machine again, which takes about a minute, and the count leaves once every problem is gone.
+Each check also reads again the packages that raise an alert, so an alert leaves once its fix is installed, without a new [scan](#security).
+An update of the lock file alone ends no alert, as the installed packages are what is read.
+A new problem in a package is found by the next scan.
+An alert stays when a scanner that found it is missing or fails, and the Security page says why.
 
 ## Open a repository
 
@@ -294,7 +297,7 @@ Text filter | The places whose name, package or advisory holds the text, and in 
 
 The [report](#report) gives the largest places nothing uses, vulnerable or not.
 
-Scan runs a new scan behind the page, which takes minutes, and Refresh reads the one a terminal saved since.
+Scan runs a new scan behind the page, which takes minutes and first waits while the [machine is busy](scan.md#busy-machine), and Refresh reads the one a terminal saved since.
 The page removes nothing: the commands run in a terminal.
 
 ## Updates
@@ -335,6 +338,7 @@ The log is `activity.log`, beside the configuration, which keeps about the last 
 While the server runs, it scans the disk, makes the inventory, measures the report and the disk once a day, so the pages open on what the day found.
 It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
 The check of the [alerts](#alerts) runs every hour, and reads the updates of the systems every 6 hours, as the advisories of Microsoft are large.
+The daily scan waits while the [machine is busy](scan.md#busy-machine), an hour at most, and the inventory, the report and the disk come after it.
 A run asked from a page while the daily one goes is that same run.
 The steps of each run show on [Logs](#logs), and its start and its end go to `daemon.log`, beside the configuration.
 `chade config set daily false` stops them, from the next start of the server, as [configuration](configuration.md) says.

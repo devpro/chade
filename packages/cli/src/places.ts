@@ -250,6 +250,14 @@ export function parseProjectAssets(text: string): Listed[] {
     })
 }
 
+const ASSETS = 'project.assets.json'
+
+// What is to be read of one install of a repository: the packages that a restore names, or the folder.
+export async function readInstalled(path: string, local: string): Promise<Pick<Target, 'folder' | 'list'>> {
+  if (posix.basename(local.replaceAll('\\', '/')) !== ASSETS) return { folder: path }
+  return { list: await readFile(local, 'utf8').then(parseProjectAssets) }
+}
+
 interface Installed {
   relative: string[]
   kind: 'folder' | 'assets'
@@ -264,8 +272,8 @@ async function installedIn(local: string, relative: string[] = [], depth = DEPTH
       const info = await stat(posix.join(local, ...path)).catch(() => undefined)
       found.push({ relative: path, kind: 'folder', modified: info?.mtimeMs ?? 0 })
     } else if (name === 'obj') {
-      const info = await stat(posix.join(local, ...path, 'project.assets.json')).catch(() => undefined)
-      if (info) found.push({ relative: [...path, 'project.assets.json'], kind: 'assets', modified: info.mtimeMs })
+      const info = await stat(posix.join(local, ...path, ASSETS)).catch(() => undefined)
+      if (info) found.push({ relative: [...path, ASSETS], kind: 'assets', modified: info.mtimeMs })
     } else if (!SKIPPED.has(name) && depth > 1) found.push(...(await installedIn(local, path, depth - 1)))
   }
   return found

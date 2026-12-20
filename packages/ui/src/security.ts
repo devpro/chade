@@ -369,7 +369,7 @@ function placesContent(scan: Scan, kind: PlaceKind): HTMLElement[] {
 }
 
 function stateText(): string {
-  if (scanning) return 'Scanning the disk, which takes minutes…'
+  if (scanning) return 'Scanning the disk, which takes minutes, and waits first while the machine is busy…'
   if (failure) return failure
   if (!read) return ''
   return read.scan ? `Scanned ${new Date(read.scan.date).toLocaleString()}` : 'Never scanned'

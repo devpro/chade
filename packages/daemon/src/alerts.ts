@@ -15,6 +15,14 @@ export interface Watch {
   skipped: Skipped[]
   // The CVEs that attackers use, as CISA lists them.
   exploited: string[]
+  // The places of packages that raised an alert, read again since the scan, so that a fix ends its alert without another scan.
+  reread?: Reread[]
+}
+
+// A place as it was at its date, without a place when it is gone.
+export interface Reread extends Pick<Place, 'system' | 'kind' | 'path'> {
+  date: string
+  place?: Place
 }
 
 export type AlertReason = 'malicious' | 'exploited' | 'critical'
@@ -111,17 +119,27 @@ export function alertsOf(places: Place[], exploited: ReadonlySet<string>): Alert
   return [...alerts.values()].sort((a, b) => REASONS.indexOf(a.reason) - REASONS.indexOf(b.reason) || Number(isRunning(b)) - Number(isRunning(a)) || rank(a.reason, a.severity) - rank(b.reason, b.severity))
 }
 
-// The scan with what chade alerts read since: the runtimes, which only it reads, and the updates of the systems when they are newer.
+export const placeKey = (place: Pick<Place, 'system' | 'kind' | 'path'>): string => `${place.system}\n${place.kind}\n${place.path}`
+
+// The scan with what chade alerts read since: the runtimes, which only it reads, the places read again, and the updates of the systems when they are newer.
 export function withWatch(scan: Scan, watch: Watch | undefined): Scan {
   if (!watch) return scan
   const newer = watch.updatesDate !== undefined && watch.updatesDate > scan.date
   const replaced = (kind: Place['kind']): boolean => kind === 'runtime' || (newer && kind === 'system')
   const part = (name: string): boolean => name === 'runtimes' || (newer && name === 'updates')
+  const reread = new Map((watch.reread ?? []).filter((one) => one.date > scan.date).map((one) => [placeKey(one), one]))
+  const current = scan.places.flatMap((place) => {
+    const again = reread.get(placeKey(place))
+    if (!again) return [place]
+    return again.place ? [again.place] : []
+  })
+  // A place that could not be read again keeps its alert, so the page says why.
+  const unread = (skip: Skipped): boolean => skip.part === 'packages' && watch.date > scan.date && !scan.skipped.some((one) => one.system === skip.system && one.reason === skip.reason)
   return {
     ...scan,
-    places: [...scan.places.filter((place) => !replaced(place.kind)), ...watch.places.filter((place) => replaced(place.kind))],
+    places: [...current.filter((place) => !replaced(place.kind)), ...watch.places.filter((place) => replaced(place.kind))],
     tools: [...scan.tools.filter((use) => !part(use.part)), ...watch.tools.filter((use) => part(use.part))],
-    skipped: [...scan.skipped.filter((skip) => !part(skip.part)), ...watch.skipped.filter((skip) => part(skip.part))],
+    skipped: [...scan.skipped.filter((skip) => !part(skip.part)), ...watch.skipped.filter((skip) => part(skip.part) || unread(skip))],
   }
 }
 

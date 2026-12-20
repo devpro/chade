@@ -1,14 +1,15 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { currentAlerts, type Alert, type Place, type Scan, type Skipped, type ToolUse, type Watch } from '@chade/daemon'
+import { alertReason, currentAlerts, placeKey, withWatch, type Alert, type Place, type Reread, type Scan, type Skipped, type ToolUse, type Watch } from '@chade/daemon'
 import type { Progress } from './activity.js'
 import { loadAdvisories, SOURCES, type Advisories } from './nodeadvisories.js'
+import type { Side } from './places.js'
 import type { Fetch } from './registries.js'
 import { imagePlaces, runtimePlaces, type Versions } from './runtimes.js'
-import { scan, sidesOf } from './scan.js'
+import { rereadPlaces, scan, sidesOf } from './scan.js'
 import type { Host } from './system.js'
 
-// What chade alerts reads every hour, between two scans: the runtimes, the updates of the systems, and what attackers use.
+// What chade alerts reads every hour, between two scans: the runtimes, the updates of the systems, what attackers use, and the packages that raise an alert.
 
 // The file holds what the next read starts from as well.
 export interface SavedWatch extends Watch {
@@ -19,6 +20,8 @@ export interface SavedWatch extends Watch {
 export interface WatchOptions {
   // The months of Microsoft are about 20 MB each, so the server reads the updates a few times a day only.
   updates: boolean
+  // The last scan, whose places that raise an alert are read again.
+  scanned?: Scan
   msrc?: string
   fetch?: Fetch
   now?: number
@@ -65,6 +68,7 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
   const docker = sides.find((one) => !one.windows) ?? sides[0]
   if (docker) places.push(...(await imagePlaces(host, docker.system.id, advisories, now)))
   const date = new Date(now).toISOString()
+  const reread = options.scanned ? await readAgain(host, sides, options.scanned, previous, advisories.exploited, now, options.log, skipped) : (previous?.reread ?? [])
   let updatesDate = previous?.updatesDate
   if (options.updates) {
     const read = await scan(undefined, host, { packages: false, images: false, updates: true, offline: false, unusedDays: 0, msrc: options.msrc, fetch: options.fetch, now, log: options.log })
@@ -77,7 +81,19 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
     tools.push(...previous.tools.filter((use) => use.part === 'updates'))
     skipped.push(...previous.skipped.filter((skip) => skip.part === 'updates'))
   }
-  return { machine: host.machine, date, ...(updatesDate ? { updatesDate } : {}), places, tools, skipped, exploited: advisories.exploited, advisories, versions }
+  return { machine: host.machine, date, ...(updatesDate ? { updatesDate } : {}), places, tools, skipped, exploited: advisories.exploited, reread, advisories, versions }
+}
+
+// The runtimes and the systems are read whole by each check, so only the places of packages are read again.
+const READ_WHOLE = new Set<Place['kind']>(['runtime', 'system'])
+
+async function readAgain(host: Host, sides: Side[], scanned: Scan, previous: SavedWatch | undefined, exploited: string[], now: number, log: Progress | undefined, skipped: Skipped[]): Promise<Reread[]> {
+  const attacked = new Set(exploited)
+  const raising = withWatch(scanned, previous).places.filter((place) => !READ_WHOLE.has(place.kind) && place.findings.some((finding) => alertReason(place, finding, attacked)))
+  const read = await rereadPlaces(host, sides, raising, now, log ?? (() => undefined), skipped)
+  // keeps what an earlier check read since the scan, as the scan still holds the old findings
+  const again = new Set(read.map(placeKey))
+  return [...(previous?.reread ?? []).filter((one) => one.date > scanned.date && !again.has(placeKey(one))), ...read]
 }
 
 // ─── Reading ───────────────────────────────────────────────────────────────

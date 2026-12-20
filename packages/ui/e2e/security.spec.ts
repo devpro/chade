@@ -148,7 +148,7 @@ test('the system, the levels, unused and the filter narrow the places', async ({
 
 test('Scan reads the disk again behind the page, and says it is scanning until it is done', async ({ security }) => {
   await security.scan.click()
-  await expect(security.state).toHaveText('Scanning the disk, which takes minutes…')
+  await expect(security.state).toHaveText('Scanning the disk, which takes minutes, and waits first while the machine is busy…')
   await expect(security.scan).toBeDisabled()
   await expect(security.state).toHaveText(/^Scanned /)
   await expect(security.scan).toBeEnabled()

@@ -18,6 +18,7 @@ import { discover, type Discovery } from './discover.js'
 import { run } from './exec.js'
 import { inventory, inventoryFile, readInventory, renderInventory, saveInventory } from './inventory.js'
 import { istarciServer } from './istarci.js'
+import { inBackground, readLoads, waitUntilFree } from './load.js'
 import { openBrowser } from './open.js'
 import { expandHome } from './paths.js'
 import { readReport, renderReport, report, reportFile, type Report } from './report.js'
@@ -367,11 +368,20 @@ interface ScanFlags {
   images?: boolean
   updates?: boolean
   offline?: boolean
+  now?: boolean
 }
 
 // Scans the disk and saves what it found, for chade report and the interface to read.
 async function scanMachine(config: Config | undefined, host: Host, flags: ScanFlags, terminal?: Progress): Promise<Scan> {
-  return logged(activityFile(configFile()), 'scan', (progress) => scanAndSave(config, host, flags, progress), terminal)
+  return logged(
+    activityFile(configFile()),
+    'scan',
+    async (progress) => {
+      if (!flags.now) await waitUntilFree(() => readLoads(host), progress)
+      return scanAndSave(config, inBackground(host), flags, progress)
+    },
+    terminal,
+  )
 }
 
 async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFlags, progress: Progress): Promise<Scan> {
@@ -379,7 +389,8 @@ async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFl
   // reads a named part alone, whatever the configuration skips
   const named = flags.packages || flags.images || flags.updates
   const file = scanFile(configFile())
-  const previous = await readScan(file)
+  // takes the places as the last check read them, as the new date of the scan makes that check the older one
+  const previous = await readWholeScan()
   const packages = named ? Boolean(flags.packages) : !settings.skip.includes('packages')
   const images = named ? Boolean(flags.images) : !settings.skip.includes('images')
   const updates = named ? Boolean(flags.updates) : !settings.skip.includes('updates')
@@ -404,7 +415,7 @@ async function readWholeScan(): Promise<Scan | undefined> {
 
 async function checkAndSave(host: Host, updates: boolean, progress: Progress): Promise<SavedWatch> {
   const file = watchFile(configFile())
-  const result = await watch(host, await readWatch(file), { updates, msrc: msrcFolder(configFile()), log: progress })
+  const result = await watch(host, await readWatch(file), { updates, scanned: await readScan(scanFile(configFile())), msrc: msrcFolder(configFile()), log: progress })
   await saveWatch(file, result)
   return result
 }
@@ -425,7 +436,7 @@ const UPDATES_MS = 6 * 3_600_000
 async function check(host: Host, asked: boolean): Promise<Alert[]> {
   const last = (await readWatch(watchFile(configFile())))?.updatesDate
   const updates = asked || last === undefined || Date.now() - Date.parse(last) >= UPDATES_MS
-  await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(host, updates, progress))
+  await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(inBackground(host), updates, progress))
   return readAlerts()
 }
 
@@ -436,7 +447,7 @@ program
   .action(async (options: { json?: boolean }) => {
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
-    const result = await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(host, true, progress), options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
+    const result = await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(inBackground(host), true, progress), options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
     const alerts = await readAlerts()
     log.info(options.json ? JSON.stringify(alerts, null, 2) : renderAlerts(alerts, result))
     // lets a script act on an alert
@@ -451,6 +462,7 @@ program
   .option('--images', 'read the container images only')
   .option('--updates', 'read the security updates that the systems have not installed only')
   .option('--offline', 'download no database, and read those already on the machine')
+  .option('--now', 'start at once, without waiting for a busy machine')
   .action(async (options: ScanFlags) => {
     // The scan needs no store, so it also runs before chade init.
     const config = existsSync(configFile()) ? await loadConfig() : undefined

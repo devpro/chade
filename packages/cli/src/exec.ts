@@ -1,4 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { join } from 'node:path'
 
 export interface Result {
@@ -19,6 +21,8 @@ export interface RunOptions {
   filter?: (line: string) => string | undefined
   // The most the output can hold, 256 MB when absent.
   maxBytes?: number
+  // Leaves the processor to the other work of the machine.
+  background?: boolean
 }
 
 export type Run = (command: string, args: string[], options?: RunOptions) => Promise<Result>
@@ -30,12 +34,31 @@ export const NOT_FOUND = 127
 const CUT = 126
 const MAX_BYTES = 256 * 1024 * 1024
 
+// names nice by its full path, so that a system without it runs the command as it is, and not as one that is not installed
+const NICE = ['/usr/bin/nice', '/bin/nice'].find((path) => existsSync(path))
+
 export const run: Run = (command, args, options = {}) => {
+  // goes through nice, as setPriority changes one thread on Linux, and the scanners have many
+  if (options.background && process.platform !== 'win32' && NICE) return start(NICE, ['-n', '19', command, ...args], options)
+  return start(command, args, options)
+}
+
+// lowers the priority of a process of Windows, which the processes it starts inherit
+function lower(child: ChildProcess, options: RunOptions): void {
+  if (!options.background || process.platform !== 'win32' || child.pid === undefined) return
+  try {
+    setPriority(child.pid, constants.priority.PRIORITY_LOW)
+  } catch {
+    // a command that has already ended has no priority to lower
+  }
+}
+
+const start: Run = (command, args, options = {}) => {
   if (options.filter) return runFiltered(command, args, options, options.filter)
   return options.signal
     ? runStoppable(command, args, options, options.signal)
     : new Promise((resolve) => {
-        execFile(
+        const child = execFile(
           command,
           args,
           { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, encoding: 'buffer', maxBuffer: options.maxBytes ?? MAX_BYTES, timeout: options.timeoutMs ?? 300_000, windowsHide: true },
@@ -44,6 +67,7 @@ export const run: Run = (command, args, options = {}) => {
             resolve({ code: cut ? CUT : exitCode(error), stdout: stdout.toString(options.encoding ?? 'utf8'), stderr: cut ? tooLarge(options) : stderr.toString('utf8') })
           },
         )
+        lower(child, options)
       })
 }
 
@@ -53,6 +77,7 @@ const tooLarge = (options: RunOptions): string => `its output is larger than ${M
 function runFiltered(command: string, args: string[], options: RunOptions, filter: (line: string) => string | undefined): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    lower(child, options)
     const kept: string[] = []
     const stderr: Buffer[] = []
     let size = 0
@@ -94,6 +119,7 @@ function runFiltered(command: string, args: string[], options: RunOptions, filte
 function runStoppable(command: string, args: string[], options: RunOptions, signal: AbortSignal): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
+    lower(child, options)
     const stdout: Buffer[] = []
     const stderr: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))

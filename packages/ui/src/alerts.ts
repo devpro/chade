@@ -85,7 +85,7 @@ function render(): void {
   const check = node('button', checking ? 'Checking…' : 'Check again', 'action') as HTMLButtonElement
   check.type = 'button'
   check.disabled = checking
-  check.title = 'Reads the machine again, which takes less than a minute, as chade alerts does'
+  check.title = 'Reads the machine again, which takes about a minute, as chade alerts does'
   check.addEventListener('click', checkAgain)
   const link = node('a', 'All findings', 'action') as HTMLAnchorElement
   link.href = '#security'

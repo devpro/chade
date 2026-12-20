@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
-import { countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
+import { countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Reread, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
 import { seconds, type Progress } from './activity.js'
 import type { Config } from './config.js'
 import { docsPointer } from './docs.js'
@@ -9,7 +10,7 @@ import { GRYPE_OFFLINE, grypeListArgs, readGrype } from './grype.js'
 import { scanImages } from './images.js'
 import { mergeFindings, packageKey } from './merge.js'
 import { cycloneDx, OSV_FOUND, osvArgs, osvFilter, purlOf, readOsvOutput, type OsvSource } from './osv.js'
-import { linuxSide, machineTargets, repositoryTargets, windowsSide, type Side, type Target } from './places.js'
+import { linuxSide, machineTargets, readInstalled, repositoryTargets, windowsSide, type Side, type Target } from './places.js'
 import type { Fetch } from './registries.js'
 import { folderSize, formatBytes } from './report.js'
 import { repositoryRoots } from './roots.js'
@@ -168,6 +169,81 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
   options.log?.('measuring what nothing uses')
   await measureUnused(host, sides, gathered.places)
   return { machine: host.machine, date: new Date(now).toISOString(), ...gathered }
+}
+
+// ─── Places read again ──────────────────────────────────────────────────────
+
+// What is to be read of a place of an earlier scan, undefined when the place is gone.
+async function targetAgain(side: Side, place: Place, machine: () => Promise<Target[]>): Promise<Target | undefined> {
+  const local = await side.local(place.path)
+  if (!existsSync(local)) return undefined
+  const fresh: Place = { ...place, packages: 0, findings: [], notes: [], tools: [] }
+  if (place.kind === 'repository') return { place: fresh, ...(await readInstalled(place.path, local)) }
+  const known = (await machine()).find((one) => one.place.path === place.path)
+  if (!known) throw new Error(`${place.label} is no longer a place that the scan reads`)
+  return { ...known, place: fresh }
+}
+
+// An image never changes under its ID, so only its removal ends what it raises.
+async function imageGone(run: Run, id: string): Promise<boolean> {
+  const result = await run('docker', ['image', 'inspect', '--format', '{{.Id}}', id])
+  return result.code !== 0 && /no such image/i.test(result.stderr)
+}
+
+// Why the new reading of a place cannot replace the old one, as a scanner that did not read would end the alerts it had raised.
+function notReadBy(old: Place, fresh: Place, tools: Tool[], problems: Map<Scanner, string>): string | undefined {
+  for (const name of old.tools as Scanner[]) {
+    if (!tools.some((tool) => tool.name === name)) return `${name} is not installed`
+    // grype has nothing to match in a place that holds no package any more, which is no failure
+    if (problems.has(name) && !(name === 'grype' && fresh.packages === 0)) return `${name} ${problems.get(name)}`
+  }
+  return undefined
+}
+
+async function rereadSide(host: Host, side: Side, places: Place[], now: number, log: Progress, skipped: Skipped[]): Promise<Reread[]> {
+  const system = side.system.id
+  const done: Reread[] = []
+  const add = ({ kind, path }: Place, place?: Place): number => done.push({ system, kind, path, date: new Date(now).toISOString(), ...(place ? { place } : {}) })
+  const skip = (place: Place, reason: string): void => {
+    skipped.push({ system, part: 'packages', reason: `${place.label} is not read again: ${reason}` })
+    log(`${system}: ${place.label} is not read again: ${reason}`)
+  }
+  let known: Promise<Target[]> | undefined
+  const machine = (): Promise<Target[]> => (known ??= machineTargets(side, process.version))
+  const targets = new Map<Place, Target>()
+  for (const place of places) {
+    if (place.kind === 'image') {
+      if (await imageGone(host.run, place.path)) add(place)
+      continue
+    }
+    try {
+      const one = await targetAgain(side, place, machine)
+      if (one) targets.set(place, one)
+      else add(place)
+    } catch (error) {
+      skip(place, error instanceof Error ? error.message : String(error))
+    }
+  }
+  if (targets.size === 0) return done
+  const tools = await scannersOf(host, side, 'packages', [])
+  log(`${system}: reading again ${targets.size} place(s) that raise an alert`)
+  const problems = tools.length > 0 ? await readTargets(host.run, tools, side, [...targets.values()], false, (line) => log(`${system}: ${line}`)) : new Map<Scanner, string>()
+  for (const [old, { place }] of targets) {
+    const reason = notReadBy(old, place, tools, problems)
+    if (reason) skip(old, reason)
+    else add(old, place)
+  }
+  return done
+}
+
+// Reads again a few places of a scan, in seconds where the whole scan takes minutes.
+export async function rereadPlaces(host: Host, sides: Side[], places: Place[], now: number, log: Progress, skipped: Skipped[]): Promise<Reread[]> {
+  const done: Reread[] = []
+  for (const side of sides) {
+    const own = places.filter((place) => place.system === side.system.id)
+    if (own.length > 0) done.push(...(await rereadSide(host, side, own, now, log, skipped)))
+  }
+  return done
 }
 
 // ─── The updates of the systems ────────────────────────────────────────────

@@ -60,3 +60,25 @@ test('an alert never names a fix older than what is installed', () => {
   const next = finding('next', '16.0.6', ['CVE-2025-55182'], 'critical', '15.0.5')
   assert.equal(alertsOf([place('repository', 'a', [next])], EXPLOITED)[0].fixed, undefined)
 })
+
+test('a package place read again since the scan replaces what the scan found, and an older reading does not', () => {
+  const vite = finding('vite', '8.3.4', ['CVE-2025-55182'], 'critical', '8.3.7')
+  const scan: Scan = { machine: 'PC', date: '2026-12-19T00:00:00Z', places: [place('repository', 'fixed', [vite]), place('repository', 'removed', [vite]), place('repository', 'left', [vite])], tools: [], skipped: [] }
+  const reread = (date: string): Watch => ({
+    machine: 'PC',
+    date,
+    places: [],
+    tools: [],
+    skipped: [],
+    exploited: [...EXPLOITED],
+    reread: [
+      { system: 'linux', kind: 'repository', path: 'fixed', date, place: place('repository', 'fixed', []) },
+      { system: 'linux', kind: 'repository', path: 'removed', date },
+    ],
+  })
+  const labels = (watch: Watch): string[] => currentAlerts(scan, watch).flatMap((alert) => alert.places.map((one) => one.label))
+  assert.deepEqual(labels(reread('2026-12-19T10:00:00Z')), ['left'])
+  assert.deepEqual(labels(reread('2026-12-18T10:00:00Z')), ['fixed', 'removed', 'left'])
+  const skip = { system: 'linux', part: 'packages', reason: 'left is not read again: trivy is not installed' }
+  assert.deepEqual(withWatch(scan, { ...reread('2026-12-19T10:00:00Z'), skipped: [skip] }).skipped, [skip])
+})
