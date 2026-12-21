@@ -165,7 +165,10 @@ function parseOrganizationConfig(raw: unknown): OrganizationConfig {
   if (protocol !== 'https:' && !(protocol === 'http:' && LOOPBACK.has(hostname))) throw new Error('organization.url starts with https://, http:// being for this machine only')
   if (username || password || search || hash) throw new Error('organization.url holds no user, password, query nor fragment')
   if (tokenFile !== undefined && (typeof tokenFile !== 'string' || !/^([/~]|[A-Za-z]:[\\/])/.test(tokenFile))) throw new Error('organization.tokenFile is an absolute path, or one that starts with ~')
-  return { url: url.replace(/\/+$/, ''), ...(tokenFile === undefined ? {} : { tokenFile }) }
+  // ends without a slash, because each route starts with one
+  let base = url
+  while (base.endsWith('/')) base = base.slice(0, -1)
+  return { url: base, ...(tokenFile === undefined ? {} : { tokenFile }) }
 }
 
 export function parseIncidents(raw: unknown): Incident[] {
