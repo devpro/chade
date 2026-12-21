@@ -121,6 +121,7 @@ Key                | Content
 `daily`            | `false` stops the hourly check of the alerts, and the daily scan, inventory and report of the [web interface](web-interface.md#daily-runs) server, which run by default
 `provisioning`     | `linux` and `windows`, each with the `profiles` that the Updates page writes into the data of [Puppet](provisioning.md), optional
 `incidents`        | Periods during which the releases of a publisher are not safe, see [incidents](#incidents), optional
+`organization`     | `url` and `tokenFile` of the API of an [organization](organization.md), optional
 
 A Linux path starts with `/` or `~`.
 A Windows path starts with a drive letter or a variable such as `%USERPROFILE%`, and is written between single quotes, where YAML keeps backslashes as they are.

@@ -76,6 +76,7 @@ The registry of each image, from the list below          | The names and the tag
 `nodejs.org`, `go.dev`                                   | Nothing
 `proxy.golang.org`                                       | The names of the `golang.org/x` modules of the tools
 The sources of winget                                    | What winget sends
+The API of the [organization](organization.md), if set   | The token of the user
 
 Each receiver also sees the IP address of the machine.
 chade sends no version in use, no file, no path, no name of a repository and no name of the machine.

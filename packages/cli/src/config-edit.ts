@@ -11,7 +11,7 @@ interface ListKey {
   block: boolean
 }
 
-const SCALARS = ['store', 'machine', 'daily', 'scan.unusedDays'] as const
+const SCALARS = ['store', 'machine', 'daily', 'scan.unusedDays', 'organization.url', 'organization.tokenFile'] as const
 
 // lists every configuration key supported by chade config in one authoritative place
 export const CONFIG_KEYS = [
@@ -32,10 +32,12 @@ export const CONFIG_KEYS = [
   'provisioning.linux.profiles',
   'provisioning.windows.profiles',
   'incidents',
+  'organization.url',
+  'organization.tokenFile',
 ]
 
 // lists whole top-level sections that chade config unset can remove
-const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning', 'cleanup'])
+const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning', 'cleanup', 'organization'])
 
 function listKey(key: string): ListKey | undefined {
   const system = /^(linux|windows)\.(files|inventories|repos)$/.exec(key)
@@ -258,7 +260,7 @@ function scalarValue(key: (typeof SCALARS)[number], value: string, context: Edit
     if (!/^\d+$/.test(value)) throw new Error('scan.unusedDays is a whole number of days, 1 or more')
     return Number(value)
   }
-  if (key === 'store') return normalizePath(value, context)
+  if (key === 'store' || key === 'organization.tokenFile') return normalizePath(value, context)
   return value
 }
 

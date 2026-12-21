@@ -13,6 +13,7 @@
 │   ├── configuration.md      configuration, chade config, store, inventories and secrets
 │   ├── installation.md       install from npmjs.org or GitHub Packages
 │   ├── inventory.md          chade inventory, tools and dependencies
+│   ├── organization.md       API that an organization shares its incidents and settings with
 │   ├── provisioning.md       chade provision, installs and upgrades with Puppet
 │   ├── scan.md               chade scan, packages and images on the disk
 │   └── web-interface.md      chade ui

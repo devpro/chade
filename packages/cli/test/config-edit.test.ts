@@ -109,3 +109,11 @@ test('an incident is added with its publishers and its days, printed on one line
   assert.throws(() => addToConfig(start, 'linux.repos', ['~/a'], { from: '2026-12-04' }, context), /apply to incidents/)
   assert.throws(() => setInConfig(start, 'incidents', ['A'], context), /chade config add incidents/)
 })
+
+test('the organization is an address, then the file of its token, written from the home', () => {
+  const text = setInConfig(start, 'organization.url', ['https://org.example'], context)
+  const both = setInConfig(text, 'organization.tokenFile', ['/home/me/.chade/token'], context)
+  assert.deepEqual(parseConfig(both, home).organization, { url: 'https://org.example', tokenFile: '~/.chade/token' })
+  assert.throws(() => setInConfig(start, 'organization.url', ['http://org.example'], context), /https/)
+  assert.equal(parseConfig(unsetInConfig(both, 'organization', context).text, home).organization, undefined)
+})

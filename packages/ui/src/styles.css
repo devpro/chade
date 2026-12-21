@@ -2399,6 +2399,21 @@ a.disk-name:hover {
   font: 12.5px var(--mono);
 }
 
+/* wraps the reason and the places, which are as long as the organization and the names of images make them */
+.accepted td {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.accepted td.level {
+  white-space: nowrap;
+}
+
+.accepted .package {
+  font: 12.5px var(--mono);
+}
+
 .package {
   font: 12.5px var(--mono);
 }

@@ -67,6 +67,7 @@ export class SecurityPage extends AppPage {
   readonly skipped: Locator
   readonly scanners: Locator
   readonly guide: Locator
+  readonly accepted: Locator
 
   constructor(page: Page) {
     super(page)
@@ -84,6 +85,7 @@ export class SecurityPage extends AppPage {
     this.skipped = page.locator('#security .skipped li')
     this.scanners = page.locator('#security .scanners li')
     this.guide = page.locator('#security .skipped .guide')
+    this.accepted = page.locator('#security-content .accepted tbody tr')
   }
 
   async signIn(url: string): Promise<void> {

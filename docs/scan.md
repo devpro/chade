@@ -228,6 +228,7 @@ Container images    | Docker                                                    
 - The scan never runs a program to know its version, as it may be the malicious one, so a program that does not hold its version has none.
 - No scanner is needed, and nothing is sent.
 - An incident raises no [alert](web-interface.md#alerts).
+- An [organization](organization.md) can give its incidents to all its machines.
 
 [Configuration](configuration.md#incidents) gives the keys of an incident.
 

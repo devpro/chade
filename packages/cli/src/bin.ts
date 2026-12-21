@@ -20,6 +20,7 @@ import { inventory, inventoryFile, readInventory, renderInventory, saveInventory
 import { istarciServer } from './istarci.js'
 import { inBackground, readLoads, waitUntilFree } from './load.js'
 import { openBrowser } from './open.js'
+import { acceptFindings, loadOrganization, organizationFile, savedOrganization, withOrganization, type Loaded, type Organization } from './organization.js'
 import { expandHome } from './paths.js'
 import { readReport, renderReport, report, reportFile, type Report } from './report.js'
 import { applyData, installLine, moduleLines, MODULE_REPOSITORY, puppetFiles, releaseLines, runLines, writePuppetData } from './puppet.js'
@@ -388,13 +389,21 @@ async function scanMachine(config: Config | undefined, host: Host, flags: ScanFl
   )
 }
 
-async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFlags, progress: Progress): Promise<Scan> {
-  const settings = config?.scan ?? DEFAULT_SCAN
+// gives the configuration with what the organization shares, from its API or from the copy of its last answers
+async function askOrganization(config: Config | undefined, offline: boolean, progress: Progress): Promise<Loaded & { config: Config | undefined }> {
+  const loaded = await loadOrganization(config, { file: organizationFile(configFile()), home, env: process.env, offline, log: progress })
+  return { ...loaded, config: config && withOrganization(config, loaded.organization) }
+}
+
+async function scanAndSave(local: Config | undefined, host: Host, flags: ScanFlags, progress: Progress): Promise<Scan> {
+  const { config, organization, use } = await askOrganization(local, Boolean(flags.offline), progress)
+  const accept = (value: Scan): Scan => ({ ...value, places: acceptFindings(value.places, organization) })
+  const settings = { ...DEFAULT_SCAN, ...config?.scan }
   // reads a named part alone, whatever the configuration skips
   const named = flags.packages || flags.images || flags.updates
   const file = scanFile(configFile())
   // takes the places as the last check read them, as the new date of the scan makes that check the older one
-  const previous = await readWholeScan()
+  const previous = await readRawScan()
   const packages = named ? Boolean(flags.packages) : !settings.skip.includes('packages')
   const images = named ? Boolean(flags.images) : !settings.skip.includes('images')
   const updates = named ? Boolean(flags.updates) : !settings.skip.includes('updates')
@@ -404,15 +413,26 @@ async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFl
   const read = { image: images, system: updates }
   const kept = (previous?.places ?? []).filter((place) => !(place.kind in read ? read[place.kind as keyof typeof read] : packages))
   result.places.push(...kept)
+  if (use) result.tools.push({ system: (host.systems.find((one) => one.kind === 'linux') ?? host.systems[0]).id, part: 'organization', ...use })
   await mkdir(dirname(file), { recursive: true })
   await saveScan(file, result)
   // reads the runtimes with the packages, and not the updates, which the scan has just read
-  if (packages) return withWatch(result, await checkAndSave(host, false, progress))
-  return withWatch(result, await readWatch(watchFile(configFile())))
+  if (packages) return accept(withWatch(result, await checkAndSave(host, false, progress)))
+  return accept(withWatch(result, await readWatch(watchFile(configFile()))))
 }
 
-// merges the last saved scan with newer watch findings from chade alerts
+// reads the last scan with what the organization accepts set apart
 async function readWholeScan(): Promise<Scan | undefined> {
+  const scanned = await readRawScan()
+  return scanned && { ...scanned, places: acceptFindings(scanned.places, await currentOrganization()) }
+}
+
+async function currentOrganization(): Promise<Organization | undefined> {
+  return existsSync(configFile()) ? savedOrganization(await loadConfig(), organizationFile(configFile())) : undefined
+}
+
+// merges the last saved scan with newer watch findings from chade alerts, every finding included, as a new scan keeps them
+async function readRawScan(): Promise<Scan | undefined> {
   const scanned = await readScan(scanFile(configFile()))
   return scanned && withWatch(scanned, await readWatch(watchFile(configFile())))
 }
@@ -428,9 +448,11 @@ async function checkAndSave(host: Host, updates: boolean, progress: Progress): P
 let kept: { stamp: string; alerts: Alert[] } | undefined
 
 async function readAlerts(): Promise<Alert[]> {
-  const files = [scanFile(configFile()), watchFile(configFile())]
-  const stamp = (await Promise.all(files.map(async (file) => (await stat(file).catch(() => undefined))?.mtimeMs ?? 0))).join(' ')
-  if (kept?.stamp !== stamp) kept = { stamp, alerts: alertsFrom(await readScan(files[0]), await readWatch(files[1])) }
+  const files = [scanFile(configFile()), watchFile(configFile()), organizationFile(configFile()), configFile()]
+  const stamps = await Promise.all(files.map(async (file) => (await stat(file).catch(() => undefined))?.mtimeMs ?? 0))
+  // adds the day, because an exception ends without a change of any file
+  const stamp = [new Date().toISOString().slice(0, 10), ...stamps].join(' ')
+  if (kept?.stamp !== stamp) kept = { stamp, alerts: alertsFrom(await readScan(files[0]), await readWatch(files[1]), await currentOrganization()) }
   return kept.alerts
 }
 
@@ -440,7 +462,10 @@ const UPDATES_MS = 6 * 3_600_000
 async function check(host: Host, asked: boolean): Promise<Alert[]> {
   const last = (await readWatch(watchFile(configFile())))?.updatesDate
   const updates = asked || last === undefined || Date.now() - Date.parse(last) >= UPDATES_MS
-  await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(inBackground(host), updates, progress))
+  await logged(activityFile(configFile()), 'alerts', async (progress) => {
+    await askOrganization(await loadConfig(), false, progress)
+    return checkAndSave(inBackground(host), updates, progress)
+  })
   return readAlerts()
 }
 
@@ -451,7 +476,10 @@ program
   .action(async (options: { json?: boolean }) => {
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
-    const result = await logged(activityFile(configFile()), 'alerts', (progress) => checkAndSave(inBackground(host), true, progress), options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
+    const result = await logged(activityFile(configFile()), 'alerts', async (progress) => {
+      await askOrganization(config, false, progress)
+      return checkAndSave(inBackground(host), true, progress)
+    }, options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
     const alerts = await readAlerts()
     log.info(options.json ? JSON.stringify(alerts, null, 2) : renderAlerts(alerts, result))
     // lets a script act on an alert
@@ -482,7 +510,8 @@ async function makeInventory(config: Config | undefined, host: Host, terminal?: 
   return logged(activityFile(configFile()), 'inventory', (progress) => listAndSave(config, host, progress), terminal)
 }
 
-async function listAndSave(config: Config | undefined, host: Host, progress: Progress): Promise<Inventory> {
+async function listAndSave(local: Config | undefined, host: Host, progress: Progress): Promise<Inventory> {
+  const { config } = await askOrganization(local, false, progress)
   const result = await inventory(config, host, { scan: await readWholeScan(), log: progress })
   const file = inventoryFile(configFile())
   await mkdir(dirname(file), { recursive: true })

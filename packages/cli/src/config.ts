@@ -34,6 +34,13 @@ export interface InventoryConfig {
   tools: { name: string; github: string }[]
 }
 
+// names the API that an organization shares its incidents, its exceptions and its settings with
+export interface OrganizationConfig {
+  url: string
+  // holds the path of the token, which never lies in the configuration
+  tokenFile?: string
+}
+
 export interface ProvisioningConfig {
   linux?: { profiles: string[] }
   windows?: { profiles: string[] }
@@ -57,20 +64,21 @@ export interface Config {
   linux?: SystemConfig
   windows?: SystemConfig
   redact: string[]
-  // stays absent when using default scan settings
-  scan?: ScanConfig
+  // holds only the settings given, as the defaults come after those of an organization
+  scan?: Partial<ScanConfig>
   inventory?: InventoryConfig
   // enables daily background jobs in the web server unless explicitly set to false
   daily?: boolean
   provisioning?: ProvisioningConfig
   incidents?: Incident[]
+  organization?: OrganizationConfig
 }
 
 // points editors and yamlctl to the published JSON Schema via the YAML header comment
 export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
 
 // lists allowed top-level config keys matching the schema, keeping cleanup ignored so older configs load until unset
-export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning', 'incidents']
+export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning', 'incidents', 'organization']
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
   return env.CHADE_CONFIG ?? join(home, '.chade', 'config.yml')
@@ -103,6 +111,7 @@ export function parseConfig(text: string, home: string): Config {
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
     ...(raw.provisioning === undefined || raw.provisioning === null ? {} : { provisioning: parseProvisioning(raw.provisioning) }),
     ...(raw.incidents === undefined || raw.incidents === null ? {} : { incidents: parseIncidents(raw.incidents) }),
+    ...(raw.organization === undefined || raw.organization === null ? {} : { organization: parseOrganizationConfig(raw.organization) }),
   }
 }
 
@@ -138,13 +147,28 @@ function parseProvisioning(raw: unknown): ProvisioningConfig {
 }
 
 // refuses a day that does not exist, such as 2026-02-30, which Date.parse would read as another one
-function isDay(value: unknown): value is string {
+export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(value)
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
 }
 
-function parseIncidents(raw: unknown): Incident[] {
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function parseOrganizationConfig(raw: unknown): OrganizationConfig {
+  if (!isObject(raw)) throw new Error('organization is a mapping of url and tokenFile')
+  checkKeys(raw, ['url', 'tokenFile'], 'organization')
+  const { url, tokenFile } = raw
+  if (typeof url !== 'string' || !URL.canParse(url)) throw new Error('organization.url is the address of the API of the organization')
+  const { protocol, hostname, username, password, search, hash } = new URL(url)
+  // refuses HTTP to another machine, because the token would cross the network as it is
+  if (protocol !== 'https:' && !(protocol === 'http:' && LOOPBACK.has(hostname))) throw new Error('organization.url starts with https://, http:// being for this machine only')
+  if (username || password || search || hash) throw new Error('organization.url holds no user, password, query nor fragment')
+  if (tokenFile !== undefined && (typeof tokenFile !== 'string' || !/^([/~]|[A-Za-z]:[\\/])/.test(tokenFile))) throw new Error('organization.tokenFile is an absolute path, or one that starts with ~')
+  return { url: url.replace(/\/+$/, ''), ...(tokenFile === undefined ? {} : { tokenFile }) }
+}
+
+export function parseIncidents(raw: unknown): Incident[] {
   const ids = new Set<string>()
   return list(raw, 'incidents').map((entry) => {
     if (!isObject(entry) || typeof entry.id !== 'string' || !isSegment(entry.id)) throw new Error('incidents: an incident has an id, made of letters, digits, dots, dashes and underscores')
@@ -172,7 +196,7 @@ function parseDaily(raw: unknown): boolean {
   return raw
 }
 
-function parseInventory(raw: unknown): InventoryConfig {
+export function parseInventory(raw: unknown): InventoryConfig {
   if (!isObject(raw)) throw new Error('inventory is a mapping of skip and tools')
   checkKeys(raw, ['skip', 'tools'], 'inventory')
   const tools = list(raw.tools, 'inventory.tools').map((entry) => {
@@ -184,16 +208,16 @@ function parseInventory(raw: unknown): InventoryConfig {
   return { skip: stringList(raw.skip, 'inventory.skip'), tools }
 }
 
-function parseScan(raw: unknown): ScanConfig {
+export function parseScan(raw: unknown): Partial<ScanConfig> {
   if (!isObject(raw)) throw new Error('scan is a mapping of unusedDays and skip')
   checkKeys(raw, ['unusedDays', 'skip'], 'scan')
-  const unusedDays = raw.unusedDays ?? DEFAULT_SCAN.unusedDays
-  if (typeof unusedDays !== 'number' || !Number.isInteger(unusedDays) || unusedDays < 1) throw new Error('scan.unusedDays is a whole number of days, 1 or more')
+  const unusedDays = raw.unusedDays ?? undefined
+  if (unusedDays !== undefined && (typeof unusedDays !== 'number' || !Number.isInteger(unusedDays) || unusedDays < 1)) throw new Error('scan.unusedDays is a whole number of days, 1 or more')
   const skip = stringList(raw.skip, 'scan.skip')
   for (const part of skip) {
     if (!(SCAN_PARTS as readonly string[]).includes(part)) throw new Error(`scan.skip: ${part} is not one of ${SCAN_PARTS.join(', ')}`)
   }
-  return { unusedDays, skip: skip as ScanPart[] }
+  return { ...(unusedDays === undefined ? {} : { unusedDays }), ...(raw.skip === undefined || raw.skip === null ? {} : { skip: skip as ScanPart[] }) }
 }
 
 function parseSystem(raw: unknown, kind: Kind): SystemConfig | undefined {
@@ -242,7 +266,7 @@ export function initialConfig(store: string | undefined, kinds: Kind[]): string 
   return lines.join('\n')
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 

@@ -144,7 +144,7 @@ export function withWatch(scan: Scan, watch: Watch | undefined): Scan {
 }
 
 // computes alerts from the scan and watch together, working when either is absent
-export function currentAlerts(scan: Scan | undefined, watch: Watch | undefined): Alert[] {
+export function currentAlerts(scan: Scan | undefined, watch: Watch | undefined, accept: (places: Place[]) => Place[] = (places) => places): Alert[] {
   const places = scan ? withWatch(scan, watch).places : (watch?.places ?? [])
-  return alertsOf(places, new Set(watch?.exploited))
+  return alertsOf(accept(places), new Set(watch?.exploited))
 }

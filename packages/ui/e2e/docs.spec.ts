@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.js'
 import { DocsPage } from './pages/DocsPage.js'
 
 test('the documentation shows the pages of the repository, with tables, code and the headings of the page @layout', async ({ docs }, testInfo) => {
-  await expect(docs.pages).toHaveText(['User guide', 'Installation', 'Commands', 'Configuration', 'Web interface', 'System clean-up', 'Packages and images', 'Inventory', 'Provisioning', 'Linux, Windows and WSL', 'Contributor guide'])
+  await expect(docs.pages).toHaveText(['User guide', 'Installation', 'Commands', 'Configuration', 'Web interface', 'System clean-up', 'Packages and images', 'Inventory', 'Provisioning', 'Organization', 'Linux, Windows and WSL', 'Contributor guide'])
   await expect(docs.title).toHaveText('Chade')
   await expect(docs.machineName).toHaveText('E2E-PC')
   await expect(docs.headings.first()).toHaveText('Requirements')

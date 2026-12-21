@@ -102,6 +102,16 @@
           "reference": { "description": "Web page that describes the incident.", "type": "string", "pattern": "^https?://\\S+$" }
         }
       }
+    },
+    "organization": {
+      "description": "API that an organization shares its incidents, its exceptions and its settings with.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "description": "Address of the API, https:// or http:// on this machine.", "type": "string", "pattern": "^https?://\\S+$" },
+        "tokenFile": { "description": "File that holds the token, which only the user can read.", "type": "string" }
+      }
     }
   },
   "$defs": {

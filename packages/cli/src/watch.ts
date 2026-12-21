@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { alertReason, currentAlerts, placeKey, withWatch, type Alert, type Place, type Reread, type Scan, type Skipped, type ToolUse, type Watch } from '@chade/daemon'
 import type { Progress } from './activity.js'
 import { loadAdvisories, SOURCES, type Advisories } from './nodeadvisories.js'
+import { acceptFindings, type Organization } from './organization.js'
 import type { Side } from './places.js'
 import type { Fetch } from './registries.js'
 import { imagePlaces, runtimePlaces, type Versions } from './runtimes.js'
@@ -136,4 +137,5 @@ export function renderAlerts(alerts: Alert[], value: Watch): string {
   ].join('\n')
 }
 
-export const alertsFrom = (scanned: Scan | undefined, value: Watch | undefined): Alert[] => currentAlerts(scanned, value)
+// raises no alert for what the organization accepts
+export const alertsFrom = (scanned: Scan | undefined, value: Watch | undefined, organization?: Organization): Alert[] => currentAlerts(scanned, value, (places) => acceptFindings(places, organization))

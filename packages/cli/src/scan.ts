@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
-import { countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Reread, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
+import { acceptedOf, countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Reread, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
 import { seconds, type Progress } from './activity.js'
 import type { Config, Incident } from './config.js'
 import { docsPointer } from './docs.js'
@@ -558,6 +558,16 @@ function updateLines(places: Place[]): string[] {
     })
 }
 
+function acceptedLines(places: Place[]): string[] {
+  const groups = acceptedOf(places)
+  const lines = groups.slice(0, PLACES_SHOWN).map(({ finding, places: where }) => {
+    const name = `${finding.package} ${finding.version}`.trim()
+    return `  ${name}  ${finding.ids[0]}  until ${finding.until}, in ${where.length} place(s): ${finding.reason}`
+  })
+  if (groups.length > PLACES_SHOWN) lines.push(`  and ${groups.length - PLACES_SHOWN} more`)
+  return lines
+}
+
 function exposedLines(places: Place[]): string[] {
   const exposed = places.filter((place) => place.kind !== 'system' && place.findings.some((finding) => !finding.malicious)).toSorted(exposure)
   const lines = exposed.slice(0, PLACES_SHOWN).map((place) => {
@@ -609,6 +619,7 @@ export function renderScan(value: Scan): string {
     ...section('Incidents, checked with their publisher, as no version fixes them', incidentLines(places)),
     ...section('Security updates not installed', updateLines(places)),
     ...section('Most exposed', exposedLines(places)),
+    ...section('Accepted by the organization, and not counted', acceptedLines(places)),
     ...section('Notes', notes),
     ...section(`Unused, ${formatBytes(counts.unusedBytes)}`, unusedLines(places)),
     ...section('Scanners', scannerLines(value.tools ?? [])),

@@ -65,6 +65,7 @@ chade config set store ~/notes/machines
 - [Commands](docs/commands.md)
 - [Inventory](docs/inventory.md)
 - [Provisioning](docs/provisioning.md)
+- [Organization](docs/organization.md)
 - [System clean-up](docs/cleanup.md)
 - [Packages and images](docs/scan.md)
 - [Web interface](docs/web-interface.md)

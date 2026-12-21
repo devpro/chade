@@ -499,6 +499,7 @@ const scanned: Scan = {
       packages: 0,
       tools: ALL,
       notes: ['alpine 3.18.12 is past its end of life, so its packages get no more fixes'],
+      accepted: [{ ...finding('gobinary', 'github.com/moby/go-archive', '0.1.0', 'CVE-2026-17106', 'high', 'moby/go-archive: path traversal'), until: '2027-01-31', reason: 'No release of the tool has the fix yet' }],
       findings: [finding('gobinary', 'golang.org/x/net', '0.33.0', 'CVE-2025-22872', 'medium', 'golang.org/x/net/html: Incorrect Neutralization of Input During Web Page Generation', '0.38.0', ['trivy', 'grype'])],
       unused: { reason: 'no container uses it', command: 'docker image rm registry:2' },
     },
@@ -572,6 +573,7 @@ const scanned: Scan = {
     { system: 'wsl-ubuntu', part: 'updates', tool: 'apt' },
     { system: 'windows', part: 'updates', tool: 'Windows Update' },
     { system: 'windows', part: 'updates', tool: 'MSRC' },
+    { system: 'wsl-ubuntu', part: 'organization', tool: 'chade.example.org' },
   ],
   skipped: [{ system: 'windows', part: 'images', reason: 'none of osv-scanner, trivy, grype is installed on Windows', guide: 'installing-the-scanners' }],
 }

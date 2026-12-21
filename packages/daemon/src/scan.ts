@@ -23,6 +23,12 @@ export interface Finding {
   incident?: { reference?: string }
 }
 
+export interface AcceptedFinding extends Finding {
+  // gives the last day, in UTC, after which the finding counts again
+  until: string
+  reason: string
+}
+
 // names the ecosystem, the place and the tool of the updates of Windows, which the scan writes and the page links to Microsoft
 export const WINDOWS_UPDATE = 'Windows Update'
 
@@ -40,6 +46,8 @@ export interface Place {
   bytes?: number
   packages: number
   findings: Finding[]
+  // holds the findings that the organization accepts until a day, set apart so that no count nor alert holds them
+  accepted?: AcceptedFinding[]
   // records place-level notices such as an end-of-life operating system
   notes: string[]
   // records why the place appears unused and the command that removes it
@@ -60,7 +68,7 @@ export interface Place {
 // records one scanner invocation on a system with its version or failure reason
 export interface ToolUse {
   system: string
-  part: 'packages' | 'images' | 'updates' | 'runtimes'
+  part: 'packages' | 'images' | 'updates' | 'runtimes' | 'organization'
   tool: string
   version?: string
   problem?: string
@@ -109,6 +117,26 @@ export function countsOf(value: Scan): Counts {
     }
   }
   return counts
+}
+
+// groups an accepted finding of several places, because one exception often covers many images
+export interface AcceptedGroup {
+  finding: AcceptedFinding
+  places: Place[]
+}
+
+export function acceptedOf(places: Place[]): AcceptedGroup[] {
+  const groups = new Map<string, AcceptedGroup>()
+  for (const place of places) {
+    for (const finding of place.accepted ?? []) {
+      const key = [finding.ids[0], finding.package, finding.version, finding.until, finding.reason].join('\n')
+      const known = groups.get(key)
+      if (!known) groups.set(key, { finding, places: [place] })
+      else if (!known.places.includes(place)) known.places.push(place)
+    }
+  }
+  // gives those that end first at the top, as they need a decision first
+  return [...groups.values()].sort((a, b) => a.finding.until.localeCompare(b.finding.until) || severityRank(a.finding) - severityRank(b.finding))
 }
 
 // counts the findings of the places of each repository, which its page links to

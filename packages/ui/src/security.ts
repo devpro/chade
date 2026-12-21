@@ -1,5 +1,5 @@
 // imports only the scan module, because the rest of the daemon targets Node.js
-import { packagesOf, SEVERITIES, WINDOWS_UPDATE, type Finding, type PackageFindings, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from '@chade/daemon/scan'
+import { acceptedOf, packagesOf, SEVERITIES, WINDOWS_UPDATE, type AcceptedGroup, type Finding, type PackageFindings, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from '@chade/daemon/scan'
 import { get, keepAddress, post, route } from './api.js'
 import { docsAddress } from './docs.js'
 import { commandLine, element, node } from './dom.js'
@@ -15,7 +15,7 @@ interface Read {
 
 // puts malicious packages in a dedicated level above critical, because no update fixes them
 type Level = 'malicious' | Severity
-type Tab = PlaceKind | 'scanners'
+type Tab = PlaceKind | 'accepted' | 'scanners'
 
 const LEVELS: Level[] = ['malicious', ...SEVERITIES]
 const TONES: Record<Level, string> = { malicious: 'bad', critical: 'bad', high: 'warn', medium: 'info', low: 'quiet', unknown: 'quiet' }
@@ -266,11 +266,17 @@ function tabButton(name: string, value: Tab, selected: Tab, count: string, title
   return created
 }
 
+function shownAccepted(scan: Scan): AcceptedGroup[] {
+  return acceptedOf(scan.places.filter((place) => (system === undefined || place.system === system) && (only === undefined || place.repository === only)))
+}
+
 function tabs(scan: Scan, selected: Tab): HTMLElement[] {
   const kinds = KINDS.filter(({ kind }) => scan.places.some((place) => place.kind === kind))
   const problems = (scan.tools ?? []).filter((use) => use.problem).length + scan.skipped.length
+  const accepted = scan.places.some((place) => place.accepted)
   return [
     ...kinds.map(({ kind, name, title }) => tabButton(name, kind, selected, String(shownPlaces(scan, kind).length), title)),
+    ...(accepted ? [tabButton('Accepted', 'accepted', selected, String(shownAccepted(scan).length), 'What the organization accepts until a day, which no count and no alert holds')] : []),
     tabButton('Scanners', 'scanners', selected, problems > 0 ? String(problems) : '', 'The scanners of each system with their versions, and the parts skipped', 'warn'),
   ]
 }
@@ -308,7 +314,7 @@ function toggles(scan: Scan, kind: Tab): HTMLElement[] {
   if (only !== undefined && kind !== 'scanners') {
     groups.push(toggle(`${only.split(/[\\/]/).findLast(Boolean)} ✕`, true, `Only what ${only} installed: a click shows every place`, () => (only = undefined), 'chip quiet'))
   }
-  if (kind === 'scanners') return groups
+  if (kind === 'scanners' || kind === 'accepted') return groups
   const counts = levelCounts(inScope(scan, kind).flatMap(textFindings))
   const group = node('div', '', 'chips')
   group.setAttribute('role', 'group')
@@ -365,6 +371,41 @@ function scannersContent(scan: Scan): HTMLElement[] {
   return content.length > 0 ? content : [node('p', 'No scanner ran', 'empty')]
 }
 
+const PLACES_NAMED = 3
+
+function acceptedRow({ finding, places }: AcceptedGroup): HTMLElement {
+  const row = node('tr')
+  const level = node('td', '', 'level')
+  level.append(badge(levelOf(finding), TONES[levelOf(finding)]))
+  const id = node('td')
+  if (finding.ids.length > 0) id.append(advisory(finding.ids[0], finding))
+  const labels = places.map((place) => place.label)
+  const more = labels.length > PLACES_NAMED ? ` and ${labels.length - PLACES_NAMED} more` : ''
+  const where = node('td', `${labels.slice(0, PLACES_NAMED).join(', ')}${more}`, 'package')
+  where.title = labels.join('\n')
+  row.append(level, node('td', `${finding.package} ${finding.version}`.trim(), 'package'), id, node('td', finding.until), node('td', finding.reason), where)
+  return row
+}
+
+function acceptedContent(scan: Scan): HTMLElement[] {
+  const groups = shownAccepted(scan)
+  if (groups.length === 0) return [node('p', 'Nothing accepted here', 'empty')]
+  const table = node('table', '', 'accepted')
+  const head = node('thead')
+  const titles = node('tr')
+  titles.append(...['Level', 'Package', 'Advisory', 'Last day', 'Reason', 'Places'].map((title) => node('th', title)))
+  head.append(titles)
+  const body = node('tbody')
+  body.append(...groups.map(acceptedRow))
+  table.append(head, body)
+  return [table]
+}
+
+function tabContent(scan: Scan, kind: Tab): HTMLElement[] {
+  if (kind === 'scanners') return scannersContent(scan)
+  return kind === 'accepted' ? acceptedContent(scan) : placesContent(scan, kind)
+}
+
 function placesContent(scan: Scan, kind: PlaceKind): HTMLElement[] {
   const places = shownPlaces(scan, kind).sort(bySeverity)
   if (places.length > 0) return places.map((place) => placeItem(place, scan))
@@ -392,10 +433,10 @@ function render(): void {
   element('security-tabs').replaceChildren(...(scan && kind ? tabs(scan, kind) : []))
   element('security-filters').hidden = !scan
   element('security-toggles').replaceChildren(...(scan && kind ? toggles(scan, kind) : []))
-  element('security-filter').hidden = kind === 'scanners'
+  element('security-filter').hidden = kind === 'scanners' || kind === 'accepted'
   const content: HTMLElement[] = []
   if (read && !scan) content.push(node('p', 'No scan yet: Scan reads the packages and the images on the disk, or chade scan in a terminal.', 'empty'))
-  if (scan && kind) content.push(...(kind === 'scanners' ? scannersContent(scan) : placesContent(scan, kind)))
+  if (scan && kind) content.push(...tabContent(scan, kind))
   element('security-content').replaceChildren(...content)
 }
 

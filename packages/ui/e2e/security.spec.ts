@@ -16,7 +16,7 @@ test('the malicious packages show above a tab for each kind of place, each place
   // displays malicious packages above every tab with their location to remove
   await expect(security.alert).toHaveText(['@zalastax/nolb-_extri 1.0.0MAL-2025-10000in ~/repos/portal/node_modules, wsl-ubuntu'])
   // opens on the first tab with something to show, the updates of the systems first, the scanners counting what is missing
-  await expect(security.tabs).toHaveText(['System2', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches1', 'Images1', 'Scanners2'])
+  await expect(security.tabs).toHaveText(['System2', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches1', 'Images1', 'Accepted1', 'Scanners2'])
   await expect(security.tab('System')).toHaveAttribute('aria-selected', 'true')
   await security.tab('Repositories').click()
   await expect(security.levels).toHaveText(['malicious1', 'critical2', 'high2', 'medium1', 'low0', 'unknown1', 'unused1'])
@@ -54,7 +54,7 @@ test('the page of a repository links to the findings of what it installed, which
   await link.click()
   const security = repository.as(SecurityPage)
   await security.expectAddress(/#security\?system=wsl-ubuntu&repository=/)
-  await expect(security.tabs).toHaveText(['System0', 'Runtimes0', 'Repositories1', 'Installed0', 'Caches0', 'Images0', 'Scanners2'])
+  await expect(security.tabs).toHaveText(['System0', 'Runtimes0', 'Repositories1', 'Installed0', 'Caches0', 'Images0', 'Accepted0', 'Scanners2'])
   await expect(security.labels).toHaveText(['~/repos/portal/node_modules'])
   await security.repositoryChip('clean').click()
   await security.expectNotAddress(/repository=/)
@@ -101,6 +101,7 @@ test('the images tab gives the notes of each image, and the scanners tab each sc
     'windows packagesosv-scanner 2.7.0trivy 0.76.2grype: not installed',
     'wsl-ubuntu updatesapt',
     'windows updatesWindows UpdateMSRC',
+    'wsl-ubuntu organizationchade.example.org',
   ])
   await expect(security.guide).toHaveAttribute('href', '#docs?name=scan&at=installing-the-scanners')
   await security.shot(testInfo, 'security-scanners')
@@ -122,10 +123,21 @@ test('an incident of a publisher shows what was installed during it, to check wi
   await security.shot(testInfo, 'security-incident')
 })
 
+test('what the organization accepts has its own tab, with its reason and its last day', async ({ security }, testInfo) => {
+  await security.tab('Accepted').click()
+  await expect(security.accepted).toHaveText(['highgithub.com/moby/go-archive 0.1.0CVE-2026-171062027-01-31No release of the tool has the fix yetregistry:2'])
+  await expect(security.levels).toHaveCount(0)
+  await expect(security.filter).toBeHidden()
+  expect(await security.fitsWidth()).toBe(true)
+  await security.shot(testInfo, 'security-accepted')
+  await security.system('windows').click()
+  await expect(security.empty).toHaveText('Nothing accepted here')
+})
+
 test('the system, the levels, unused and the filter narrow the places', async ({ security }, testInfo) => {
   await security.system('windows').click()
   await expect(security.system('windows')).toHaveAttribute('aria-pressed', 'true')
-  await expect(security.tabs).toHaveText(['System1', 'Runtimes1', 'Repositories0', 'Installed1', 'Caches0', 'Images0', 'Scanners2'])
+  await expect(security.tabs).toHaveText(['System1', 'Runtimes1', 'Repositories0', 'Installed1', 'Caches0', 'Images0', 'Accepted0', 'Scanners2'])
   await expect(security.alert).toHaveCount(0)
   await security.tab('Installed').click()
   // omits the system label on individual places when filtered to a single system
@@ -136,7 +148,7 @@ test('the system, the levels, unused and the filter narrow the places', async ({
   await security.level('critical').click()
   await expect(security.level('critical')).toHaveAttribute('aria-pressed', 'true')
   await expect(security.place('~/repos/portal/node_modules').badges).toHaveText(['1 critical'])
-  await expect(security.tabs).toHaveText(['System1', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches0', 'Images0', 'Scanners2'])
+  await expect(security.tabs).toHaveText(['System1', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches0', 'Images0', 'Accepted1', 'Scanners2'])
   await security.level('high').click()
   await security.tab('Caches').click()
   await expect(security.labels).toHaveText(['~/.nuget/packages'])

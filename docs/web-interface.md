@@ -278,6 +278,7 @@ Repositories | The folders installed in a repository, `node_modules`, `.terrafor
 Installed    | What is installed for the user, global packages, each Node.js of nvm, tools, and the .NET runtimes
 Caches       | The npx, NuGet and Terraform caches
 Images       | The container images
+Accepted     | What the [organization](organization.md#exceptions) accepts until a day, with its reason, shown when there is any
 Scanners     | The scanners of each system with their versions, and the parts skipped, why
 
 A malicious package shows above the tabs, whatever the tab, with the place it lies in.
