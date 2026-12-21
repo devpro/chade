@@ -77,3 +77,15 @@ test('the schema gives the keys and the names that the parser accepts', async ()
   assert.deepEqual(schema.$defs.windowsInventory.enum, INVENTORIES.windows.map((inventory) => inventory.name))
   assert.ok(initialConfig('/s', ['linux']).startsWith(`# yaml-language-server: $schema=${SCHEMA_URL}\n`))
 })
+
+test('an incident has publishers and days that exist, and a mistake names it', () => {
+  const read = (entry: string) => parseConfig(`incidents:\n  - ${entry}\n`, home).incidents
+  assert.deepEqual(read('{ id: A-1, publishers: [hashicorp], from: 2026-12-04 }'), [{ id: 'A-1', publishers: ['hashicorp'], from: '2026-12-04' }])
+  assert.throws(() => read('{ publishers: [hashicorp], from: 2026-12-04 }'), /has an id/)
+  assert.throws(() => read('{ id: A-1, publishers: [], from: 2026-12-04 }'), /A-1 names no publisher/)
+  assert.throws(() => read('{ id: A-1, publishers: ["hashicorp/*"], from: 2026-12-04 }'), /is not a publisher/)
+  assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-02-30 }'), /from is a day/)
+  assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-12-04, to: 2026-12-03 }'), /to is before from/)
+  assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-12-04, reference: "javascript:alert(1)" }'), /http or https address/)
+  assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-12-04 }\n  - { id: A-1, publishers: [a], from: 2026-12-04 }'), /A-1 is there twice/)
+})

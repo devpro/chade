@@ -6,7 +6,7 @@ import { expandHome } from './paths.js'
 // describes a configurable list key, its item validation mode and custom entry option
 interface ListKey {
   values: 'paths' | 'names' | 'patterns'
-  entry?: 'command' | 'github'
+  entry?: 'command' | 'github' | 'incident'
   // writes the list one value per line, because paths and custom entries are long
   block: boolean
 }
@@ -31,6 +31,7 @@ export const CONFIG_KEYS = [
   'inventory.tools',
   'provisioning.linux.profiles',
   'provisioning.windows.profiles',
+  'incidents',
 ]
 
 // lists whole top-level sections that chade config unset can remove
@@ -43,6 +44,7 @@ function listKey(key: string): ListKey | undefined {
   if (key === 'redact') return { values: 'patterns', block: true }
   if (key === 'inventory.skip') return { values: 'paths', block: true }
   if (key === 'inventory.tools') return { values: 'names', entry: 'github', block: true }
+  if (key === 'incidents') return { values: 'names', entry: 'incident', block: true }
   return undefined
 }
 
@@ -119,7 +121,7 @@ function finish(document: Document, home: string): string {
 function entryName(item: unknown): string | undefined {
   if (isScalar(item)) return String(item.value)
   if (isMap(item)) {
-    const name = item.get('name')
+    const name = item.get('name') ?? item.get('id')
     return typeof name === 'string' ? name : undefined
   }
   return undefined
@@ -129,8 +131,8 @@ function sameValue(list: ListKey, a: string, b: string, home: string): boolean {
   return list.values === 'paths' ? expandHome(a, home) === expandHome(b, home) : a === b
 }
 
-function newNode(document: Document, list: ListKey, value: string, extra: string | undefined): Node {
-  if (list.entry && extra !== undefined) return document.createNode({ name: value, [list.entry]: extra }) as Node
+function newNode(document: Document, list: ListKey, value: string, extra: Record<string, unknown> | undefined): Node {
+  if (extra !== undefined) return document.createNode({ [list.entry === 'incident' ? 'id' : 'name']: value, ...extra }) as Node
   const node = document.createNode(value) as unknown as Scalar
   // keeps the backslashes of a Windows path as they are, as the documentation writes them
   if (list.values === 'paths' && isWindowsPath(value)) node.type = Scalar.QUOTE_SINGLE
@@ -140,16 +142,33 @@ function newNode(document: Document, list: ListKey, value: string, extra: string
 export interface AddOptions {
   command?: string
   github?: string
+  publisher?: string[]
+  from?: string
+  to?: string
+  reference?: string
+}
+
+// gives the publishers and the days of an incident, whose values the parser of the configuration checks
+function incidentOf({ publisher, from, to, reference }: AddOptions): Record<string, unknown> {
+  if (publisher === undefined || from === undefined) throw new Error('an incident needs --publisher, and --from, its first day')
+  return { publishers: publisher, from, ...(to === undefined ? {} : { to }), ...(reference === undefined ? {} : { reference }) }
 }
 
 // gives the command or the repository of a custom entry, and refuses an option that the list does not take
-function extraOf(list: ListKey, key: string, values: string[], options: AddOptions): string | undefined {
+function extraOf(list: ListKey, key: string, values: string[], options: AddOptions): Record<string, unknown> | undefined {
   if (options.command !== undefined && list.entry !== 'command') throw new Error(`--command applies to a custom inventory, not to ${key}`)
   if (options.github !== undefined && list.entry !== 'github') throw new Error(`--github applies to inventory.tools, not to ${key}`)
+  if (list.entry !== 'incident' && [options.publisher, options.from, options.to, options.reference].some((one) => one !== undefined)) {
+    throw new Error(`--publisher, --from, --to and --reference apply to incidents, not to ${key}`)
+  }
+  if (list.entry === 'incident') {
+    if (values.length > 1) throw new Error('one incident is added at a time')
+    return incidentOf(options)
+  }
   if (list.entry === 'github' && options.github === undefined) throw new Error('a tool of inventory.tools needs --github, its repository, owner/name')
   const extra = list.entry === 'command' ? options.command : options.github
   if (extra !== undefined && values.length > 1) throw new Error(`--${list.entry} applies to one ${key} entry at a time`)
-  return extra
+  return list.entry === undefined || extra === undefined ? undefined : { [list.entry]: extra }
 }
 
 // finds a value, or a custom entry by its name
@@ -216,6 +235,7 @@ export function setInConfig(text: string, key: string, values: string[], context
   const path = key.split('.')
   const list = listKey(key)
   if (list) {
+    if (list.entry === 'incident' && values.length > 0) throw new Error('an incident has publishers and days, chade config add incidents <id> --publisher <name> --from <day> adds one')
     if (list.entry === 'github') throw new Error('a tool of inventory.tools has a repository, chade config add inventory.tools <name> --github <owner/name> adds one')
     const items = values.map((value) => newNode(document, list, list.values === 'paths' ? normalizePath(value, context) : value, undefined))
     const seq = document.createNode([]) as unknown as YAMLSeq
@@ -245,6 +265,10 @@ function scalarValue(key: (typeof SCALARS)[number], value: string, context: Edit
 function listLine(item: unknown): string {
   if (isScalar(item)) return String(item.value)
   if (!isMap(item)) return String(item)
+  if (item.has('id')) {
+    const { id, publishers, from, to } = item.toJSON() as { id: string; publishers: string[]; from: string; to?: string }
+    return `${id}, ${publishers.join(' ')}, ${to === undefined ? `since ${from}` : `from ${from} to ${to}`}`
+  }
   const extra = item.get('command') ?? item.get('github')
   return `${String(item.get('name'))}, ${String(extra)}`
 }

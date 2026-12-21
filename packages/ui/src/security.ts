@@ -54,6 +54,7 @@ function badge(text: string, tone: string, title = ''): HTMLElement {
 
 // links an advisory to OSV, which has a page for the identifiers trivy gives as well, and an update of Windows to Microsoft, which OSV does not know
 function advisoryUrl(id: string, finding: Finding): string {
+  if (finding.incident?.reference) return finding.incident.reference
   if (finding.ecosystem === WINDOWS_UPDATE && /^KB\d+$/.test(id)) return `https://support.microsoft.com/help/${id.slice(2)}`
   if (finding.ecosystem === WINDOWS_UPDATE) return `https://msrc.microsoft.com/update-guide/vulnerability/${encodeURIComponent(id)}`
   if (finding.ecosystem === 'Node.js' && id.startsWith('CVE-')) return `https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}`
@@ -61,6 +62,8 @@ function advisoryUrl(id: string, finding: Finding): string {
 }
 
 function advisory(id: string, finding: Finding): HTMLElement {
+  // links nothing, as no database knows the name of an incident
+  if (finding.incident && !finding.incident.reference) return node('span', id, 'advisory')
   const link = node('a', id, 'advisory') as HTMLAnchorElement
   link.href = advisoryUrl(id, finding)
   link.target = '_blank'
@@ -129,6 +132,7 @@ function levelBadges(findings: Finding[]): HTMLElement[] {
 
 function fixText(group: PackageFindings): string {
   if (group.findings.some((finding) => finding.malicious)) return 'remove it'
+  if (group.findings.every((finding) => finding.incident)) return 'check it with its publisher'
   if (!group.fixed) return 'no fix yet'
   // installs an update of Windows, which replaces no version of a package
   if (/^KB\d+$/.test(group.fixed)) return `install ${group.fixed}`
@@ -153,7 +157,7 @@ function packageRow(group: PackageFindings, place: Place): HTMLElement {
     if (finding.ids.length > 0) line.append(advisory(finding.ids[0], finding))
     line.append(summary)
     // names detecting scanners beside an advisory only when other scanners on that place missed it
-    if (place.tools.some((tool) => !finding.tools.includes(tool))) {
+    if (!finding.incident && place.tools.some((tool) => !finding.tools.includes(tool))) {
       const tools = node('span', `only ${finding.tools.join(', ')}`, 'tools')
       tools.title = `Found by ${finding.tools.join(', ')}, of the scanners that read the place: ${place.tools.join(', ')}`
       line.append(tools)

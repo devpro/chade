@@ -39,6 +39,17 @@ export interface ProvisioningConfig {
   windows?: { profiles: string[] }
 }
 
+// describes a period during which the releases of a publisher are not safe, such as after a breach that has no CVE
+export interface Incident {
+  id: string
+  // names an owner, such as hashicorp, or one of its projects, with or without the host
+  publishers: string[]
+  // gives the first and the last day, YYYY-MM-DD, the last one absent while the incident is open
+  from: string
+  to?: string
+  reference?: string
+}
+
 export interface Config {
   // stays absent when no store is configured, as only snapshot, diff and provision require one
   store?: string
@@ -52,13 +63,14 @@ export interface Config {
   // enables daily background jobs in the web server unless explicitly set to false
   daily?: boolean
   provisioning?: ProvisioningConfig
+  incidents?: Incident[]
 }
 
 // points editors and yamlctl to the published JSON Schema via the YAML header comment
 export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
 
 // lists allowed top-level config keys matching the schema, keeping cleanup ignored so older configs load until unset
-export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning']
+export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning', 'incidents']
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
   return env.CHADE_CONFIG ?? join(home, '.chade', 'config.yml')
@@ -90,6 +102,7 @@ export function parseConfig(text: string, home: string): Config {
     ...(raw.inventory === undefined || raw.inventory === null ? {} : { inventory: parseInventory(raw.inventory) }),
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
     ...(raw.provisioning === undefined || raw.provisioning === null ? {} : { provisioning: parseProvisioning(raw.provisioning) }),
+    ...(raw.incidents === undefined || raw.incidents === null ? {} : { incidents: parseIncidents(raw.incidents) }),
   }
 }
 
@@ -122,6 +135,36 @@ function parseProvisioning(raw: unknown): ProvisioningConfig {
     found[kind] = { profiles: [...new Set(profiles)] }
   }
   return found
+}
+
+// refuses a day that does not exist, such as 2026-02-30, which Date.parse would read as another one
+function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+}
+
+function parseIncidents(raw: unknown): Incident[] {
+  const ids = new Set<string>()
+  return list(raw, 'incidents').map((entry) => {
+    if (!isObject(entry) || typeof entry.id !== 'string' || !isSegment(entry.id)) throw new Error('incidents: an incident has an id, made of letters, digits, dots, dashes and underscores')
+    const { id, from, to, reference } = entry
+    const where = `incidents: ${id}`
+    checkKeys(entry, ['id', 'publishers', 'from', 'to', 'reference'], where)
+    if (ids.has(id)) throw new Error(`${where} is there twice`)
+    ids.add(id)
+    const publishers = stringList(entry.publishers, `${where}: publishers`)
+    if (publishers.length === 0) throw new Error(`${where} names no publisher`)
+    for (const publisher of publishers) {
+      if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(publisher)) throw new Error(`${where}: ${publisher} is not a publisher, such as hashicorp or registry.terraform.io/hashicorp`)
+    }
+    if (!isDay(from)) throw new Error(`${where}: from is a day, YYYY-MM-DD`)
+    if (to !== undefined && !isDay(to)) throw new Error(`${where}: to is a day, YYYY-MM-DD`)
+    if (to !== undefined && to < from) throw new Error(`${where}: to is before from`)
+    // accepts only a web address, because the page makes a link of it
+    if (reference !== undefined && (typeof reference !== 'string' || !/^https?:\/\/\S+$/.test(reference))) throw new Error(`${where}: reference is an http or https address`)
+    return { id, publishers, from, ...(to === undefined ? {} : { to }), ...(reference === undefined ? {} : { reference }) }
+  })
 }
 
 function parseDaily(raw: unknown): boolean {

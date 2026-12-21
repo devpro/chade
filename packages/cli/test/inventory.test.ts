@@ -13,18 +13,9 @@ import { inventory, inventoryFile, readInventory, renderInventory, saveInventory
 import { accepts, composeImages, dependenciesOf, dockerfileImages, npmRegistries, nugetReferences, terraformProviders, usesNugetOrg } from '../src/manifests.js'
 import { newestTag, parseImage, Registries, releaseVersion } from '../src/registries.js'
 import type { Host } from '../src/system.js'
+import { goBinary } from './go-binary.js'
 
 const linuxOnly = { skip: process.platform === 'win32' }
-
-// builds a minimal Go 1.18+ binary buffer with build-info header and boundary markers
-function goBinary(module: string, version: string): Buffer {
-  const text = (value: Buffer): Buffer => Buffer.concat([Buffer.from(value.length < 128 ? [value.length] : [(value.length & 0x7f) | 0x80, value.length >> 7]), value])
-  const header = Buffer.alloc(32)
-  header.write('\xff Go buildinf:', 'latin1')
-  header[15] = 2
-  const modules = Buffer.concat([Buffer.alloc(16, 1), Buffer.from(`path\t${module}/cmd/tool\nmod\t${module}\t${version}\th1:abc=\n`), Buffer.alloc(16, 2)])
-  return Buffer.concat([Buffer.alloc(64), header, text(Buffer.from('go1.26.4')), text(modules)])
-}
 
 test('a Go binary gives its module and its release without a run', () => {
   assert.deepEqual(parseGoBuild(goBinary('github.com/fluxcd/flux2/v2', 'v2.9.2+dirty')), { module: 'github.com/fluxcd/flux2/v2', version: '2.9.2' })

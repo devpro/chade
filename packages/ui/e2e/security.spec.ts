@@ -19,7 +19,7 @@ test('the malicious packages show above a tab for each kind of place, each place
   await expect(security.tabs).toHaveText(['System2', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches1', 'Images1', 'Scanners2'])
   await expect(security.tab('System')).toHaveAttribute('aria-selected', 'true')
   await security.tab('Repositories').click()
-  await expect(security.levels).toHaveText(['malicious1', 'critical2', 'high1', 'medium1', 'low0', 'unknown1', 'unused1'])
+  await expect(security.levels).toHaveText(['malicious1', 'critical2', 'high2', 'medium1', 'low0', 'unknown1', 'unused1'])
   // orders most critical places first, omitting repeated kind labels and showing system when mixed
   await expect(security.labels).toHaveText(['~/repos/portal/node_modules', '~/repos/infra/.terraform'])
   const portal = security.place('~/repos/portal/node_modules')
@@ -36,9 +36,9 @@ test('the malicious packages show above a tab for each kind of place, each place
   await expect(portal.advisory('MAL-2025-10000')).toHaveAttribute('href', 'https://osv.dev/vulnerability/MAL-2025-10000')
   // shows the place removal command for critical packages in unused folders
   const infra = security.place('~/repos/infra/.terraform')
-  await expect(infra.badges).toHaveText(['1 critical', '1 unknown', 'unused · 412.0 MB'])
+  await expect(infra.badges).toHaveText(['1 critical', '1 high', '1 unknown', 'unused · 412.0 MB'])
   await infra.open()
-  await expect(infra.clean).toHaveText('Nothing uses it: no commit, no change and no install for 94 days. Removing it ends its 2 finding(s), 412.0 MB.rm -rf /home/e2e/repos/infra/.terraform')
+  await expect(infra.clean).toHaveText('Nothing uses it: no commit, no change and no install for 94 days. Removing it ends its 3 finding(s), 412.0 MB.rm -rf /home/e2e/repos/infra/.terraform')
   // keeps the page within viewport width regardless of path or summary length
   expect(await security.fitsWidth()).toBe(true)
   await security.shot(testInfo, 'security')
@@ -106,6 +106,20 @@ test('the images tab gives the notes of each image, and the scanners tab each sc
   await security.shot(testInfo, 'security-scanners')
   await security.guide.click()
   await expect(security.as(DocsPage).heading('Installing the scanners')).toBeInViewport()
+})
+
+test('an incident of a publisher shows what was installed during it, to check with the publisher', async ({ security }, testInfo) => {
+  await security.tab('Repositories').click()
+  await security.filter.fill('HCSEC-2026-64')
+  await expect(security.labels).toHaveText(['~/repos/infra/.terraform'])
+  const infra = security.place('~/repos/infra/.terraform')
+  await infra.open()
+  await expect(infra.names).toHaveText(['registry.terraform.io/hashicorp/aws 6.75.1'])
+  await expect(infra.fixes).toHaveText(['check it with its publisher'])
+  // names no scanner, because chade finds it by itself
+  await expect(infra.tools).toHaveCount(0)
+  await expect(infra.advisory('HCSEC-2026-64')).toHaveAttribute('href', 'https://discuss.hashicorp.com/t/78844')
+  await security.shot(testInfo, 'security-incident')
 })
 
 test('the system, the levels, unused and the filter narrow the places', async ({ security }, testInfo) => {

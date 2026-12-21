@@ -31,6 +31,10 @@ Command            | Option                  | Effect
 `chade discover`   | `--add`                 | Adds what it finds to the configuration
 `chade config add` | `--command <command>`   | Gives the command of a custom inventory
 `chade config add` | `--github <owner/name>` | Gives the repository of a tool of `inventory.tools`
+`chade config add` | `--publisher <name...>` | Gives the publishers of an [incident](configuration.md#incidents)
+`chade config add` | `--from <day>`          | Gives the first day of an incident
+`chade config add` | `--to <day>`            | Gives the last day of an incident
+`chade config add` | `--reference <address>` | Gives the web page of an incident
 `chade snapshot`   | `--dry-run`             | Lists what would be written, without writing or committing
 `chade snapshot`   | `--push`                | Pushes the repository of the store after the commit
 `chade snapshot`   | `--no-secret-scan`      | Commits without the gitleaks scan

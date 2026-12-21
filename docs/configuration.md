@@ -120,9 +120,32 @@ Key                | Content
 `inventory`        | `skip` and `tools` of `chade inventory`, as [inventory](inventory.md) says
 `daily`            | `false` stops the hourly check of the alerts, and the daily scan, inventory and report of the [web interface](web-interface.md#daily-runs) server, which run by default
 `provisioning`     | `linux` and `windows`, each with the `profiles` that the Updates page writes into the data of [Puppet](provisioning.md), optional
+`incidents`        | Periods during which the releases of a publisher are not safe, see [incidents](#incidents), optional
 
 A Linux path starts with `/` or `~`.
 A Windows path starts with a drive letter or a variable such as `%USERPROFILE%`, and is written between single quotes, where YAML keeps backslashes as they are.
+
+## Incidents
+
+`chade scan` finds what was built or installed during an incident of its publisher, as [packages and images](scan.md#incidents) says.
+
+```yaml
+incidents:
+  - id: HCSEC-2026-64
+    publishers: [hashicorp]
+    from: 2026-12-04
+    reference: https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844
+```
+
+Key          | Option        | Content
+-------------|---------------|------------------------------------------------------------------------------------------
+`id`         |               | Name of the incident, unique
+`publishers` | `--publisher` | Owners, `hashicorp`, or projects, `hashicorp/aws`, with or without the host, one or more
+`from`       | `--from`      | First day, `YYYY-MM-DD`, in UTC
+`to`         | `--to`        | Last day, included, absent while the incident is open
+`reference`  | `--reference` | Web page that describes the incident, optional
+
+`chade config remove incidents <id>` removes an incident, and adding it again gives it other days.
 
 ## Store
 

@@ -3,11 +3,12 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
 import { countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Reread, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
 import { seconds, type Progress } from './activity.js'
-import type { Config } from './config.js'
+import type { Config, Incident } from './config.js'
 import { docsPointer } from './docs.js'
 import { NOT_FOUND, type Run } from './exec.js'
 import { GRYPE_OFFLINE, grypeListArgs, readGrype } from './grype.js'
 import { scanImages } from './images.js'
+import { checkImages, checkTargets } from './incidents.js'
 import { mergeFindings, packageKey } from './merge.js'
 import { cycloneDx, OSV_FOUND, osvArgs, osvFilter, purlOf, readOsvOutput, type OsvSource } from './osv.js'
 import { linuxSide, machineTargets, readInstalled, repositoryTargets, windowsSide, type Side, type Target } from './places.js'
@@ -111,27 +112,33 @@ export async function sidesOf(host: Host, gathered: Gathered): Promise<Side[]> {
   return sides
 }
 
-async function scanPackages(host: Host, side: Side, roots: Root[], options: ScanOptions, now: number, gathered: Gathered): Promise<void> {
+async function scanPackages(host: Host, side: Side, roots: Root[], options: ScanOptions, incidents: Incident[], now: number, gathered: Gathered): Promise<void> {
   const tools = await scannersOf(host, side, 'packages', gathered.tools)
   if (tools.length === 0) {
     gathered.skipped.push(noScanner(side, 'packages'))
-    return
+    // goes on for the incidents, which chade finds without a scanner
+    if (incidents.length === 0) return
   }
   const targets = await machineTargets(side, process.version)
   for (const root of roots.filter((known) => known.system === side.system.id)) {
     const relatives = await findRepositories(root.folder).catch(() => [])
     targets.push(...(await repositoryTargets(side, root, relatives, { unusedDays: options.unusedDays, now, run: host.run })))
   }
-  options.log?.(`${side.system.id}: reading ${targets.length} place(s) with ${tools.map((tool) => tool.name).join(', ')}`)
-  const problems = await readTargets(host.run, tools, side, targets, options.offline, (line) => options.log?.(`${side.system.id}: ${line}`))
-  for (const [name, problem] of problems) {
-    const use = gathered.tools.find((one) => one.system === side.system.id && one.part === 'packages' && one.tool === name)
-    if (use) use.problem = problem
+  if (tools.length > 0) {
+    options.log?.(`${side.system.id}: reading ${targets.length} place(s) with ${tools.map((tool) => tool.name).join(', ')}`)
+    const problems = await readTargets(host.run, tools, side, targets, options.offline, (line) => options.log?.(`${side.system.id}: ${line}`))
+    for (const [name, problem] of problems) {
+      const use = gathered.tools.find((one) => one.system === side.system.id && one.part === 'packages' && one.tool === name)
+      if (use) use.problem = problem
+    }
   }
-  gathered.places.push(...targets.map((one) => one.place).filter((place) => place.packages > 0 || place.findings.length > 0 || place.unused))
+  if (incidents.length > 0) options.log?.(`${side.system.id}: looking for what ${incidents.length} incident(s) concern`)
+  targets.push(...(await checkTargets(side, incidents, targets)))
+  const shown = (place: Place): boolean => place.findings.length > 0 || (tools.length > 0 && (place.packages > 0 || place.unused !== undefined))
+  gathered.places.push(...targets.map((one) => one.place).filter(shown))
 }
 
-async function scanDocker(host: Host, side: Side, options: ScanOptions, gathered: Gathered): Promise<void> {
+async function scanDocker(host: Host, side: Side, options: ScanOptions, incidents: Incident[], gathered: Gathered): Promise<void> {
   const tools = await scannersOf(host, side, 'images', gathered.tools)
   options.log?.(`${side.system.id}: reading the images of Docker with ${tools.map((tool) => tool.name).join(', ') || 'no scanner'}`)
   const result = await scanImages(host.run, {
@@ -145,6 +152,8 @@ async function scanDocker(host: Host, side: Side, options: ScanOptions, gathered
     const use = gathered.tools.find((one) => one.system === side.system.id && one.part === 'images' && one.tool === name)
     if (use) use.problem = problem
   }
+  const undated = await checkImages(host.run, incidents, result.places)
+  if (undated) gathered.skipped.push({ system: side.system.id, part: 'images', reason: undated })
   gathered.places.push(...result.places)
   if (result.skipped) gathered.skipped.push({ system: side.system.id, part: 'images', reason: result.skipped })
   else if (tools.length === 0) {
@@ -157,13 +166,14 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
   const now = options.now ?? Date.now()
   const gathered: Gathered = { places: [], tools: [], skipped: [] }
   const sides = await sidesOf(host, gathered)
+  const incidents = config?.incidents ?? []
   if (options.packages) {
     const roots = config ? await repositoryRoots(config, host) : []
-    for (const side of sides) await scanPackages(host, side, roots, options, now, gathered)
+    for (const side of sides) await scanPackages(host, side, roots, options, incidents, now, gathered)
   }
   // scans Docker images from Linux when present because WSL and Windows share one Docker Desktop engine
   const docker = sides.find((one) => !one.windows) ?? sides[0]
-  if (options.images && docker) await scanDocker(host, docker, options, gathered)
+  if (options.images && docker) await scanDocker(host, docker, options, incidents, gathered)
   if (options.updates) for (const side of sides) await (side.windows ? scanWindowsUpdate(host, side, options, gathered) : scanApt(host, side, now, gathered))
   options.log?.('measuring what nothing uses')
   await measureUnused(host, sides, gathered.places)
@@ -235,8 +245,13 @@ async function rereadSide(host: Host, side: Side, places: Place[], now: number, 
   const problems = tools.length > 0 ? await readTargets(host.run, tools, side, [...targets.values()], false, (line) => log(`${system}: ${line}`)) : new Map<Scanner, string>()
   for (const [old, { place }] of targets) {
     const reason = notReadBy(old, place, tools, problems)
-    if (reason) skip(old, reason)
-    else add(old, place)
+    if (reason) {
+      skip(old, reason)
+      continue
+    }
+    // keeps what an incident concerns, which only a scan looks for
+    place.findings.push(...old.findings.filter((finding) => finding.incident))
+    add(old, place)
   }
   return done
 }
@@ -513,6 +528,15 @@ function maliciousLines(places: Place[]): string[] {
   )
 }
 
+// lists each artifact of an incident, because no version fixes it and the user has to check it
+function incidentLines(places: Place[]): string[] {
+  return places.flatMap((place) =>
+    place.findings
+      .filter((finding) => finding.incident)
+      .flatMap((finding) => [`  ${`${finding.package} ${finding.version}`.trim()}  ${finding.ids[0]}  ${finding.summary}`, `    in ${place.label} (${place.system})`]),
+  )
+}
+
 // gives one line for each update, as one update fixes every CVE it names
 function updateLines(places: Place[]): string[] {
   return places
@@ -579,6 +603,7 @@ export function renderScan(value: Scan): string {
     `${value.machine}, ${value.date.slice(0, 16).replace('T', ' ')} UTC`,
     `${places.length} place(s), ${counts.malicious} malicious package(s), ${levelsOf(places.flatMap((place) => place.findings)) || 'no known vulnerability'}`,
     ...section('Malicious, removed rather than updated, as they may have run at their install', maliciousLines(places)),
+    ...section('Incidents, checked with their publisher, as no version fixes them', incidentLines(places)),
     ...section('Security updates not installed', updateLines(places)),
     ...section('Most exposed', exposedLines(places)),
     ...section('Notes', notes),

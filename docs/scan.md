@@ -205,6 +205,32 @@ Each one is downloaded whole, so no version, no path and no name of the machine 
 A source that does not answer keeps what it gave the last time, and is named under Scanners.
 The result is saved to `alerts.json`, beside the configuration.
 
+## Incidents
+
+A breach of a publisher often has no CVE and no malicious package in a database, and a release signed with a stolen key looks right to every scanner.
+An incident names the publisher and the days on which its releases are not safe, and the scan finds what was built or installed on these days:
+
+```bash
+chade config add incidents HCSEC-2026-64 --publisher hashicorp --from 2026-12-04 \
+  --reference https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844
+chade scan
+```
+
+What                | Where                                                                                          | Name compared
+--------------------|------------------------------------------------------------------------------------------------|--------------------------------------
+Terraform providers | `.terraform` of the repositories, the Terraform plugin cache                                   | `registry.terraform.io/hashicorp/aws`
+Go programs         | The `PATH`, `/usr/local/bin`, `~/.local/bin`, the Go folder, the packages of winget on Windows | `github.com/hashicorp/terraform`
+Container images    | Docker                                                                                         | `docker.io/hashicorp/vault`
+
+- A publisher is an owner, `hashicorp`, or one project, `hashicorp/aws`, and a host before it limits it to that host.
+- The dates of a file are its creation and its last change, those of an image its build and its last pull, and one of them in the incident is enough.
+- A finding is a suspicion, not a vulnerability: it has the level `high`, no fix, and the publisher says which releases are safe.
+- The scan never runs a program to know its version, as it may be the malicious one, so a program that does not hold its version has none.
+- No scanner is needed, and nothing is sent.
+- An incident raises no [alert](web-interface.md#alerts).
+
+[Configuration](configuration.md#incidents) gives the keys of an incident.
+
 ## Updates of the systems
 
 The updates of a system are not packages that the scanners read, so the scan asks the system itself.
@@ -262,6 +288,8 @@ chade config add scan.skip images
 
 ## Limits
 
+- An incident finds no npm, NuGet or Python package, no Terraform module, and no program that is not written in Go.
+- An artifact released during an incident and installed after its last day is missed when its file does not keep the date of its build.
 - Only apt is read on Linux, not dnf, zypper or pacman.
 - A Windows several months behind gets the CVEs of the months of the updates it misses, and not those of the cumulative updates these replace.
 - A Go advisory often has no CVSS score, and reads as `unknown` severity.

@@ -13,7 +13,7 @@ import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, requireStore, typ
 import { HOURLY_MS, single, startDaily } from './daily.js'
 import { diff } from './diff.js'
 import { diskFile, measureDisk, measureFolder, readDisk, renderDisk, type Disk } from './disk.js'
-import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type EditContext } from './config-edit.js'
+import { addToConfig, getFromConfig, normalizePath, removeFromConfig, setInConfig, unsetInConfig, CONFIG_KEYS, type AddOptions, type EditContext } from './config-edit.js'
 import { discover, type Discovery } from './discover.js'
 import { run } from './exec.js'
 import { inventory, inventoryFile, readInventory, renderInventory, saveInventory } from './inventory.js'
@@ -253,7 +253,11 @@ configCommand
   .argument('<values...>', 'values to add, paths for files and repos, names for the others')
   .option('--command <command>', 'command of a custom inventory, with its name as the value')
   .option('--github <repository>', 'repository on GitHub, owner/name, of a tool of inventory.tools')
-  .action(async (key: string, values: string[], options: { command?: string; github?: string }) => {
+  .option('--publisher <name...>', 'publishers of an incident, hashicorp or registry.terraform.io/hashicorp for instance, with its id as the value')
+  .option('--from <day>', 'first day of an incident, YYYY-MM-DD')
+  .option('--to <day>', 'last day of an incident, YYYY-MM-DD, left out while it is open')
+  .option('--reference <address>', 'web page that describes an incident')
+  .action(async (key: string, values: string[], options: AddOptions) => {
     const change = addToConfig(await readConfigText(), key, values, options, editContext())
     if (change.changed.length > 0) await writeConfigText(change.text)
     for (const value of change.changed) {

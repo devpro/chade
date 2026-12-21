@@ -19,6 +19,8 @@ export interface Finding {
   malicious: boolean
   // lists every scanner that reported this finding, because one tool misses what another finds
   tools: string[]
+  // marks a suspicion that no scanner gives: its publisher had an incident when it was built or installed
+  incident?: { reference?: string }
 }
 
 // names the ecosystem, the place and the tool of the updates of Windows, which the scan writes and the page links to Microsoft

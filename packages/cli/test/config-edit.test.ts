@@ -97,3 +97,15 @@ test('a relative path is read from the current folder, of Windows as well', () =
   const change = addToConfig('store: /s\nwindows:\n', 'windows.repos', ['repos'], {}, windows)
   assert.deepEqual(change.changed, [String.raw`C:\Users\me\source\repos`])
 })
+
+test('an incident is added with its publishers and its days, printed on one line, and removed by its id', () => {
+  const options = { publisher: ['hashicorp', 'github.com/acme'], from: '2026-12-04', reference: 'https://example.org/a' }
+  const { text } = addToConfig(start, 'incidents', ['HCSEC-2026-64'], options, context)
+  assert.deepEqual(parseConfig(text, home).incidents, [{ id: 'HCSEC-2026-64', publishers: options.publisher, from: '2026-12-04', reference: 'https://example.org/a' }])
+  assert.equal(getFromConfig(text, 'incidents'), 'HCSEC-2026-64, hashicorp github.com/acme, since 2026-12-04')
+  assert.deepEqual(addToConfig(text, 'incidents', ['HCSEC-2026-64'], options, context).unchanged, ['HCSEC-2026-64'])
+  assert.deepEqual(parseConfig(removeFromConfig(text, 'incidents', ['HCSEC-2026-64'], context).text, home).incidents, [])
+  assert.throws(() => addToConfig(start, 'incidents', ['A'], { publisher: ['a'] }, context), /needs --publisher, and --from/)
+  assert.throws(() => addToConfig(start, 'linux.repos', ['~/a'], { from: '2026-12-04' }, context), /apply to incidents/)
+  assert.throws(() => setInConfig(start, 'incidents', ['A'], context), /chade config add incidents/)
+})

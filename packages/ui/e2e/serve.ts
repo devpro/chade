@@ -483,6 +483,10 @@ const scanned: Scan = {
       findings: [
         finding('Go', 'golang.org/x/crypto', '0.43.0', 'GO-2026-5005', 'critical', 'Invoking key constraints not enforced in golang.org/x/crypto/ssh/agent', '0.52.0'),
         finding('Go', 'stdlib', '1.26.10', 'GO-2026-6859', 'unknown', 'HTTP/1 server crash due to MaxBytesReader header race in net/http', '1.26.11', ['osv-scanner']),
+        {
+          ...finding('Terraform', 'registry.terraform.io/hashicorp/aws', '6.75.1', 'HCSEC-2026-64', 'high', 'Built or installed on 2026-12-06, during an incident of its publisher since 2026-12-04', undefined, []),
+          incident: { reference: 'https://discuss.hashicorp.com/t/78844' },
+        },
       ],
       unused: { reason: 'no commit, no change and no install for 94 days', command: 'rm -rf /home/e2e/repos/infra/.terraform' },
     },
