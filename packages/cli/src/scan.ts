@@ -533,7 +533,10 @@ function incidentLines(places: Place[]): string[] {
   return places.flatMap((place) =>
     place.findings
       .filter((finding) => finding.incident)
-      .flatMap((finding) => [`  ${`${finding.package} ${finding.version}`.trim()}  ${finding.ids[0]}  ${finding.summary}`, `    in ${place.label} (${place.system})`]),
+      .flatMap((finding) => {
+        const name = `${finding.package} ${finding.version}`.trim()
+        return [`  ${name}  ${finding.ids[0]}  ${finding.summary}`, `    in ${place.label} (${place.system})`]
+      }),
   )
 }
 

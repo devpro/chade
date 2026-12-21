@@ -267,7 +267,8 @@ function listLine(item: unknown): string {
   if (!isMap(item)) return String(item)
   if (item.has('id')) {
     const { id, publishers, from, to } = item.toJSON() as { id: string; publishers: string[]; from: string; to?: string }
-    return `${id}, ${publishers.join(' ')}, ${to === undefined ? `since ${from}` : `from ${from} to ${to}`}`
+    const period = to === undefined ? `since ${from}` : `from ${from} to ${to}`
+    return `${id}, ${publishers.join(' ')}, ${period}`
   }
   const extra = item.get('command') ?? item.get('github')
   return `${String(item.get('name'))}, ${String(extra)}`

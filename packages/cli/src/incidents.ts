@@ -162,7 +162,10 @@ export async function checkImages(run: Run, incidents: Incident[], places: Place
   if (incidents.length === 0 || places.length === 0) return undefined
   const result = await run('docker', ['image', 'inspect', '--format', '{{.Id}}|{{json .Created}}|{{json .Metadata.LastTagTime}}', ...places.map((place) => place.path)])
   const lines = result.stdout.split('\n').filter((line) => line.includes('|'))
-  if (lines.length === 0) return `the dates of the images cannot be read: ${result.stderr.trim().split('\n')[0] || `exit code ${result.code}`}`
+  if (lines.length === 0) {
+    const reason = result.stderr.trim().split('\n')[0] || `exit code ${result.code}`
+    return `the dates of the images cannot be read: ${reason}`
+  }
   for (const line of lines) {
     const [id, ...dates] = line.trim().split('|')
     const place = places.find((one) => one.path === id)
