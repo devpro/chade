@@ -70,7 +70,7 @@
       }
     },
     "daily": {
-      "description": "false stops the daily scan, inventory and report of the server of the web interface.",
+      "description": "false stops the hourly check of the alerts, and the daily scan, inventory and report of the server of the web interface.",
       "type": "boolean"
     },
     "provisioning": {

@@ -11,7 +11,7 @@ const MB = 1_000_000
 
 test('du and find give their sizes and paths, one record a NUL ends', () => {
   assert.deepEqual(parseDu('8192\t/home/a b\x00105926742016\t/\x00'), new Map([['/home/a b', 8192], ['/', 105_926_742_016]]))
-  // find gives blocks of 512 bytes
+  // converts 512-byte blocks reported by find into bytes
   assert.deepEqual(parseFound('2048\t/home/e2e/disk.iso\x00'), [['/home/e2e/disk.iso', 1_048_576]])
 })
 
@@ -25,7 +25,7 @@ test('the folders du cannot read are the ones it names in its errors', () => {
 })
 
 test('robocopy gives a file with its size, and a folder it cannot read in an error whose text depends on the language of Windows', () => {
-  // lines of the log of robocopy 10.0.26100 with /FP /BYTES /NDL /NC, the header and the errors of the destination NUL included
+  // tests real robocopy 10.0.26100 /FP /BYTES /NDL /NC output lines including header and NUL destination errors
   assert.deepEqual(parseRobocopyLine('\t  \t\t    3967\tC:\\Users\\e2e\\.bash_history'), { file: ['C:\\Users\\e2e\\.bash_history', 3967] })
   assert.deepEqual(parseRobocopyLine('\t  \t\t408627000000\tC:\\Users\\e2e\\ext4 disk.vhdx'), { file: ['C:\\Users\\e2e\\ext4 disk.vhdx', 408_627_000_000] })
   assert.deepEqual(parseRobocopyLine('2026/12/10 23:22:47 ERROR 5 (0x00000005) Accès au répertoire source C:\\System Volume Information\\'), { unreadable: 'C:\\System Volume Information' })
@@ -86,7 +86,7 @@ test('the tree lists what is large enough, largest first, and stops at the folde
         ],
       },
       { name: 'usr', kind: 'folder', bytes: 90 * MB },
-      // A folder only root reads is listed whatever its size, as its size says nothing of its content.
+      // keeps root-only folders listed regardless of size because their real content is unknown
       { name: 'root', kind: 'folder', bytes: 4096, unreadable: true },
     ],
   })
@@ -110,7 +110,7 @@ test('the tree of a drive of Windows joins its names with a backslash', () => {
         bytes: 90 * MB,
         entries: [{ name: 'e2e', kind: 'folder', bytes: 90 * MB, entries: [{ name: 'ext4.vhdx', kind: 'file', bytes: 80 * MB }] }],
       },
-      // robocopy lists no size for a folder, so one it cannot read has none
+      // records zero bytes for unreadable Windows folders because robocopy reports no folder sizes
       { name: 'System Volume Information', kind: 'folder', bytes: 0, unreadable: true },
     ],
   })
@@ -208,6 +208,6 @@ test('a measure of a folder lists its large folders and files, and skips the sma
       ['large.bin', 'file'],
     ],
   )
-  // The file of the folder big is the whole of it, and is listed in it.
+  // verifies a file making up the entire folder stays listed inside it
   assert.deepEqual(measured.tree.entries?.[0].entries?.map((entry) => entry.name), ['data.bin'])
 })

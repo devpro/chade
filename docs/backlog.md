@@ -11,7 +11,7 @@ What is left to do, in the order agreed.
 
 ## IstarCI
 
-- chade started from Windows reads no IstarCI running in WSL, its configuration being in the home of WSL.
+- chade started from Windows reads no IstarCI running in WSL, because its configuration lives in the home of WSL.
   It could be read through `\\wsl.localhost\<distro>\home\<user>\.istarci\config.yml`, once the distribution to read is chosen.
 
 ## Packages and images
@@ -22,6 +22,13 @@ What is left to do, in the order agreed.
 - The images of podman, which trivy reads with `--image-src podman`, grype as `podman:<image>`, and `podman images --format json` lists.
 - The packages of an rpm image, Red Hat or SUSE, which osv-scanner 2.7.1 cannot match from a list, so it reads the image at each scan.
 - More scanners as layers, each one optional: Docker Scout for images, and a reader of jars without Maven.
+
+## Alerts
+
+- The other runtimes, PHP, Python, Java, Go and .NET, as only Node.js is read: PHP2Shell, CVE-2026-109618, raises nothing today.
+- The CVEs of the updates of apt, which names none, so a missing update of Linux raises no alert.
+- The Node.js of an image without `NODE_VERSION`.
+- A notification of the system, for when the interface is not open.
 
 ## Inventory
 

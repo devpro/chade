@@ -1,6 +1,6 @@
 import { node } from './dom.js'
 
-// The pages share the choice, so a system chosen on one page is the one the next page opens on.
+// persists the active system tab across pages so switching pages keeps the same system selected
 const TAB_KEY = 'chade-system'
 
 export interface SystemTab {
@@ -9,7 +9,7 @@ export interface SystemTab {
   todo: number
 }
 
-// The system chosen last, or the first one when the page does not have it.
+// returns the last selected system if present on this page, otherwise the first available system
 export function chosenSystem(systems: string[]): string | undefined {
   const chosen = sessionStorage.getItem(TAB_KEY)
   return chosen !== null && systems.includes(chosen) ? chosen : systems[0]

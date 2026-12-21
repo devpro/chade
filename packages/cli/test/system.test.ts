@@ -8,7 +8,7 @@ import { detectHost, systemKinds } from '../src/system.js'
 
 const calls: string[] = []
 
-// Answers cmd.exe the way a Windows host does, and fails any other command, so a test sees which tools a host reaches.
+// mocks Windows cmd.exe calls while failing unexpected commands so tests verify exact host tool usage
 const fakeRun: Run = async (command, args) => {
   calls.push(command)
   if (command === 'cmd.exe' && args.join(' ') === '/d /c echo %COMPUTERNAME%') return { code: 0, stdout: 'DESKTOP-TEST\r\n', stderr: '' }
@@ -51,7 +51,7 @@ test('on Windows, the host is the Windows system, named after the computer, and 
   assert.equal(host.machine, 'DESKTOP-TEST')
   assert.deepEqual(host.systems, [{ kind: 'windows', id: 'windows' }])
   assert.equal(await host.windows?.linuxPath('C:\\Users\\me\\.wslconfig'), 'C:\\Users\\me\\.wslconfig')
-  // cmd.exe runs from the folder chade runs from, since /mnt/c means nothing on Windows.
+  // leaves cmd.exe cwd undefined on native Windows where /mnt/c does not exist
   assert.equal(host.windows?.cwd(), undefined)
   assert.deepEqual(calls, [])
 })

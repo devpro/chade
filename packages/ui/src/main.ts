@@ -1,3 +1,4 @@
+import { showAlerts } from './alerts.js'
 import { ApiError, route } from './api.js'
 import { element } from './dom.js'
 import { diskPage } from './disk.js'
@@ -13,13 +14,13 @@ import { securityPage } from './security.js'
 import { store } from './store.js'
 import { updatesPage } from './updates.js'
 
-// A read costs a few git commands per repository, so the page reads again twice a minute, and only while it is looked at.
+// refreshes twice a minute only while visible because each read runs several git commands per repository
 const REFRESH_MS = 30_000
 
 let scannedAt: string | undefined
 let failed = false
 let loading = false
-// What was asked while a read was running, done when it ends: a commit chosen during a refresh is not lost.
+// queues navigation requested during an active read so clicks during a refresh are never dropped
 let queued: (() => Promise<void>) | undefined
 
 type Read = { machine: string; version: string; scannedAt?: string } | void
@@ -29,15 +30,15 @@ interface View {
   loaded: () => boolean
   clear: () => void
   show: (params: URLSearchParams) => Promise<Read>
-  // Asked by the Refresh button, or by the page reading itself again.
+  // handles both manual Refresh clicks and automatic background refreshes
   reload: (asked?: boolean) => Promise<Read>
   age?: () => string | undefined
-  // What the tab of the browser is named while the view is shown, so that several tabs of the interface tell apart.
+  // sets the browser tab title for the current view so multiple chade tabs stay distinct
   title: (params: URLSearchParams) => string
 }
 
 const views: View[] = [list, repository, store, reportPage, diskPage, securityPage, updatesPage, inventoryPage, logsPage, docs]
-// The link of the top of the page each view is reached by, a repository being one of the repositories.
+// maps each view to its top-nav link, grouping single repository pages under Repositories
 const links = new Map<View, string>([
   [list, 'repositories'],
   [repository, 'repositories'],
@@ -51,7 +52,7 @@ const links = new Map<View, string>([
   [docs, 'docs'],
 ])
 
-// The view the address names: the store, the report, the disk, the security page, a repository when it gives one, the list otherwise.
+// resolves the active view from the URL fragment, defaulting to the repository list
 function current(): View {
   const page = route().get('page')
   if (page === 'store') return store
@@ -65,7 +66,7 @@ function current(): View {
   return route().has('path') ? repository : list
 }
 
-// A page that tells its own age says it, the others the age of the last read.
+// returns the view's custom status text or the age of the last read
 function age(): string {
   const own = current().age?.()
   if (own !== undefined) return own
@@ -104,7 +105,7 @@ function fail(error: unknown): void {
     renderAge()
     return message(error.message)
   }
-  // A page that already shows something keeps it when a read gets no answer, and says the read failed.
+  // keeps rendered content visible on transient offline errors instead of replacing it with an error screen
   if (error.kind === 'offline' && view.loaded()) {
     failed = true
     return renderAge()
@@ -142,8 +143,9 @@ async function run(action: () => Promise<Read>): Promise<boolean> {
     for (const each of views) each.section.hidden = each !== view
     document.body.classList.toggle('wide', view === repository || view === store || view === reportPage || view === diskPage || view === securityPage || view === updatesPage)
     loaded(result)
+    void showAlerts()
   } catch (error) {
-    // A read that failed has said why, and is not tried again behind the message.
+    // marks the view as attempted so failed reads do not re-trigger behind the error message
     read = true
     fail(error)
   } finally {
@@ -159,26 +161,27 @@ async function run(action: () => Promise<Read>): Promise<boolean> {
 const reload = async (asked = false): Promise<void> => {
   await run(() => current().reload(asked))
 }
-// A list shown from what was read before is read again behind it, so a repository just left shows as it is now.
+// refreshes views that display cached state immediately so recent external changes appear
 const show = async (): Promise<void> => {
   const read = await run(() => current().show(route()))
   if (!read && (current() === list || current() === inventoryPage)) await reload()
 }
 
 element('refresh').addEventListener('click', () => void reload(true))
-// A report measured or a scan run behind the page says so when it is done.
+// updates the header timestamp or error banner when a background report, disk or scan run finishes
 document.addEventListener('chade-measured', (event) => {
   const measured: View[] = [reportPage, diskPage, securityPage, updatesPage]
   if (!measured.includes(current())) return
   const { read, error } = (event as CustomEvent<{ read?: Read; error?: unknown }>).detail
   if (error === undefined) loaded(read)
   else fail(error)
+  void showAlerts()
 })
 window.addEventListener('hashchange', () => void show())
 setInterval(() => {
   if (document.visibilityState === 'visible') void reload()
 }, REFRESH_MS)
-// A tab that comes back to the front shows the present, not what it read before it was left.
+// refreshes when the tab returns to the foreground so the user sees current repository state
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void reload()
 })

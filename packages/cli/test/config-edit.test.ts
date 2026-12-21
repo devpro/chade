@@ -65,7 +65,7 @@ test('set gives a value, or replaces a list', () => {
   assert.equal(parseConfig(setInConfig(start, 'machine', ['laptop'], context), home).machine, 'laptop')
   assert.equal(parseConfig(setInConfig(start, 'daily', ['false'], context), home).daily, false)
   assert.equal(parseConfig(setInConfig(start, 'scan.unusedDays', ['60'], context), home).scan?.unusedDays, 60)
-  // an absolute path of the platform, under the current drive on Windows
+  // resolves against the current drive on Windows so the expected path matches the platform
   assert.equal(parseConfig(setInConfig(start, 'store', ['/home/me/notes/machines'], context), home).store, resolve('/home/me/notes/machines'))
   assert.deepEqual(parseConfig(setInConfig(start, 'linux.inventories', ['apt-manual', 'git-config'], context), home).linux?.inventories, ['apt-manual', 'git-config'])
   assert.deepEqual(parseConfig(setInConfig(start, 'linux.inventories', [], context), home).linux?.inventories, [])

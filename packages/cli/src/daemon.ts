@@ -3,7 +3,7 @@ import { openSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-// What a running server leaves beside the configuration, for the next command to find it and sign in.
+// stores running daemon details beside the config so later commands can find and authenticate to it
 export interface DaemonState {
   pid: number
   address: string
@@ -30,7 +30,7 @@ export function signInUrl(state: DaemonState): string {
 
 export async function writeState(configFile: string, state: DaemonState): Promise<void> {
   await mkdir(dirname(configFile), { recursive: true })
-  // The token opens the interface, so the file is the user's alone, where the system knows file modes.
+  // restricts daemon.json to owner-only permissions because the token grants access to the interface
   await writeFile(statePath(configFile), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
 }
 
@@ -38,7 +38,7 @@ export async function removeState(configFile: string): Promise<void> {
   await rm(statePath(configFile), { force: true })
 }
 
-// The server the state file names, when it answers its token: a file left by a server that was killed names a process that is gone, or another one.
+// returns the running daemon only if it answers its token, ignoring stale state files from killed processes
 export async function runningDaemon(configFile: string): Promise<DaemonState | undefined> {
   let state: DaemonState
   try {
@@ -60,19 +60,19 @@ export async function stopDaemon(configFile: string): Promise<DaemonState | unde
     try {
       process.kill(state.pid)
     } catch {
-      // Gone between the answer and the signal.
+      // ignores ESRCH when the process exited between answering and receiving the signal
     }
   }
-  // Windows ends a process without letting it clean up.
+  // removes daemon.json here because Windows terminates processes without running cleanup handlers
   await removeState(configFile)
   return state
 }
 
-// Starts the server as a process of its own, which outlives this command and its terminal, and waits for it to answer.
+// spawns a detached daemon process that outlives this terminal and waits until it answers
 export async function startDaemon(configFile: string, port: number): Promise<DaemonState> {
   await mkdir(dirname(configFile), { recursive: true })
   const log = openSync(logPath(configFile), 'w')
-  // The same Node.js, flags and script as this command, so a run from the sources starts a server from the sources.
+  // reuses current Node.js flags and entry script so source runs spawn a source daemon
   const args = [...process.execArgv, process.argv[1], '--config', configFile, 'daemon', 'run', '--port', String(port)]
   const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', log, log], windowsHide: true })
   let exited = false

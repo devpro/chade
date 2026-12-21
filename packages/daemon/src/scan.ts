@@ -1,66 +1,75 @@
-// What chade scan finds on the disk, as the command saves it, gives it with --json and the interface shows it.
+// defines the scan model shared by chade scan, --json output and the web interface
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'unknown'
 
 export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'unknown']
 
-// One advisory on one package of a place.
+// represents one advisory on one installed package in a place
 export interface Finding {
   ecosystem: string
   package: string
   version: string
-  // The identifier of the advisory first, then its aliases.
+  // lists the primary advisory identifier first, followed by aliases
   ids: string[]
   summary: string
   severity: Severity
-  // The first version without it, absent when there is none yet.
+  // holds the first version that fixes the advisory, absent when none exists yet
   fixed?: string
-  // Named by OSV as malicious, which no update fixes: the package is removed, and the machine looked at.
+  // flags packages marked malicious by OSV, which require removal and host inspection rather than an update
   malicious: boolean
-  // The scanners that reported it, as one tool misses what another finds.
+  // lists every scanner that reported this finding, because one tool misses what another finds
   tools: string[]
 }
 
 // names the ecosystem, the place and the tool of the updates of Windows, which the scan writes and the page links to Microsoft
 export const WINDOWS_UPDATE = 'Windows Update'
 
-export type PlaceKind = 'system' | 'machine' | 'repository' | 'cache' | 'image'
+export type PlaceKind = 'system' | 'runtime' | 'machine' | 'repository' | 'cache' | 'image'
 
-// Where packages are installed: a folder of the machine, of a repository or of a cache, or a container image.
+// represents an install location on disk (system, repository, cache, runtime or container image)
 export interface Place {
   system: string
   kind: PlaceKind
   label: string
-  // As the system writes it, the ID for an image.
+  // holds the system-formatted path or container image ID
   path: string
   // names the repository of a place of a repository by its path, so that its page finds its findings, a nested repository included
   repository?: string
   bytes?: number
   packages: number
   findings: Finding[]
-  // What the reading said beyond the findings, such as an operating system past its end of life.
+  // records place-level notices such as an end-of-life operating system
   notes: string[]
-  // Why nothing seems to use the place, and the command that removes it.
+  // records why the place appears unused and the command that removes it
   unused?: { reason: string; command: string }
-  // The scanners that read it.
+  // lists the scanners that read this place
   tools: string[]
+  // holds the version of a runtime place itself rather than an inner package
+  version?: string
+  // lists active processes or containers using this runtime, because updates take effect only after restart
+  running?: string[]
+  // gives the remediation command or manual action when no single command applies
+  command?: string
+  advice?: string
+  // marks a cached runtime so it raises no alert unless something runs it
+  cached?: boolean
 }
 
-// A scanner of one system, with its version, or why it did not run: not installed, or failed.
+// records one scanner invocation on a system with its version or failure reason
 export interface ToolUse {
   system: string
-  part: 'packages' | 'images' | 'updates'
+  part: 'packages' | 'images' | 'updates' | 'runtimes'
   tool: string
   version?: string
   problem?: string
 }
 
-// A part of the scan that no scanner could run, with why and what makes it run.
+// records a scan part skipped because no scanner could run it
 export interface Skipped {
   system: string
   part: string
   reason: string
-  // The section of docs/scan.md that tells the user how to correct the problem.
+  // points to the docs/scan.md section explaining how to resolve the skip
   guide?: string
 }
 
@@ -72,12 +81,12 @@ export interface Scan {
   skipped: Skipped[]
 }
 
-// The order findings are read in: a malicious package first, then by severity.
+// orders findings with malicious packages first, then by severity
 export function severityRank(finding: Finding): number {
   return finding.malicious ? -1 : SEVERITIES.indexOf(finding.severity)
 }
 
-// What a scan comes to: the counts the report and the top of the page give.
+// summarizes scan totals shown in the report and page header
 export interface Counts {
   malicious: number
   severities: Record<Severity, number>
@@ -122,7 +131,7 @@ export function repositoryCounts(value: Scan): FindingCount[] {
   return [...counts.values()]
 }
 
-// Two versions in their order, read part by part, a number as a number, so 4.17.9 comes before 4.17.21.
+// compares version strings numerically segment by segment so 4.17.9 sorts before 4.17.21
 export function compareVersions(a: string, b: string): number {
   const parts = (version: string): string[] => version.replace(/^(v|go)/, '').split(/[.+-]/)
   const left = parts(a)
@@ -140,20 +149,20 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-// The findings of one version of one package, which one update or one removal ends.
+// groups all findings for one package version so one update or removal resolves them together
 export interface PackageFindings {
   ecosystem: string
   package: string
   version: string
-  // The most severe first.
+  // orders advisories most severe first
   findings: Finding[]
-  // The first version that fixes every advisory with a fix, absent when none has one.
+  // holds the first version that fixes every fixable advisory, absent when none has a fix
   fixed?: string
-  // The advisories with no fix yet, which the update leaves.
+  // counts advisories that still have no fix after updating
   unfixed: number
 }
 
-// The packages of a place, the most severe first, then the most advisories.
+// groups a place's findings by package version, ordered by severity then advisory count
 export function packagesOf(findings: Finding[]): PackageFindings[] {
   const grouped = new Map<string, PackageFindings>()
   for (const finding of findings) {

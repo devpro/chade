@@ -1,7 +1,7 @@
 import { type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// The page of the logs: the steps of the jobs chade runs by itself.
+// wraps the Logs page displaying job activity lines
 export class LogsPage extends AppPage {
   readonly lines: Locator
   readonly failures: Locator
@@ -12,7 +12,7 @@ export class LogsPage extends AppPage {
     this.failures = page.locator('#logs-content tr.bad')
   }
 
-  // The chip that shows the steps of one job alone.
+  // locates the filter chip for one job type
   job(name: string): Locator {
     return this.page.getByRole('group', { name: 'Job' }).getByRole('button', { name })
   }

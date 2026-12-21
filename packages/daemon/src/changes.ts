@@ -1,20 +1,20 @@
 import type { Git } from './history.js'
 import { RequestError } from './server.js'
 
-// A file of a comparison, listed apart from its lines, so the list is whole whatever the size of the changes.
+// describes a changed file without its patch lines, so the file list stays fast at any diff size
 export interface ChangedFile {
   path: string
-  // The earlier path of a renamed file.
+  // holds the earlier path when the file was renamed
   from?: string
-  // The letter git gives the change: A, M, D, R, T.
+  // holds git's single-letter change code (A, M, D, R, T)
   status: string
-  // Absent for a binary file, and for a file whose lines are not counted.
+  // stays absent for binary files and files whose lines are not counted
   additions?: number
   deletions?: number
   binary: boolean
 }
 
-// The changes of one file, read when the file is opened.
+// holds the patch lines of one file, loaded only when opened
 export interface FilePatch {
   file: ChangedFile
   patch: string
@@ -24,7 +24,7 @@ const COMPARE_OPTIONS = ['--no-color', '--no-ext-diff', '--no-textconv', '--find
 const LIST_OPTIONS = ['--raw', '--numstat', '-z', ...COMPARE_OPTIONS]
 const PATCH_OPTIONS = ['--patch', ...COMPARE_OPTIONS]
 
-// Reads the entry of --raw at the index, and gives the index of its last part.
+// reads one --raw entry at the given index and returns the index of its last field
 function readRaw(entries: string[], at: number, files: Map<string, ChangedFile>): number {
   const status = entries[at].slice(entries[at].lastIndexOf(' ') + 1)[0]
   if (status === 'R' || status === 'C') {
@@ -33,12 +33,12 @@ function readRaw(entries: string[], at: number, files: Map<string, ChangedFile>)
     return at + 2
   }
   const path = entries[at + 1]
-  // A file in conflict has no two sides to compare, and is listed a second time as changed.
+  // preserves conflict status when git lists a conflicted file a second time as changed
   if (files.get(path)?.status !== 'U') files.set(path, { path, status, binary: false })
   return at + 1
 }
 
-// Reads the entry of --numstat at the index, and gives the index of its last part.
+// reads one --numstat entry at the given index and returns the index of its last field
 function readCounts(entries: string[], at: number, files: Map<string, ChangedFile>): number {
   const [additions, deletions, ...rest] = entries[at].split('\t')
   const renamed = deletions !== undefined && rest.join('\t') === ''
@@ -48,8 +48,7 @@ function readCounts(entries: string[], at: number, files: Map<string, ChangedFil
   return renamed ? at + 2 : at
 }
 
-// Reads the output of --raw --numstat -z, one entry of each for a file.
-// A renamed file has its earlier path then its new one after the entry.
+// parses --raw --numstat -z output, where renamed files emit the old path then the new path
 export function parseChangedFiles(text: string): ChangedFile[] {
   const files = new Map<string, ChangedFile>()
   const entries = text.split('\0')
@@ -61,7 +60,7 @@ export function parseChangedFiles(text: string): ChangedFile[] {
   return [...files.values()].filter((file) => file.status !== 'U')
 }
 
-// Comparing with nothing exits with 1, as any comparison that finds a difference.
+// accepts exit code 1 when comparing with --no-index, because git exits with 1 on any difference
 async function output(git: Git, args: string[], accepted = 0): Promise<string> {
   const result = await git(args)
   if (result.code < 0 || result.code > accepted) throw new Error((result.stderr || result.stdout).trim().split('\n')[0] || `git ${args[0]} exited with ${result.code}`)
@@ -70,23 +69,23 @@ async function output(git: Git, args: string[], accepted = 0): Promise<string> {
 
 const missing = (path: string): RequestError => new RequestError(404, `${path} is not among the changes`)
 
-// Every file of a comparison, the command being git diff or git show with what it compares, and the paths it is limited to.
+// lists every changed file for a git diff or git show command, optionally filtered to paths
 export async function readChangedFiles(git: Git, command: string[], paths: string[] = []): Promise<ChangedFile[]> {
   return parseChangedFiles(await output(git, [...command, ...LIST_OPTIONS, '--', ...paths]))
 }
 
 export async function readFilePatch(git: Git, command: string[], path: string, paths: string[] = []): Promise<FilePatch> {
-  // The path is one git lists for that comparison, and names that file alone, never a pattern.
+  // matches the requested path against git's own list so it never acts as a pattern
   const file = (await readChangedFiles(git, command, paths)).find((candidate) => candidate.path === path)
   if (!file) throw missing(path)
-  // Both paths of a renamed file, as git pairs only the files it compares.
+  // passes both paths for a renamed file, because git detects renames only when both sides are compared
   const names = file.from === undefined ? [path] : [file.from, path]
   return { file, patch: await output(git, ['--literal-pathspecs', ...command, ...PATCH_OPTIONS, '--', ...names]) }
 }
 
-// The lines of an untracked file are counted one git command each, so those of a folder of generated files are not.
+// caps line-counting on untracked files so a folder of generated files does not spawn hundreds of git runs
 const MAX_COUNTED = 200
-// A repository inside of the repository is listed as a folder, which has no line.
+// treats nested repositories ending with a slash as folders with no lines
 const isFolder = (path: string): boolean => path.endsWith('/')
 const added = (path: string): ChangedFile => ({ path, status: 'A', binary: false })
 
@@ -97,7 +96,7 @@ export async function readUntrackedFiles(git: Git, paths: string[]): Promise<Cha
     files.push(file)
     if (index >= MAX_COUNTED || isFolder(path)) continue
     const result = await git(['diff', '--no-index', ...LIST_OPTIONS, '--', '/dev/null', path])
-    // A file git cannot read, or removed meanwhile, stays in the list without its count.
+    // keeps an unreadable or vanished file in the list without line counts
     if (result.code < 0 || result.code > 1) continue
     const [counted] = parseChangedFiles(result.stdout)
     if (counted) Object.assign(file, counted, { path, status: 'A' })

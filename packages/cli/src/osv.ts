@@ -1,21 +1,19 @@
 import type { Finding, Severity } from '@chade/daemon'
 import { packageKey } from './merge.js'
 
-// Checked with osv-scanner 2.7.1 on 2026-11-22.
-// What an install left reads only with the artifact plugins, node_modules/.package-lock.json, Go binaries and Python dist-info among them,
-// and javascript/packagejson reads a global npm folder, where npm writes no lock file.
-// The default lockfile plugins are left out: the lock files of a repository are its code, which IstarCI reads.
+// configures osv-scanner (verified with 2.7.1) with artifact plugins plus javascript/packagejson for global npm installs,
+// excluding default lockfile plugins because repository lock files belong to code scanning in IstarCI
 export const OSV_PLUGINS = ['artifact', 'javascript/packagejson', 'sbom']
 
-// osv-scanner exits with 1 when it finds a vulnerability, and with 127 on an error, the code a shell gives a command it cannot find.
+// marks osv-scanner exit code 1 for vulnerabilities found (distinct from 127 error)
 export const OSV_FOUND = 1
 
 export interface OsvInput {
-  // Folders read with the plugins, their subfolders included.
+  // lists directories scanned recursively with osv-scanner plugins
   folders: string[]
-  // CycloneDX files chade wrote for the packages that only their folder names tell, such as the NuGet cache.
+  // lists generated CycloneDX files for folder-only caches such as NuGet
   lists: string[]
-  // No download: the databases already on the machine are read, and an ecosystem without one fails the scan.
+  // skips downloading OSV databases, failing any ecosystem absent locally
   offline: boolean
 }
 
@@ -26,10 +24,10 @@ export function osvArgs(input: OsvInput): string[] {
     '--format',
     'json',
     '--all-packages',
-    // node_modules and .terraform are ignored by git, and are what is read here.
+    // ignores .gitignore rules because node_modules and .terraform are gitignored yet are the scan targets
     '--no-ignore',
     '--allow-no-lockfiles',
-    // The list of packages stays on the machine: the databases of OSV come to it instead.
+    // downloads OSV databases locally so installed package lists never leave the machine
     '--offline-vulnerabilities',
     ...(input.offline ? [] : ['--download-offline-databases']),
     '--x-no-default-plugins',
@@ -39,43 +37,42 @@ export function osvArgs(input: OsvInput): string[] {
   ]
 }
 
-// The baseimage plugin sends the identifiers of the layers to a server, to name the public image they come from, which chade does not use.
+// disables the baseimage plugin so layer identifiers are never sent to an external server
 const NO_BASE_IMAGE = ['--x-disable-plugins', 'baseimage']
 
-// osv-scanner exits with 128 on an image without a package, such as busybox.
+// handles osv-scanner exit code 128 on package-less images such as busybox
 const OSV_NO_PACKAGE = 128
 
 export function osvFoundNoPackage(code: number, stderr: string): boolean {
   return code === OSV_NO_PACKAGE && stderr.includes('No package sources found') && !stderr.includes('Error during extraction')
 }
 
-// An image Docker holds, read by its name, or from the archive docker save wrote of one without a name.
+// builds osv-scanner args for a tagged Docker image or an exported archive of an untagged image
 export function osvImageArgs(image: string, archive: boolean, offline: boolean): string[] {
   return ['scan', 'image', '--format', 'json', '--offline-vulnerabilities', ...(offline ? [] : ['--download-offline-databases']), ...NO_BASE_IMAGE, ...(archive ? ['--archive'] : []), image]
 }
 
-// The packages of an image without their match, as the match of one Ubuntu image loads a database for minutes.
-// Checked with osv-scanner 2.7.1 on 2026-11-24.
+// extracts an image's package list without matching (verified with 2.7.1) to avoid reloading multi-GB databases per image
 export function osvImageListArgs(image: string, archive: boolean): string[] {
   return ['scan', 'image', '--format', 'json', '--offline-vulnerabilities', '--all-packages', ...NO_BASE_IMAGE, '--x-disable-plugins', 'vulnmatch/osvlocal', ...(archive ? ['--archive'] : []), image]
 }
 
-// A match of a list alone, the databases updated by the same call unless told not to.
+// builds args to match a CycloneDX package list, updating local databases unless disabled
 export function osvListArgs(list: string, update: boolean): string[] {
   return ['scan', 'source', '--format', 'json', '--all-packages', '--allow-no-lockfiles', '--offline-vulnerabilities', ...(update ? ['--download-offline-databases'] : []), '--x-no-default-plugins', '--x-plugins', 'sbom', '-L', list]
 }
 
-// osv-scanner exits with the code of a found vulnerability even when a database is missing, so only its errors tell that an ecosystem was not matched.
+// extracts missing database names from stderr because osv-scanner still exits with vulnerability code on missing DBs
 export function osvMissing(stderr: string): string[] {
   return [...new Set([...stderr.matchAll(/could not load db for (.{1,40}?) ecosystem/g)].map((match) => match[1]))]
 }
 
-// The name of the database of an ecosystem, which Debian:12 and Debian:13 share.
+// maps an ecosystem string to its shared OSV database name (for example Debian:12 and Debian:13 share Debian)
 export function osvDatabase(ecosystem: string): string {
   return ecosystem.split(':')[0]
 }
 
-// A package of an image, as osv-scanner names it, a system package by its source.
+// represents one extracted image package, naming OS packages by their source package
 export interface OsvListed {
   ecosystem: string
   name: string
@@ -90,14 +87,12 @@ export function readOsvListed(text: string): OsvListed[] {
   )
 }
 
-// osv-scanner names Ubuntu:24.04 the system of an image, and Ubuntu:24.04:LTS the same system of a list.
+// normalizes Ubuntu:24.04 and Ubuntu:24.04:LTS to one lookup key across image and list scans
 export function osvKey(pkg: OsvListed): string {
   return JSON.stringify([pkg.ecosystem.replace(/:LTS$/, ''), pkg.name, pkg.version])
 }
 
-// The purl that a list names a package by, or undefined when a list cannot name it as an image does.
-// OSV names a package of Debian, Ubuntu and Alpine by its source, where the purl of the image names the binary.
-// An rpm of a list loses its system, and all its findings with it.
+// builds a CycloneDX purl for list matching using source package names for deb/apk, returning undefined for rpm where list matching loses findings
 export function osvListPurl(pkg: OsvListed): string | undefined {
   if (!pkg.purl || pkg.purl.startsWith('pkg:rpm/')) return undefined
   if (!/^pkg:(deb|apk)\//.test(pkg.purl)) return pkg.purl
@@ -107,22 +102,22 @@ export function osvListPurl(pkg: OsvListed): string | undefined {
   return `${pkg.purl.split('/', 2).join('/')}/${encodeURIComponent(pkg.name)}@${version}?${distro}`
 }
 
-// The packages of many images in one CycloneDX list, the name and the version as they are and not as the purl escapes them.
+// serializes image packages into one CycloneDX list keeping raw names and versions unescaped
 export function osvList(packages: OsvListed[]): string {
   const components = packages.map((pkg, index) => ({ type: 'library', 'bom-ref': String(index), name: pkg.name, version: pkg.version, purl: osvListPurl(pkg) }))
   return JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', version: 1, components })
 }
 
-// The findings of each package of a list, by its key, a package without a finding included.
+// parses list-match JSON into findings keyed by package, retaining packages with zero findings
 export function readOsvMatches(text: string): Map<string, Finding[]> {
   const output = JSON.parse(text) as OsvOutput
   return new Map((output.results ?? []).flatMap((result) => (result.packages ?? []).map((entry) => [osvKey(entry.package), findingsOf(entry)] as const)))
 }
 
-// What osv-scanner read in one file, a lock file, a binary, a package.json or a list.
+// represents findings and packages read from one lock file, binary, package.json or list
 export interface OsvSource {
   path: string
-  // The key of each package read, its purl as merge.ts writes it.
+  // holds each read package's normalized purl key matching merge.ts
   packages: string[]
   findings: Finding[]
 }
@@ -160,7 +155,7 @@ export function readOsvOutput(text: string): OsvSource[] {
   }))
 }
 
-// A group is one advisory under its several identifiers, a GHSA and a CVE for instance.
+// converts each osv-scanner advisory group (combining aliases like GHSA and CVE) into one Finding
 function findingsOf(entry: OsvPackage): Finding[] {
   const { name, version, ecosystem } = entry.package
   return (entry.groups ?? []).map((group) => {
@@ -182,7 +177,7 @@ function findingsOf(entry: OsvPackage): Finding[] {
   })
 }
 
-// The score of CVSS when the advisory has one, the level GitHub gives otherwise, as a Go advisory has neither.
+// derives severity from CVSS score when present, falling back to GitHub database severity for advisories without CVSS
 export function severityOf(score: string | undefined, records: OsvRecord[]): Severity {
   const value = score ? Number(score) : Number.NaN
   if (Number.isFinite(value) && value > 0) {
@@ -196,7 +191,7 @@ export function severityOf(score: string | undefined, records: OsvRecord[]): Sev
   return level === 'critical' || level === 'high' || level === 'medium' || level === 'low' ? level : 'unknown'
 }
 
-// The lowest fixed version above the one installed, of the ranges of this package.
+// finds the lowest fixed version above the installed version across advisory ranges
 function fixedVersion(records: OsvRecord[], name: string, version: string): string | undefined {
   const fixes = records
     .flatMap((record) => record.affected ?? [])
@@ -208,7 +203,7 @@ function fixedVersion(records: OsvRecord[], name: string, version: string): stri
   return fixes.toSorted(compareVersions)[0]
 }
 
-// Close enough for the ranges of every ecosystem: numbers compared as numbers, and a release before its pre-releases.
+// compares ecosystem version strings numerically, ordering releases before their pre-releases
 export function compareVersions(a: string, b: string): number {
   const split = (text: string) => {
     const [release, ...pre] = text.replace(/^v/, '').split('-')
@@ -226,7 +221,7 @@ export function compareVersions(a: string, b: string): number {
   return left.pre < right.pre ? -1 : 1
 }
 
-// A purl names a package of any ecosystem, so one list holds them all.
+// maps ecosystems to purl types so one CycloneDX list can hold mixed ecosystems
 const PURL_TYPES: Record<string, string> = { NuGet: 'nuget', npm: 'npm', PyPI: 'pypi', Go: 'golang' }
 
 export interface Listed {
@@ -240,7 +235,7 @@ export function purlOf(pkg: Listed): string {
   return `pkg:${PURL_TYPES[pkg.ecosystem]}/${name}@${pkg.version}`
 }
 
-// A CycloneDX 1.5 document, the one form of list osv-scanner, trivy and grype all read, osv-scanner from a file whose name ends in .cdx.json.
+// formats purls as CycloneDX 1.5 (.cdx.json), the one format osv-scanner, trivy and grype all accept
 export function cycloneDx(purls: string[]): string {
   const components = purls.map((purl, index) => {
     const at = purl.lastIndexOf('@')
@@ -248,4 +243,81 @@ export function cycloneDx(purls: string[]): string {
     return { type: 'library', 'bom-ref': String(index), name: decodeURIComponent(path), version: purl.slice(at + 1), purl }
   })
   return JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', version: 1, components })
+}
+
+// ─── The size of the output ────────────────────────────────────────────────
+
+interface Affected {
+  package?: { name?: string }
+  ranges?: { events?: OsvEvent[] }[]
+}
+
+// skips bulky unused advisory sections while streaming osv-scanner JSON
+const DROPPED = new Set(['references', 'credits', 'upstream', 'related'])
+
+// buffers an indented advisory array until the matching closing indentation line arrives
+interface Block {
+  indent: string
+  key: string
+  lines: string[]
+  found: Affected[]
+}
+
+const closes = (line: string, text: string): boolean => line === text || line === `${text},`
+
+// accumulates lines for an advisory entry and retains only entries mentioning the current package
+function addLine(block: Block, line: string, name: string): void {
+  if (block.key !== 'affected') return
+  block.lines.push(line)
+  // detects the end of one entry object indented two spaces inside the list
+  if (!closes(line, `${block.indent}  }`)) return
+  const entry = JSON.parse(block.lines.join('\n').replace(/,$/, '')) as Affected
+  block.lines = []
+  if (entry.package?.name?.toLowerCase() !== name) return
+  block.found.push({ package: { name: entry.package.name }, ranges: (entry.ranges ?? []).map(({ events }) => ({ events })) })
+}
+
+function openedBy(line: string): Block | undefined {
+  const opened = /^(\s*)"(\w+)": \[$/.exec(line)
+  if (!opened || (opened[2] !== 'affected' && !DROPPED.has(opened[2]))) return undefined
+  return { indent: opened[1], key: opened[2], lines: [], found: [] }
+}
+
+// tracks the current package name as osv-scanner streams each package before its advisories
+function nameReader(): (line: string) => string {
+  let name = ''
+  let named = true
+  return (line) => {
+    if (/^\s*"package": \{$/.test(line)) named = false
+    const value = named ? undefined : /^\s*"name": (".*"),?$/.exec(line)?.[1]
+    if (value) {
+      name = (JSON.parse(value) as string).toLowerCase()
+      named = true
+    }
+    return name
+  }
+}
+
+// filters streamed osv-scanner JSON line by line to keep only entries for the scanned package,
+// because osv-scanner repeats every affected distro package per advisory and can output hundreds of megabytes per image
+export function osvFilter(): (line: string) => string | undefined {
+  const readName = nameReader()
+  let name = ''
+  let block: Block | undefined
+  return (raw) => {
+    const line = raw.trimEnd()
+    if (!block) {
+      block = openedBy(line)
+      if (block) return undefined
+      name = readName(line)
+      return line
+    }
+    if (!closes(line, `${block.indent}]`)) {
+      addLine(block, line, name)
+      return undefined
+    }
+    const { indent, key, found } = block
+    block = undefined
+    return `${indent}"${key}": ${JSON.stringify(found)}${line.endsWith(',') ? ',' : ''}`
+  }
 }

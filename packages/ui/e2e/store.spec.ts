@@ -2,10 +2,10 @@ import { expect, test } from './fixtures.js'
 import { StorePage } from './pages/StorePage.js'
 
 test('the top of the page opens the store and marks it, and returns to the repositories', async ({ repositories }) => {
-  // The systems are the tabs of the repositories, and the store is no system.
+  // verifies system tabs list only repository systems and exclude the store
   await expect(repositories.tabs).toHaveCount(3)
   await expect(repositories.menu('Repositories')).toHaveAttribute('aria-current', 'page')
-  // The tab of the browser is named after the page it shows.
+  // verifies the browser tab title reflects the active page
   await repositories.expectTitle('Repositories · Chade')
   await repositories.menu('Store').click()
   await repositories.expectTitle('Store · Chade')
@@ -37,15 +37,15 @@ test('the store opens on the machine of the run, a tile for each kind of thing i
   await expect(store.systems).toHaveText(['windows', 'wsl-ubuntu'])
   await store.chooseSystem('wsl-ubuntu')
   await expect(store.tileLabels).toHaveText(['Packages', 'VS Code extensions', 'Configuration files', 'Services and jobs', 'Git'])
-  // A tile gives one value and one sentence, never the list itself.
+  // verifies each tile displays a summary count and sentence rather than full item lists
   await expect(store.tile('Packages')).toContainText('19')
   await expect(store.tile('Packages')).toContainText('16 APT · 1 Snap · 2 npm')
   await expect(store.tile('Git')).toContainText('E2E Tester')
   await expect(store.tile('Git')).toContainText('e2e@example.test · 2 repositories')
-  // What the last snapshot changed shows on the tiles it belongs to.
+  // verifies snapshot change counters appear on their matching tiles
   await expect(store.deltas('Packages')).toHaveText(['+2', '~1', '−1'])
   await expect(store.note).toHaveText('Empty in this snapshot: Crontab')
-  // The store of the run is in no folder of repos, so it has no history to open.
+  // verifies History stays hidden when the store lives outside configured repos roots
   await expect(store.history).toHaveCount(0)
   await expect(store.view).toHaveCount(0)
   await store.shot(testInfo, 'store')
@@ -59,13 +59,13 @@ test('a tile opens its view in place of the tiles, each entry read as people nam
   await expect(store.itemsOf('APT')).toHaveCount(16)
   await expect(store.itemsOf('npm')).toHaveText(['npm11.0.0', 'tsx4.20.0'])
   await store.shot(testInfo, 'store-packages')
-  // A tab shows one list alone.
+  // verifies switching tabs displays only the selected list
   await store.tab('npm').click()
   await expect(store.groups).toHaveText(['npm'])
   await store.back()
   await store.openTile('Git')
   await expect(store.itemsOf('Git settings')).toHaveText(['user.nameE2E Tester', 'user.emaile2e@example.test', 'init.defaultbranchmain'])
-  // The repositories show under their folder, with the forge and the owner of their remote.
+  // verifies repositories group under their root folder with remote forge and owner
   await expect(store.itemsOf('~/repos/')).toHaveText(['cleangithub.com/e2e', 'scratchno remote'])
   await store.press('Escape')
   await expect(store.view).toHaveCount(0)
@@ -83,7 +83,7 @@ test('a configuration file opens in place of its list, named by its path on its 
   await store.shot(testInfo, 'store-file-content')
   await store.reload()
   await expect(store.content).toHaveText(['[boot]', 'systemd=true', '', '[interop]', 'appendWindowsPath=false'])
-  // Escape goes back to the list, then to the tiles.
+  // verifies Escape steps back from a file to its list and then to the tiles
   await store.press('Escape')
   await expect(store.viewTitle).toHaveText('Configuration files')
   await store.goBack()
@@ -104,7 +104,7 @@ test('what the last snapshot changed reads by entry, and a changed file opens', 
   await expect(store.itemsOf('Removed')).toHaveText(['typescriptnpm, global5.6.3', '/etc/docker/daemon.jsonConfiguration files'])
   await store.openItem('/etc/wsl.conf')
   await expect(store.content).toContainText(['appendWindowsPath=false'])
-  // Another system says when the last snapshot changed nothing of it.
+  // verifies a system with no diff states that the last snapshot changed nothing
   await store.chooseSystem('windows')
   await expect(store.changes).toHaveText('No change')
   await expect(store.changes).toBeDisabled()
@@ -134,9 +134,9 @@ test('a list opens the file it is read from, as the snapshot holds it', async ({
 test('another machine shows its own last snapshot, and a file that is not text says so', async ({ store }) => {
   await store.chooseSystem('wsl-ubuntu')
   await store.chooseMachine('OLD-LAPTOP')
-  // The other machine opens on its own system, not on the one chosen for this one.
+  // verifies switching machines opens that machine's own system instead of carrying over the previous one
   await store.expectAddress(/#store\?machine=OLD-LAPTOP$/)
-  // A machine with one system needs no choice of system.
+  // hides system tabs for a machine with only one captured system
   await expect(store.systems).toBeHidden()
   await expect(store.tileLabels).toHaveText(['Configuration files'])
   await store.openTile('Configuration files')

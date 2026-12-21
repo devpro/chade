@@ -1,10 +1,10 @@
 version: '3'
 
-# Every workflow of CONTRIBUTING.md as a single command, `task` alone lists them.
-# Arguments for the CLI come after --, for example: task run -- snapshot --dry-run
+# exposes every workflow of CONTRIBUTING.md as a single command, which `task` alone lists.
+# Passes CLI arguments after --, for example: task run -- snapshot --dry-run.
 
 vars:
-  # The demo lab is checked by the sidelab checkout beside this repository, so the checks are those of the launcher that runs it.
+  # points to the sidelab checkout beside this repository, so the demo lab uses the checks of its launcher
   SIDELAB_DIR: '{{.SIDELAB_DIR | default (print .ROOT_DIR "/../sidelab")}}'
 
 tasks:
@@ -94,7 +94,7 @@ tasks:
 
   # ── Publication ─────────────────────────────────────────────────────────────
 
-  # pkg.yaml publishes on a push to main only when the version of packages/cli is not on a registry yet, so a change meant for release bumps first.
+  # bumps the version before a release, because pkg.yaml publishes on a push to main only when the version of packages/cli is not on a registry yet
   dev:bump:
     desc: Bump chade to the next patch version in packages/cli/package.json and package-lock.json
     cmds:
@@ -109,8 +109,8 @@ tasks:
       - npm run --silent build:course-kit
       - ./node_modules/.bin/tsx packages/cli/src/bin.ts course lint "{{.ROOT_DIR}}/labs/demo"
 
-  # A required secret lives in the database of a launcher, so a run that needs one goes to the launcher already holding it, named by LAUNCHER_URL,
-  # and without it to a disposable launcher, which refuses the lab until the secret is entered there.
+  # targets the launcher in LAUNCHER_URL when set, because required secrets live in its database,
+  # and otherwise uses a disposable launcher, which refuses the lab until the secret is entered there
   lab:verify:
     desc: 'Run the blocks and the action links of the demo lab, against the launcher of LAUNCHER_URL or a disposable one: task lab:verify [STEPS=1-3] [KEEP=1] [-- --show-output]'
     cmds:

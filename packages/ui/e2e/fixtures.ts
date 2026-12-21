@@ -12,13 +12,13 @@ import { StorePage } from './pages/StorePage.js'
 import { UpdatesPage } from './pages/UpdatesPage.js'
 
 export interface Server {
-  // The address chade ui opens, with the token in its fragment.
+  // holds the sign-in URL with the bearer token in its fragment
   url: string
-  // Folder of the repositories the server reads, one subfolder per system.
+  // holds the test repositories root with one subfolder per system
   root: string
-  // Folder of the store the server reads.
+  // holds the test store folder
   store: string
-  // Address of the IstarCI the server reads the runs from.
+  // holds the mock IstarCI base URL
   istarci: string
 }
 
@@ -40,12 +40,10 @@ export const test = base.extend<{
     if (!file) throw new Error('E2E_STATE is set by the Playwright configuration')
     await use(JSON.parse(readFileSync(file, 'utf8')) as Server)
   },
-  // Chromium aborts its requests with ERR_NETWORK_CHANGED when a network interface of the machine changes.
-  // A container that starts or stops changes one, so a test failed at random while IstarCI ran.
-  // The sockets of Node.js stay open, so Node.js sends the requests in place of Chromium.
+  // proxies browser requests through Node.js sockets because Chromium aborts with ERR_NETWORK_CHANGED whenever a Docker container alters host interfaces
   context: async ({ context }, use) => {
     await context.route('**/*', async (route) => {
-      // A page that closes or goes elsewhere leaves requests without a reader.
+      // ignores route errors caused by a tab closing or navigating away mid-request
       await route
         .fetch()
         .then((response) => route.fulfill({ response }))
@@ -54,58 +52,58 @@ export const test = base.extend<{
     await use(context)
     await context.unrouteAll({ behavior: 'ignoreErrors' })
   },
-  // The tab, before any address opens in it, for a test that signs in its own way or not at all.
+  // provides a blank tab before navigation for tests that handle sign-in explicitly
   app: async ({ page }, use) => {
     await use(new AppPage(page))
   },
-  // The page of the repositories, signed in the way chade ui signs in.
+  // opens the Repositories page signed in through the token fragment
   repositories: async ({ page, server }, use) => {
     const repositories = new RepositoriesPage(page)
     await repositories.signIn(server.url)
     await use(repositories)
   },
-  // The page of a repository, before any address opens in it, for a test that signs in to the repository it chooses.
+  // provides an unnavigated repository page object for tests that choose their own target
   repository: async ({ page }, use) => {
     await use(new RepositoryPage(page))
   },
-  // The page of the repository named history, which has a branch merged, a tag and uncommitted changes.
+  // opens the history fixture repository with a merged branch, tag and uncommitted changes
   history: async ({ page, server }, use) => {
     const history = new RepositoryPage(page)
     await history.signIn(server.url, 'wsl-ubuntu', join(server.root, 'wsl-ubuntu', 'history'))
     await history.expectOpen('history')
     await use(history)
   },
-  // The page of the store, which has two machines, the one of the run with three snapshots.
+  // opens the Store page seeded with two machines and three snapshots
   store: async ({ page, server }, use) => {
     const store = new StorePage(page)
     await store.signIn(server.url)
     await use(store)
   },
-  // The documentation, on its first page.
+  // opens the Docs page on its default guide
   docs: async ({ page, server }, use) => {
     const docs = new DocsPage(page)
     await docs.signIn(server.url)
     await use(docs)
   },
-  // The page of the report, once measured.
+  // opens the Report page after its initial measurement settles
   report: async ({ page, server }, use) => {
     const report = new ReportPage(page)
     await report.signIn(server.url)
     await use(report)
   },
-  // The page of the disk, once measured, on the whole file system.
+  // opens the Disk page after its initial measurement settles
   disk: async ({ page, server }, use) => {
     const disk = new DiskPage(page)
     await disk.signIn(server.url)
     await use(disk)
   },
-  // The page of the scan, on the last one.
+  // opens the Security page on the fixture scan
   security: async ({ page, server }, use) => {
     const security = new SecurityPage(page)
     await security.signIn(server.url)
     await use(security)
   },
-  // The page of the updates of wsl-ubuntu, once checked.
+  // opens the Updates page on wsl-ubuntu after loading its inventory
   updates: async ({ page, server }, use) => {
     const updates = new UpdatesPage(page)
     await updates.signIn(server.url)

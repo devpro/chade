@@ -1,6 +1,6 @@
 const TOKEN_KEY = 'chade-token'
 
-// Why a read gave nothing: no token, a token the server no longer knows, an answer that is an error, or no answer.
+// distinguishes missing tokens, expired tokens, server errors and network failures
 export class ApiError extends Error {
   constructor(
     readonly kind: 'signed-out' | 'ended' | 'refused' | 'offline',
@@ -10,8 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-// What the address names after the #: the repository shown and the commit chosen, and the token when chade ui opened the page.
-// A page other than the list and a repository is named first, as in #store?machine=PC or #report, and read here as the value of page.
+// parses fragment parameters (repository, commit, sign-in token, or named page such as #store?machine=PC)
 export function route(): URLSearchParams {
   const hash = location.hash.slice(1)
   const mark = hash.indexOf('?')
@@ -30,14 +29,13 @@ export function address(values: Record<string, string | undefined>): string {
   return `#${values.page}${query}`
 }
 
-// Writes what a page shows in its address, so a reload or a copied address shows the same.
-// It adds no step to the history, as a filter is not another page.
+// updates the address fragment without adding a history entry, so filters survive reload without polluting Back
 export function keepAddress(values: Record<string, string | undefined>): void {
   const next = address(values)
   if (next !== (location.hash || '#')) history.replaceState(null, '', location.pathname + (next === '#' ? '' : next))
 }
 
-// The token arrives in the fragment of the address chade ui opens, and leaves the address bar and the history at once.
+// extracts the sign-in token from the URL fragment and strips it from the address bar and history immediately
 function takeToken(): string | null {
   const params = route()
   const given = params.get('token')
@@ -49,14 +47,14 @@ function takeToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY)
 }
 
-// A list is sent as the same name once for each of its values.
+// sends a GET API request, repeating query parameter names for array values
 export function get<T>(name: string, query: Record<string, string | string[]> = {}): Promise<T> {
   const search = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map((one) => [key, one])))
   const suffix = search.size > 0 ? `?${search}` : ''
   return call<T>(`api/${name}${suffix}`, {})
 }
 
-// Asks the server to change something, where get only reads.
+// sends a mutating POST action request, where get only reads
 export function post<T>(name: string, body: unknown): Promise<T> {
   return call<T>(`api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 }
@@ -71,7 +69,7 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
     throw new ApiError('offline', 'The server does not answer. The chade ui command starts it.')
   }
   if (response.status === 401) {
-    // The token of a server that was stopped since: the next chade ui gives a new one.
+    // clears the stale token from a stopped server so the next chade ui sign-in replaces it
     sessionStorage.removeItem(TOKEN_KEY)
     throw new ApiError('ended', 'The session ended with the server it came from. The chade ui command opens a new one.')
   }

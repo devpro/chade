@@ -1,4 +1,4 @@
-// The log of the jobs of chade, one line for each step.
+// represents one timestamped step in the job activity log
 export interface LogLine {
   date: string
   job: string

@@ -8,7 +8,7 @@ export interface Commit {
   parents: string[]
   author: string
   date: string
-  // Names pointing at the commit, as git decorates them: HEAD -> main, origin/main, tag: v1.0.
+  // holds git decoration names pointing at this commit (HEAD -> main, origin/main, tag: v1.0)
   refs: string[]
   subject: string
 }
@@ -16,27 +16,27 @@ export interface Commit {
 export interface Branch {
   name: string
   remote: boolean
-  // The branch checked out.
+  // marks the checked-out branch
   head: boolean
   commit: string
   upstream?: string
   ahead?: number
   behind?: number
-  // The upstream was deleted on the remote.
+  // marks an upstream branch deleted on the remote
   gone?: boolean
 }
 
 export interface Tag {
   name: string
-  // The commit the tag points at, through the tag object of an annotated tag.
+  // points to the target commit, dereferencing annotated tag objects
   commit: string
 }
 
 export interface FileChange {
   path: string
-  // The earlier path of a renamed file.
+  // holds the earlier path of a renamed file
   from?: string
-  // The letter git status gives the file in the index, and in the working tree: M, A, D, R, U, ? when untracked, a space when unchanged.
+  // holds git status letters for index and working tree (M, A, D, R, U, ? untracked, space unchanged)
   staged: string
   unstaged: string
 }
@@ -44,21 +44,21 @@ export interface FileChange {
 export interface Detail {
   repository: Repository
   branches: Branch[]
-  // From the newest.
+  // orders tags newest first
   tags: Tag[]
   commits: Commit[]
-  // The history goes on after the commits listed.
+  // indicates older commits exist beyond those listed
   more: boolean
   changes: FileChange[]
-  // The commit checked out, which an amend rewrites, absent before the first commit.
+  // holds the checked-out commit for amend, absent before the first commit
   last?: LastCommit
-  // The page of the remote on the web, absent for a remote that is a folder or a host whose pages are unknown.
+  // holds the remote web URL, absent for folder remotes or unknown hosts
   web?: string
 }
 
 export interface LastCommit {
   message: string
-  // On a remote branch already, so rewriting it would need a force push.
+  // marks commits already on a remote branch so the interface refuses to amend them
   pushed: boolean
 }
 
@@ -73,18 +73,18 @@ export const MAX_COMMITS = 5000
 export type Git = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>
 
 function gitOf(root: Root, relative: string[], run: Run): Git {
-  // Reading never waits for a lock, and file names come as they are rather than escaped.
+  // disables optional locks and path quoting so reads never contend with git and return raw file names
   return (args) => run(root.git, ['-C', repositoryPath(root, relative), '--no-optional-locks', '-c', 'core.quotePath=false', ...args], { cwd: root.cwd, timeoutMs: GIT_TIMEOUT_MS })
 }
 
-// Lists the local and the remote branches, in the form parseBranches reads.
+// lists local and remote branches in the format parseBranches expects
 export const BRANCHES = ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(HEAD)', 'refs/heads', 'refs/remotes']
 
-// Lists the tags from the newest, in the form parseTags reads, with the commit of an annotated tag beside the tag object.
+// lists tags newest first with the dereferenced commit for annotated tags
 export const TAGS = ['for-each-ref', '--sort=-creatordate', '--format=%(refname)%00%(objectname)%00%(*objectname)', 'refs/tags']
 
-// Counts the commits a local branch is alone to hold, which no other branch, remote branch or tag reaches.
-// A branch name holds no character --exclude reads as a wildcard.
+// counts commits unique to a local branch across all other branches, remotes and tags,
+// relying on git branch names containing no --exclude wildcard characters
 export const aloneIn = (name: string): string[] => ['rev-list', '--count', `refs/heads/${name}`, '--not', `--exclude=${name}`, '--branches', '--remotes', '--tags']
 
 export function parseBranches(text: string): Branch[] {
@@ -94,7 +94,7 @@ export function parseBranches(text: string): Branch[] {
     if (!commit) continue
     const remote = ref.startsWith('refs/remotes/')
     const name = ref.replace(/^refs\/(heads|remotes)\//, '')
-    // The HEAD of a remote is a pointer to its default branch, not a branch.
+    // skips remote HEAD pointers because they are symbolic aliases, not branches
     if (remote && name.endsWith('/HEAD')) continue
     const branch: Branch = { name, remote, head: head === '*', commit }
     if (upstream) {
@@ -120,8 +120,8 @@ export function parseTags(text: string): Tag[] {
   return tags
 }
 
-// The history of every branch and tag, and of HEAD for a detached one, but not of the stash, whose commits are no history.
-// A hidden branch leaves out the commits no other branch, tag or HEAD reaches, and its name holds no character --exclude reads as a wildcard.
+// builds rev-list args for all branches, tags and HEAD while excluding stash commits,
+// omitting commits reachable only from hidden branches (branch names hold no --exclude wildcards)
 export function historyArgs(count: number, hidden: Branch[]): string[] {
   const exclude = (remote: boolean) => hidden.filter((branch) => branch.remote === remote).map((branch) => `--exclude=${branch.name}`)
   return ['log', ...exclude(false), '--branches', ...exclude(true), '--remotes', '--tags', 'HEAD', '--date-order', `--max-count=${count}`, '--format=%H%x00%P%x00%an%x00%cI%x00%D%x00%s']
@@ -138,14 +138,14 @@ export function parseCommits(text: string): Commit[] {
       author,
       date,
       refs: refs ? refs.split(', ') : [],
-      // A subject holds no NUL, and joining keeps one that somehow does.
+      // rejoins trailing segments in case a commit subject contains a NUL byte
       subject: subject.join('\0'),
     })
   }
   return commits
 }
 
-// Reads the output of git status --porcelain=v1 -z, where a renamed file is followed by its earlier path.
+// parses git status --porcelain=v1 -z output, where renamed files are followed by their earlier path
 export function parseChanges(text: string): FileChange[] {
   const changes: FileChange[] = []
   const entries = text.split('\0')
@@ -172,7 +172,7 @@ export async function repositoryDetail(root: Root, relative: string[], run: Run,
   const refs = await git(BRANCHES)
   check(refs)
   const branches = parseBranches(refs.stdout)
-  // Only a name git lists is hidden, so a value of the request never reads as an option or a pattern.
+  // filters hidden names against git's own branch list so request values never act as options or patterns
   const hidden = branches.filter((branch) => hide.includes(branch.name))
   const [tags, log, status, message, unpushed] = await Promise.all([
     git(TAGS),
@@ -191,9 +191,9 @@ export async function repositoryDetail(root: Root, relative: string[], run: Run,
   return detail
 }
 
-// The page of the remote the branch checked out tracks, at that branch, or of origin, or of the only remote, when the branch tracks none.
+// resolves the web URL for the tracked remote (at its branch), origin, or the only remote
 async function readWeb(git: Git, branch: string | undefined): Promise<string | undefined> {
-  // A branch name holds no character a pattern of for-each-ref reads as a wildcard.
+  // queries for-each-ref directly because branch names hold no wildcard characters
   const [tracked, remotes] = await Promise.all([
     branch ? git(['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream:track)', `refs/heads/${branch}`]) : undefined,
     git(['remote']),
@@ -202,19 +202,19 @@ async function readWeb(git: Git, branch: string | undefined): Promise<string | u
   const names = remotes.code === 0 ? remotes.stdout.split('\n').filter(Boolean) : []
   const name = mainRemote(names, remote)
   if (!name) return undefined
-  // The address as written in the configuration, as a rewrite of it by insteadOf reaches the same repository by another way, not its page.
+  // reads the configured URL verbatim, because insteadOf rewrites transport addresses rather than web pages
   const url = await git(['config', '--get', `remote.${name}.url`])
   if (url.code !== 0) return undefined
-  // A branch that was never pushed, or whose upstream is gone, has no page on the remote yet.
+  // omits the branch segment for unpushed branches or branches whose upstream is gone
   const pushed = name === remote && ref?.startsWith('refs/heads/') && track !== '[gone]'
   return webAddress(url.stdout.trim(), pushed ? ref.slice('refs/heads/'.length) : undefined)
 }
 
-// What deleting a local branch would lose, asked before the deletion so the person knows.
+// counts commits that deleting a local branch would lose, for the confirmation prompt
 export async function branchLoss(root: Root, relative: string[], run: Run, name: string): Promise<{ lost: number }> {
   const git = gitOf(root, relative, run)
   const refs = await git(BRANCHES)
-  // The name is one git lists, so it never reads as an option or as another ref.
+  // validates the branch name against git's own list so it never acts as an option or another ref
   if (refs.code !== 0 || !parseBranches(refs.stdout).some((branch) => !branch.remote && branch.name === name)) {
     throw new RequestError(400, `${name} is not a local branch of the repository`)
   }
@@ -223,10 +223,10 @@ export async function branchLoss(root: Root, relative: string[], run: Run, name:
   return { lost: Number(count.stdout.trim()) }
 }
 
-// Prints HEAD when no remote branch holds it yet, and nothing once it is pushed.
+// outputs HEAD when no remote branch holds it yet, and nothing once pushed
 export const UNPUSHED = ['rev-list', '--max-count=1', 'HEAD', '--not', '--remotes']
 
-// The names of the files git does not track yet.
+// lists paths git does not track yet
 async function untrackedPaths(git: Git): Promise<string[]> {
   const status = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'])
   if (status.code !== 0) throw new Error((status.stderr || status.stdout).trim().split('\n')[0])
@@ -235,7 +235,7 @@ async function untrackedPaths(git: Git): Promise<string[]> {
     .map((file) => file.path)
 }
 
-// Who made a commit, when, and its whole message.
+// reads commit metadata and full message for a commit hash
 export async function readCommit(git: Git, hash: string): Promise<NonNullable<Diff['commit']>> {
   const show = await git(['show', '--no-patch', '--format=%H%x00%an%x00%ae%x00%aI%x00%B', hash])
   if (show.code !== 0) throw new Error((show.stderr || show.stdout).trim().split('\n')[0])
@@ -243,16 +243,16 @@ export async function readCommit(git: Git, hash: string): Promise<NonNullable<Di
   return { hash: full, author, email, date, message: message.join('\0').trim() }
 }
 
-// What compares a commit with its first parent, what is staged with it, or what is changed with what is staged.
+// builds diff args for a commit against its first parent, staged changes, or unstaged changes
 function comparison(target: string): string[] {
   if (target === 'staged') return ['diff', '--cached']
   if (target === 'unstaged') return ['diff']
-  // A full hash and nothing else, so the value never reads as an option or a path.
+  // requires a 40-hex commit hash so the target never acts as an option or path
   if (!/^[0-9a-f]{40}$/.test(target)) throw new Error('the target of a diff is staged, unstaged, untracked or the full hash of a commit')
   return ['show', '--format=', '--diff-merges=first-parent', target]
 }
 
-// The files of a commit, of what is staged, of what is changed and not staged, or those not tracked.
+// lists changed files for a commit, staged changes, unstaged changes or untracked files
 export async function repositoryDiff(root: Root, relative: string[], run: Run, target: string): Promise<Diff> {
   const git = gitOf(root, relative, run)
   if (target === 'untracked') return { files: await readUntrackedFiles(git, await untrackedPaths(git)) }
@@ -262,7 +262,7 @@ export async function repositoryDiff(root: Root, relative: string[], run: Run, t
   return { commit, files }
 }
 
-// The changes of one of those files.
+// reads the patch for one changed file in a commit or working tree group
 export async function repositoryFilePatch(root: Root, relative: string[], run: Run, target: string, path: string): Promise<FilePatch> {
   const git = gitOf(root, relative, run)
   return target === 'untracked' ? readUntrackedPatch(git, await untrackedPaths(git), path) : readFilePatch(git, comparison(target), path)

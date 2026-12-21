@@ -1,5 +1,4 @@
-// The server of chade ui, as shipped, over the built interface and repositories made for the run.
-// The repositories are real ones, read by git, each in one of the states the interface tells apart.
+// starts the real chade ui server over the built UI and temporary git repositories covering every interface state
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -20,7 +19,7 @@ process.on('exit', () => {
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0))
 
-// The git settings of the machine stay out, so the run reads the same on any of them.
+// isolates git configuration from the host environment so fixture repositories behave identically everywhere
 const env = {
   ...process.env,
   GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
@@ -41,7 +40,7 @@ function commit(folder: string, file: string, content: string, subject: string):
   git(folder, 'commit', '--quiet', '--message', subject)
 }
 
-// A repository with one commit on main, pushed to a remote of its own unless told otherwise.
+// creates a fixture repository with one commit on main, pushed to a bare remote unless disabled
 function repository(system: string, name: string, options: { push?: boolean } = {}): string {
   const folder = join(root, system, name)
   mkdirSync(folder, { recursive: true })
@@ -57,13 +56,13 @@ function repository(system: string, name: string, options: { push?: boolean } = 
   return folder
 }
 
-// Known by the address of a forge, which git still reaches through the remote of the run.
+// rewrites a forge remote URL via insteadOf so git still fetches from the local test remote
 function knownAs(folder: string, remote: string, url: string): void {
   git(folder, 'config', `url.${join(root, 'remotes', `${remote}.git`)}.insteadOf`, url)
   git(folder, 'remote', 'set-url', 'origin', url)
 }
 
-// More tags than the list of a repository shows at first.
+// creates more tags than the initial collapsed view displays
 const clean = repository('wsl-ubuntu', 'clean')
 writeFileSync(join(clean, 'package.json'), '{}\n')
 writeFileSync(join(clean, 'Dockerfile'), 'FROM node:24-alpine\n')
@@ -76,7 +75,7 @@ knownAs(ahead, 'wsl-ubuntu-ahead', 'git@gitlab.com:chade-e2e/ahead.git')
 commit(ahead, 'a.txt', 'one\n', 'Add a file that is not pushed yet')
 commit(ahead, 'a.txt', 'two\n', 'Change the file, which <b>is not</b> markup')
 
-// Behind by the commit another clone pushed, and fetched since.
+// creates a repository behind its remote by one fetched commit from another clone
 const behind = repository('wsl-ubuntu', 'behind')
 const other = join(root, 'other-clone')
 git(root, 'clone', '--quiet', join(root, 'remotes', 'wsl-ubuntu-behind.git'), other)
@@ -104,10 +103,10 @@ commit(conflict, 'README.md', '# ours\n', 'Rename to ours')
 try {
   git(conflict, 'merge', '--quiet', 'theirs')
 } catch {
-  // The merge stops on the conflict, which is the state wanted.
+  // ignores merge failure because the conflict state is the intended fixture setup
 }
 
-// A history with a branch merged, a tag, a rename, and a working tree with a staged file, a changed one and an untracked one.
+// builds a rich fixture repository with a merge, tag, rename, staged change, unstaged change and untracked file
 const history = repository('wsl-ubuntu', 'history')
 commit(history, 'guide.md', 'Install\nConfigure\nRun\n', 'Add the guide')
 git(history, 'switch', '--quiet', '--create', 'feature/graph')
@@ -125,11 +124,11 @@ git(history, 'add', 'staged.txt')
 writeFileSync(join(history, 'README.md'), '# history\n\nEdited, not staged.\n')
 writeFileSync(join(history, 'notes.txt'), 'not tracked\n')
 
-// A .git that is no repository, as an interrupted clone leaves.
+// simulates an interrupted clone leaving an empty .git directory
 mkdirSync(join(root, 'wsl-ubuntu', 'interrupted', '.git'), { recursive: true })
 
-// The repositories the tests change, under a system of their own, so the lists the other tests count stay as they are.
-// The remote of work has one commit more, which a fetch brings, and a branch work never fetched.
+// isolates mutable test repositories under a separate sandbox system so counts in other specs stay stable.
+// Seeds work's remote with one unfetched commit and an unfetched branch.
 const work = repository('sandbox', 'work')
 const elsewhere = join(root, 'elsewhere')
 git(root, 'clone', '--quiet', join(root, 'remotes', 'sandbox-work.git'), elsewhere)
@@ -141,18 +140,18 @@ git(elsewhere, 'push', '--quiet', '--set-upstream', 'origin', 'review')
 writeFileSync(join(work, 'README.md'), '# work\n\nEdited.\n')
 writeFileSync(join(work, 'draft.txt'), 'a new file\n')
 
-// More commits than the history reads at first, under a branch and a tag that point at the oldest one.
+// generates more commits than the initial history page size, with a branch and tag on the oldest commit
 const long = repository('sandbox', 'long')
 git(long, 'branch', 'old')
 git(long, 'tag', 'v0.0')
-// One git command for all of them, as one each would make the run seconds longer.
+// uses fast-import in one git process because 320 separate commits would add seconds to startup
 const steps = Array.from({ length: 320 }, (_, index) => {
   const message = `Step ${index + 1}\n`
   return `commit refs/heads/main\ncommitter e2e <e2e@example.test> ${1_700_000_000 + index} +0000\ndata ${message.length}\n${message}${index === 0 ? 'from refs/heads/main^0\n' : ''}\n`
 })
 execFileSync('git', ['-C', long, 'fast-import', '--quiet'], { env, input: steps.join('') })
 git(long, 'reset', '--quiet', '--hard')
-// Changes too large to show at once: many files, many lines, and a line of more than 2 MB.
+// adds oversized diffs (510 files, long file and >2 MB line) to test lazy expansion limits
 for (let index = 1; index <= 510; index++) writeFileSync(join(long, `file-${String(index).padStart(3, '0')}.txt`), 'one\n')
 writeFileSync(join(long, 'lines.txt'), 'line\n'.repeat(25_000))
 writeFileSync(join(long, 'app.min.js'), `${'x'.repeat(2_500_000)}\n`)
@@ -165,7 +164,7 @@ git(long, 'push', '--quiet')
 const portal = repository('windows', 'portal')
 repository('windows', 'local-only', { push: false })
 
-// The store, a subfolder of a repository of its own, with two machines: the one of the run, with three snapshots, and another one.
+// builds a fixture store inside a repository subfolder holding two machines and three snapshots
 const notes = join(root, 'store')
 const store = join(notes, 'systems')
 function stored(path: string, content: string | Buffer | undefined): void {
@@ -180,7 +179,7 @@ function snapshot(subject: string): void {
 }
 mkdirSync(store, { recursive: true })
 git(notes, 'init', '--quiet', '--initial-branch=main')
-// The packages of a machine at work, more than a list shows at first.
+// seeds more apt packages than a single collapsed view lists
 const APT = ['ansible', 'apt-transport-https', 'azure-cli', 'build-essential', 'ca-certificates', 'containerd.io', 'curl', 'docker-ce', 'git', 'gnupg', 'htop', 'make', 'nodejs', 'unzip', 'vim']
 stored('E2E-PC/wsl-ubuntu/files/etc/wsl.conf', '[boot]\nsystemd=true\n')
 stored('E2E-PC/wsl-ubuntu/files/etc/docker/daemon.json', '{\n  "log-driver": "local"\n}\n')
@@ -225,9 +224,8 @@ const run: Run = async (command, args, options = {}) => {
   }
 }
 
-// A measure of the disk with what the page tells apart: a system of Windows and one of Linux, folders to open,
-// a folder of small things only, a large file, what is smaller than the threshold, and folders that could not be read.
-// The size of the home folder grows at each measure, so a test sees that it was measured again.
+// builds a fixture disk measure covering Windows and Linux, nested folders, small-only folders, large files and unreadable roots,
+// growing home/ on each call so tests detect fresh measurements
 const GB = 1_000_000_000
 let sized = 0
 const disk = async (): Promise<Disk> => {
@@ -322,8 +320,7 @@ const disk = async (): Promise<Disk> => {
   }
 }
 
-// A report with what the page tells apart: sizes, details, a hint with its commands, and a section with nothing to clean.
-// It counts its runs, so a test sees that it was measured again.
+// builds a fixture report covering sizes, details, commands and clean sections, counting calls to detect re-measures
 let measured = 0
 const report = async (): Promise<Report> => {
   measured++
@@ -405,7 +402,7 @@ const report = async (): Promise<Report> => {
   }
 }
 
-// An IstarCI that watches the repository named history, with a commit of each kind it tells apart, and nothing of the other repositories.
+// mocks IstarCI watching history with every commit check status while leaving other repositories unwatched
 const hashOf = (subject: string): string => git(history, 'log', '--all', '--format=%H', '--fixed-strings', `--grep=${subject}`).trim().split('\n')[0]
 const istarciRuns = [
   { id: 'run-rename', commitSha: hashOf('Rename the guide'), status: 'running', workflow: null },
@@ -414,10 +411,10 @@ const istarciRuns = [
   { id: 'run-draw-by-hand', commitSha: hashOf('Draw the graph'), status: 'failure', workflow: 'release.yml' },
   { id: 'run-start', commitSha: hashOf('Start history'), status: 'cancelled', workflow: null },
 ]
-// A repository of Windows, which IstarCI knows by the path chade reads it through.
+// registers a Windows fixture repository under the path chade reads it through
 const portalRuns = [{ id: 'run-portal', commitSha: git(portal, 'rev-parse', 'HEAD').trim(), status: 'success', durationMs: 40_000, workflow: null }]
 const istarciEvents = [{ id: 1, commitSha: hashOf('Draw the graph'), reason: 'A newer commit replaced it in the queue' }]
-// IstarCI knows each repository by its folder, and gives the latest word on it: of the commit checked out, or of an older one for ahead.
+// maps watched fixture repositories to their latest IstarCI status, including an older-commit check for ahead
 const istarciRepos = [
   { path: history, latestRun: istarciRuns[0], latestEvent: null },
   { path: portal, latestRun: portalRuns[0], latestEvent: null },
@@ -427,7 +424,7 @@ const istarciRepos = [
 const istarci = createServer((request, response) => {
   const url = new URL(request.url ?? '', 'http://localhost')
   if (request.headers.authorization !== 'Bearer e2e-istarci') return response.writeHead(401).end('{}')
-  // An IstarCI that never answers about detached, which the page gives up on without a word.
+  // stalls requests for detached to verify the one-second IstarCI timeout drops it silently
   if (url.searchParams.get('repoPath') === detached) return
   const watched = url.searchParams.get('repoPath') === history
   if (url.pathname === '/api/v1/repos') return response.end(JSON.stringify(istarciRepos))
@@ -439,7 +436,7 @@ const istarci = createServer((request, response) => {
 await new Promise<void>((resolve) => istarci.listen(0, '127.0.0.1', resolve))
 const istarciUrl = `http://127.0.0.1:${(istarci.address() as AddressInfo).port}`
 
-// A scan with what the security page tells apart: a malicious package, findings of each severity, a note, what nothing uses and a part skipped.
+// builds a fixture scan exercising malicious packages, every severity level, notes, unused places and skipped parts
 const ALL = ['osv-scanner', 'trivy', 'grype']
 const finding = (ecosystem: string, name: string, version: string, id: string, severity: Scan['places'][number]['findings'][number]['severity'], summary: string, fixed?: string, tools = ALL) => ({
   ecosystem,
@@ -523,6 +520,19 @@ const scanned: Scan = {
       tools: ['osv-scanner', 'trivy'],
       findings: [finding('npm', 'tar', '7.5.10', 'GHSA-23hp-3jrh-7fpw', 'critical', 'node-tar: Decompression/parse DoS via unlimited input', '7.5.19')],
     },
+    {
+      system: 'windows',
+      kind: 'runtime',
+      label: String.raw`C:\Program Files\nodejs\node.exe`,
+      path: String.raw`C:\Program Files\nodejs\node.exe`,
+      packages: 0,
+      version: 'Node.js 26.14.0',
+      running: ['process 4120'],
+      command: 'winget upgrade --id OpenJS.NodeJS.LTS --exact',
+      notes: [],
+      tools: [],
+      findings: [finding('Node.js', 'Node.js', '26.14.0', 'CVE-2026-143945', 'critical', "Node.js: V8's JSON parser has a use-after-free", '26.15.1', ['osv.dev'])],
+    },
     // gives the security updates of Windows Update and apt, each CVE of an update a finding fixed by installing it
     {
       system: 'windows',
@@ -572,7 +582,7 @@ const use = (repository: string, kind: 'npm' | 'image', name: string, current: s
   ...(latest ? { latest } : {}),
   ...more,
 })
-// An inventory with what the page tells apart: a fix, each kind of change, a rebuilt image, and tools from several sources.
+// builds a fixture inventory exercising vulnerability fixes, version bumps, rebuilt images and multiple tool sources
 const listed: Inventory = {
   machine: 'E2E-PC',
   date: new Date(Date.now() - 3600_000).toISOString(),
@@ -608,7 +618,7 @@ const listed: Inventory = {
       run: { date: new Date(Date.now() - 2 * 3600_000).toISOString(), status: 'unchanged', noop: false, total: 20, changed: 0, failed: 0, engineVersion: '8.34.0' },
       release: { version: '0.1.2', command: 'curl -fsSL https://raw.githubusercontent.com/devpro/puppet-workstation/v0.1.2/scripts/install.sh | bash' },
     },
-    // a data written by hand, which Puppet does not read before chade writes hiera.yaml beside it, and a Puppet that a new Command Prompt does not find
+    // models hand-written Puppet data lacking hiera.yaml and a Puppet binary absent from a fresh Command Prompt PATH
     {
       system: 'windows',
       engine: 'puppet',
@@ -630,7 +640,7 @@ const options = {
   store: async () => store,
   report,
   disk,
-  // A scan run from the page is the same scan, made now, after the moment a real one takes.
+  // returns the fixture scan with a fresh timestamp after a brief delay simulating a real scan
   scan: {
     read: async () => scanned,
     run: async () => {
@@ -638,6 +648,8 @@ const options = {
       return { ...scanned, date: new Date().toISOString() }
     },
   },
+  // returns empty alerts by default so the header badge appears only in tests that stub alerts
+  alerts: { read: async () => [], run: async () => [] },
   // writes into the inventory of the page, as the CLI writes into the saved inventory
   provision: async (change: DataChange) => {
     const provisioning = listed.provisioning?.find((one) => one.system === change.provisioning.system)

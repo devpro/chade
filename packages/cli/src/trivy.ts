@@ -1,31 +1,31 @@
 import type { Finding, Severity } from '@chade/daemon'
-import { packageKey } from './merge.js'
+import { packageKey, plainVersion } from './merge.js'
+import { compareVersions } from './osv.js'
 
-// Checked with trivy 0.76.2 on 2026-11-22, the options of images being those IstarCI reads them with.
-// rootfs reads what an install left, node_modules among it, where fs reads the lock files, which are the code.
-// The version check and the telemetry are requests to Aqua with nothing to do with what is read.
+// configures trivy (verified with 0.76.2, matching IstarCI image flags) using rootfs for installed packages
+// and disabling version checks and telemetry requests to Aqua
 export const TRIVY_QUIET = ['--quiet', '--skip-version-check', '--disable-telemetry']
 
 const COMMON = ['--skip-db-update', '--scanners', 'vuln', '--list-all-pkgs', '--format', 'json', ...TRIVY_QUIET]
 
-// The database alone, updated once before anything is read, rather than once for each place.
+// updates trivy's main vulnerability database once up front instead of per scanned place
 export function trivyDatabaseArgs(): string[] {
   return ['image', '--download-db-only', '--timeout', '60s', ...TRIVY_QUIET]
 }
 
-// The Java database, close to a gigabyte, is downloaded only for what holds a jar, and never offline.
+// skips updating the ~1 GB Java database when offline, downloading it otherwise only when scanning jars
 const java = (offline: boolean) => (offline ? ['--skip-java-db-update'] : [])
 
 export function trivyFolderArgs(folder: string, offline: boolean): string[] {
   return ['rootfs', ...COMMON, ...java(offline), folder]
 }
 
-// A list of packages chade wrote, for those only their folder names tell.
+// builds trivy args for a generated CycloneDX list covering folder-only caches
 export function trivyListArgs(list: string, offline: boolean): string[] {
   return ['sbom', ...COMMON, ...java(offline), list]
 }
 
-// Only the image Docker holds, never one fetched from a registry under the same name.
+// restricts trivy to the local Docker image without pulling from a remote registry
 export function trivyImageArgs(imageId: string, offline: boolean): string[] {
   return ['image', ...COMMON, ...java(offline), '--image-src', 'docker', imageId]
 }
@@ -51,13 +51,20 @@ interface TrivyReport {
 }
 
 export interface TrivyRead {
-  // The key of each package read, its purl as merge.ts writes it.
+  // holds each read package's normalized purl key matching merge.ts
   packages: string[]
   findings: Finding[]
   notes: string[]
 }
 
 const LEVELS = new Set<Severity>(['critical', 'high', 'medium', 'low'])
+
+// picks the lowest fix above version from trivy's comma-separated branch list, keeping single distro versions verbatim
+function fixOf(version: string, fixes: string | undefined): { fixed?: string } {
+  const all = (fixes ?? '').split(',').map((one) => one.trim()).filter(Boolean)
+  const fixed = all.length > 1 ? all.filter((one) => compareVersions(one, plainVersion(version)) > 0).toSorted(compareVersions)[0] : all[0]
+  return fixed ? { fixed } : {}
+}
 
 export function readTrivy(text: string): TrivyRead {
   const report = JSON.parse(text === '' ? '{}' : text) as TrivyReport
@@ -70,12 +77,11 @@ export function readTrivy(text: string): TrivyRead {
         ecosystem: result.Type ?? '',
         package: vulnerability.PkgName ?? '',
         version: vulnerability.InstalledVersion ?? '',
-        // The GHSA trivy knows is what osv-scanner and grype name the same advisory by.
+        // includes VendorIDs (such as GHSAs) so findings merge cleanly with osv-scanner and grype
         ids: [vulnerability.VulnerabilityID ?? '', ...(vulnerability.VendorIDs ?? [])].filter(Boolean),
         summary: vulnerability.Title ?? '',
         severity: LEVELS.has(severity) ? severity : 'unknown',
-        // trivy joins the fixed versions of several branches with a comma, the first being the nearest.
-        ...(vulnerability.FixedVersion ? { fixed: vulnerability.FixedVersion.split(',')[0].trim() } : {}),
+        ...fixOf(vulnerability.InstalledVersion ?? '', vulnerability.FixedVersion),
         malicious: false,
         tools: ['trivy'],
       }

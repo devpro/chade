@@ -6,7 +6,7 @@ test('a commit IstarCI ran is marked in the history with what came of it', async
   await expect(history.check('Change the guide')).toHaveAttribute('title', 'Failed on IstarCI after 5 s')
   await expect(history.check('Rename the guide')).toHaveAttribute('title', 'Running on IstarCI')
   await expect(history.check('Start history')).toHaveAttribute('title', 'Stopped on IstarCI')
-  // A workflow run by hand on a commit is not its pipeline, which IstarCI left out.
+  // ignores manual workflow runs on a commit that IstarCI skipped in its commit pipeline
   await expect(history.check('Draw the graph')).toHaveAttribute('title', 'Not run by IstarCI: A newer commit replaced it in the queue')
   await expect(history.check('Add the guide')).toHaveText('')
 })
@@ -29,7 +29,7 @@ test('a repository of Windows is marked as well', async ({ repository: portal, s
 })
 
 test('an IstarCI that does not answer leaves the page as it is without it', async ({ repository: detached, server }) => {
-  // IstarCI is given up on after a second, and the answer of chade then holds no check.
+  // drops IstarCI after one second so chade still renders without checks
   const answered = detached.answer('checks')
   await detached.signIn(server.url, 'wsl-ubuntu', `${server.root}/wsl-ubuntu/detached`)
   await detached.expectOpen('detached')
@@ -61,11 +61,11 @@ test('the list gives what IstarCI said last about each repository it watches, gr
 test('a list IstarCI says nothing of has no IstarCI column', async ({ repositories }) => {
   await repositories.showSystem('wsl-ubuntu')
   await expect(repositories.column('IstarCI')).toBeVisible()
-  // The filter keeps a repository IstarCI does not watch.
+  // filters to a repository not watched by IstarCI so the column hides
   await repositories.filter('clean')
   await expect(repositories.names).toHaveText(['clean'])
   await expect(repositories.column('IstarCI')).toHaveCount(0)
-  // A system none of whose repositories IstarCI watches.
+  // switches to a system where IstarCI watches no repository
   await repositories.filter('')
   await repositories.showSystem('sandbox')
   await expect(repositories.names).toHaveText(['long', 'work'])

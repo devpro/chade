@@ -2,8 +2,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 import type { OsvListed } from './osv.js'
 
-// The packages that osv-scanner read in an image, kept as they do not change while the ID of the image is the same.
-// Only the packages are kept and never the findings, as each scan matches them against the newest databases.
+// caches osv-scanner package lists per immutable image ID, never caching findings so every scan uses fresh advisory databases
 
 interface KeptList {
   format: number
@@ -13,7 +12,7 @@ interface KeptList {
   packages: OsvListed[]
 }
 
-// A change of what a list holds, or of how the image is read, makes every image be read again.
+// bumps to invalidate cached image package lists whenever the stored schema or extraction changes
 const FORMAT = 1
 
 const fileOf = (folder: string, image: string): string => join(folder, `${image.replace(/^sha256:/, '')}.json`)
@@ -24,9 +23,9 @@ function isPackage(value: unknown): value is OsvListed {
   return typeof ecosystem === 'string' && typeof name === 'string' && typeof version === 'string' && (purl === undefined || typeof purl === 'string')
 }
 
-// A list of another version of the scanner, or one that cannot be read, is no list, so the image is read again.
+// returns a cached package list only when scanner name, version and format match, forcing a re-read otherwise
 export async function readKept(folder: string, image: string, scanner: string, version: string): Promise<OsvListed[] | undefined> {
-  // Two versions that cannot be named are not known to be the same.
+  // skips the cache when scanner version is unknown, because two unknown versions may differ
   if (version === 'unknown') return undefined
   try {
     const kept = JSON.parse(await readFile(fileOf(folder, image), 'utf8')) as KeptList
@@ -37,14 +36,14 @@ export async function readKept(folder: string, image: string, scanner: string, v
   }
 }
 
-// A list that cannot be kept only makes the next scan read the image again.
+// persists an image package list best-effort, because write failures merely cause a re-read next scan
 export async function keepList(folder: string, image: string, scanner: string, version: string, packages: OsvListed[]): Promise<void> {
   const value: KeptList = { format: FORMAT, image, scanner, version, packages }
   const file = fileOf(folder, image)
   const temp = `${file}.${process.pid}.tmp`
   try {
     await mkdir(folder, { recursive: true })
-    // A scan that stops in the middle leaves no half list.
+    // writes atomically via a temporary file so an interrupted scan never leaves a truncated cache entry
     await writeFile(temp, JSON.stringify(value), { mode: 0o600 })
     await rename(temp, file)
   } catch {
@@ -52,7 +51,7 @@ export async function keepList(folder: string, image: string, scanner: string, v
   }
 }
 
-// The lists of the images that Docker no longer holds. Any other file of the folder stays.
+// deletes cached lists for images no longer in Docker while preserving unrelated files in the folder
 export async function dropLists(folder: string, images: string[]): Promise<void> {
   const held = new Set(images.map((image) => fileOf(folder, image)))
   for (const name of await readdir(folder).catch(() => [])) {

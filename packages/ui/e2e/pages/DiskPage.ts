@@ -6,7 +6,7 @@ function exactly(text: string): string {
   return text.replaceAll(/[.\\()]/g, String.raw`\$&`)
 }
 
-// The page of the disk: a tab for each system, the folder shown, and what it holds, largest first.
+// wraps the Disk page: system tabs, active path breadcrumbs and largest-first entries
 export class DiskPage extends AppPage {
   readonly summary: Locator
   readonly state: Locator
@@ -35,7 +35,7 @@ export class DiskPage extends AppPage {
     this.shares = this.rows.locator('.disk-share')
   }
 
-  // Opens the address chade ui gives, going on to the disk, and waits for it to be measured.
+  // opens the Disk page using the sign-in URL and waits until the measurement finishes
   async signIn(url: string): Promise<void> {
     await this.page.goto(url.replace('#', '#disk?'))
     await this.expectMeasured()
@@ -50,7 +50,7 @@ export class DiskPage extends AppPage {
     return this.rows.filter({ has: this.page.locator('.disk-name', { hasText: new RegExp(`^${exactly(name)}$`) }) })
   }
 
-  // The link that opens a folder of the list, absent from a file and from a folder of small things only.
+  // locates the drill-down link for a listed folder, absent on files and small-only folders
   link(name: string): Locator {
     return this.row(name).getByRole('link')
   }
@@ -75,7 +75,7 @@ export class DiskPage extends AppPage {
     await expect(this.tab(system)).toHaveAttribute('aria-selected', 'true')
   }
 
-  // A folder above the one shown, in the path at the top.
+  // navigates up to an ancestor folder via the top path bar
   async up(name: string): Promise<void> {
     await this.path.getByRole('link', { name, exact: true }).click()
     await expect(this.path.locator('.disk-here')).toHaveText(name)

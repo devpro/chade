@@ -3,8 +3,7 @@ import type { Result } from './exec.js'
 import type { Host } from './system.js'
 import { isNativeWindows } from './system.js'
 
-// The newest version of a package, an image or a tool, as its registry gives it.
-// Each name is asked once for each inventory, whatever the number of repositories that use it.
+// queries package, image and tool registries once per name across all repositories in an inventory
 
 export interface Latest {
   version: string
@@ -16,14 +15,13 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 const TIMEOUT_MS = 20_000
 
-// A name of npm, without a character that a shell reads.
+// validates npm package names against shell metacharacters
 const NPM_NAME = /^(?:@[a-z0-9~_][\w.~-]*\/)?[a-z0-9~_][\w.~-]*$/i
 const NUGET_NAME = /^\w[\w.-]*$/
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/
 export const VERSION = /^\d[\w.+-]*$/
 
-// An image reference names the host to ask, and a cloned repository can name any host.
-// Thus, chade asks the public registries only.
+// restricts image queries to public registries because cloned repositories can reference arbitrary hosts
 const IMAGE_REGISTRIES = new Set(['docker.io', 'ghcr.io', 'quay.io', 'mcr.microsoft.com', 'registry.k8s.io', 'gcr.io', 'public.ecr.aws', 'registry.gitlab.com', 'registry.suse.com'])
 
 const MANIFESTS = [
@@ -35,15 +33,15 @@ const MANIFESTS = [
 
 export interface ImageReference {
   registry: string
-  // The name that the registry knows, library/node for node.
+  // holds the registry repository path, such as library/node for node
   path: string
-  // The name as the file gives it, without the tag.
+  // holds the manifest image name without its tag
   name: string
   tag: string
   digest?: string
 }
 
-// Absent for a reference with a variable, or for scratch.
+// parses an image reference, returning undefined for variable templates or scratch
 export function parseImage(text: string): ImageReference | undefined {
   if (!/^[a-z0-9][\w./:@-]*$/i.test(text) || text === 'scratch') return undefined
   const [reference, digest] = text.split('@')
@@ -60,14 +58,14 @@ export function parseImage(text: string): ImageReference | undefined {
   return { registry, path, name, tag, ...(digest ? { digest } : {}) }
 }
 
-// A tag as its prefix, its numbers and its variant, 16.1-alpine3.20 for instance.
+// splits a container tag into prefix, numeric segments and variant suffix (for example 16.1-alpine3.20)
 function parseTag(tag: string): { prefix: string; numbers: string; suffix: string; shape: string } | undefined {
   const match = /^(v?)(\d+(?:\.\d+)*)((?:[-_].*)?)$/.exec(tag)
   if (!match) return undefined
   return { prefix: match[1], numbers: match[2], suffix: match[3], shape: match[3].replace(/\d+(?:\.\d+)*/g, '#') }
 }
 
-// The newest tag of the same form: the same count of numbers and the same variant.
+// picks the newest tag preserving segment count and variant suffix
 export function newestTag(current: string, tags: string[]): string | undefined {
   const own = parseTag(current)
   if (!own) return undefined
@@ -78,7 +76,7 @@ export function newestTag(current: string, tags: string[]): string | undefined {
     const other = parseTag(tag)
     if (other?.prefix !== own.prefix || other.shape !== own.shape) continue
     const numbers = other.numbers.split('.')
-    // A tag such as 20260101 is a date and not the next version of 24.
+    // rejects date tags like 20260101 when comparing against short major numbers like 24
     if (numbers.length !== parts.length || numbers[0].length > parts[0].length + 1) continue
     const later = isNewer(other.numbers, best.numbers) || (other.numbers === best.numbers && isNewer(numbersIn(other.suffix), numbersIn(best.suffix)))
     if (later) best = { tag, ...other }
@@ -90,7 +88,7 @@ function newestOf(versions: string[]): string | undefined {
   return versions.filter((version) => VERSION.test(version) && !preRelease(version)).reduce<string | undefined>((best, version) => (best === undefined || isNewer(version, best) ? version : best), undefined)
 }
 
-// The version in a tag of a release, v1.2.3 for instance, or with the prefix that the catalog gives.
+// extracts a release version from a git tag such as v1.2.3 after stripping an optional prefix
 export function releaseVersion(tag: string, prefix = ''): string | undefined {
   if (!tag.startsWith(prefix)) return undefined
   return /^v?(\d+\.\d+(?:\.\d+)*)$/.exec(tag.slice(prefix.length))?.[1]
@@ -126,11 +124,10 @@ export class Registries {
     return (await response.json()) as T
   }
 
-  // The address of the newest release redirects to its tag, and has no limit for each hour, as the API has.
-  // Absent when the newest release is of another part of the repository, a Helm chart for instance.
+  // follows GitHub's latest release redirect to avoid hourly API rate limits, returning undefined if the latest release belongs to another component
   private async redirectedRelease(repository: string, prefix?: string): Promise<Latest | undefined> {
     let url = `https://github.com/${repository}/releases/latest`
-    // A repository that moved redirects to its new address first.
+    // follows up to three redirects to handle renamed or transferred repositories
     for (let hop = 0; hop < 3; hop++) {
       const response = await this.request(url, { method: 'HEAD', redirect: 'manual' })
       const target = new URL(response.headers.get('location') ?? url, url)
@@ -161,7 +158,7 @@ export class Registries {
     })
   }
 
-  // The newest release of the same major version, as another major version is a choice of the user.
+  // selects the newest Node.js release within the same major line so updates do not force major upgrades
   node(major: string): Promise<Latest> {
     return this.once(`node ${major}`, async () => {
       const releases = await this.json<{ version: string; date: string }[]>('https://nodejs.org/dist/index.json')
@@ -187,8 +184,7 @@ export class Registries {
     })
   }
 
-  // npm reads the settings of the user, so a scope goes to the registry that the user gave for it.
-  // It runs in the home folder, where it reads no .npmrc of a repository.
+  // runs npm from the home directory so user scope registries apply without reading repository .npmrc files
   private npmRun(args: string[]) {
     if (isNativeWindows(this.host) && this.host.windows) return this.host.windows.exec(['npm', ...args], { timeoutMs: 60_000 })
     return this.host.run('npm', args, { cwd: this.host.home, timeoutMs: 60_000 })
@@ -207,7 +203,7 @@ export class Registries {
     })
   }
 
-  // A setting of npm, absent when the user gives none.
+  // reads an npm user setting, returning undefined when unset
   npmSetting(key: string): Promise<string | undefined> {
     return this.once(`setting ${key}`, async () => {
       if (!/^(?:@[\w.~-]+:)?registry$/.test(key)) return undefined
@@ -226,7 +222,7 @@ export class Registries {
     })
   }
 
-  // A provider of the public registry, as its namespace and its name.
+  // queries the public Terraform registry by namespace/name
   terraform(provider: string): Promise<Latest> {
     return this.once(`terraform ${provider}`, async () => {
       if (!REPOSITORY.test(provider)) throw new Error(`${provider} is not a provider`)
@@ -241,7 +237,7 @@ export class Registries {
     const url = `https://${host}/v2/${image.path}/${resource}`
     const response = await this.request(url, init)
     if (response.status !== 401) return response
-    // A public image is read with a token that the registry gives to anyone.
+    // exchanges the WWW-Authenticate challenge for an anonymous public registry bearer token
     const challenge = response.headers.get('www-authenticate') ?? ''
     const realm = headerField(challenge, 'realm')
     if (!realm?.startsWith('https://')) throw new Error('the registry asks for a sign-in')
@@ -267,7 +263,7 @@ export class Registries {
   }
 }
 
-// npm writes the code of its error as JSON, and the text of it apart.
+// extracts a concise error summary from npm JSON stderr or fallback text
 function npmReason(result: Result): string {
   const code = /"code": *"(\w+)"/.exec(result.stdout)?.[1]
   return code ?? (result.stderr.trim().split('\n')[0] || `exit code ${result.code}`)

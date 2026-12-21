@@ -1,25 +1,25 @@
 import { compareVersions } from './scan.js'
 
-// The tools of the machine and the dependencies of its repositories, with the newest version of each one.
+// defines the inventory model for machine tools, repository dependencies and newest versions
 
 export type ToolSource = 'apt' | 'direct' | 'nvm' | 'npm' | 'winget' | 'repository'
 
 export interface InstalledTool {
   system: string
   name: string
-  // Absent when neither the file nor its command gives a version.
+  // stays absent when neither the file nor its command reports a version
   version?: string
   source: ToolSource
-  // The path of the file, or the name of the package when a package manager owns it.
+  // holds the binary path or owning package name
   path?: string
   package?: string
   latest?: string
-  // The page of the release.
+  // links to the release page
   url?: string
   command?: string
-  // Another copy comes first on the PATH, so this one does not run.
+  // marks a copy hidden behind another binary earlier on the PATH
   shadowed?: boolean
-  // Why the newest version is not known, or what to know before an update.
+  // explains why the newest version is unknown or what to check before updating
   note?: string
   // known gives the versions that the engine accepts for this tool, and stays absent when the engine accepts any version
   managed?: { engine: Engine; desired: string; known?: string[] }
@@ -74,28 +74,28 @@ export type DependencyKind = 'npm' | 'nuget' | 'image' | 'terraform'
 
 export interface Dependency {
   system: string
-  // The path of the repository, as its system writes it.
+  // holds the repository path formatted for its system
   repository: string
   repositoryName: string
-  // The file that names the dependency, with / on all systems.
+  // holds the manifest path using / on all systems
   file: string
   kind: DependencyKind
   name: string
   current: string
   latest?: string
-  // The date of the newest version.
+  // holds the release date of the newest version
   date?: string
-  // The registry has another image under the same tag.
+  // flags an image tag whose digest changed in the registry
   rebuilt?: boolean
   url?: string
-  // How to update: a command, or a text to put in the file.
+  // gives the update command or file edit text
   command?: string
   replace?: string
-  // The vulnerabilities of the last scan that the newest version fixes.
+  // counts vulnerabilities from the last scan fixed by the newest version
   fixes?: number
 }
 
-// Something that the inventory could not read.
+// records an inventory item that could not be read
 export interface Problem {
   system?: string
   subject: string
@@ -107,7 +107,7 @@ export interface Inventory {
   date: string
   tools: InstalledTool[]
   dependencies: Dependency[]
-  // The packages that apt can upgrade, and the date of the package lists.
+  // holds the upgradable apt package count and package-list date per Linux system
   apt: { system: string; upgradable: number; date?: string }[]
   problems: Problem[]
   // stays absent without an engine, so that an inventory without Puppet does not change
@@ -116,7 +116,7 @@ export interface Inventory {
 
 const CORE = /^v?(\d+(?:\.\d+)*)/
 
-// True when the candidate is newer. A pre-release comes before its release.
+// returns true when candidate is newer than current, sorting pre-releases before their release
 export function isNewer(candidate: string, current: string): boolean {
   const left = CORE.exec(candidate)?.[1]
   const right = CORE.exec(current)?.[1]
@@ -132,7 +132,7 @@ export function preRelease(version: string): boolean {
 export type Change = 'major' | 'minor' | 'patch' | 'rebuilt'
 
 export function changeOf(current: string, latest: string): Change {
-  // The number before the colon is the epoch of a Debian package, and not a part of the version.
+  // strips the Debian epoch prefix before splitting version numbers
   const parts = (version: string): string[] => (CORE.exec(version.replace(/^\d+:/, ''))?.[1] ?? '').split('.')
   const [left, right] = [parts(current), parts(latest)]
   if (left[0] !== right[0]) return 'major'
@@ -141,7 +141,7 @@ export function changeOf(current: string, latest: string): Change {
 
 export function toolOutdated(tool: InstalledTool): boolean {
   if (tool.version === undefined || tool.latest === undefined) return false
-  // apt and winget have their own order of versions, and give a newest version only when it differs.
+  // trusts inequality for apt and winget, because they use their own version ordering and report latest only when different
   return tool.source === 'apt' || tool.source === 'winget' ? tool.latest !== tool.version : isNewer(tool.latest, tool.version)
 }
 
@@ -178,7 +178,7 @@ export function dependencyOutdated(dependency: Dependency): boolean {
   return dependency.rebuilt === true || (dependency.latest !== undefined && dependency.latest !== dependency.current)
 }
 
-// The number of updates of one repository, and how many of them fix a known vulnerability.
+// holds the update and vulnerability-fix counts for one repository
 export interface UpdateCount {
   system: string
   path: string
@@ -197,7 +197,7 @@ export function updateCounts(dependencies: Dependency[]): UpdateCount[] {
   return [...counts.values()]
 }
 
-// One package or image with a newer version, and each place that uses it.
+// groups one outdated package or image with every file that uses it
 export interface Update {
   kind: DependencyKind
   name: string
@@ -210,7 +210,7 @@ export interface Update {
 
 const CHANGES: Change[] = ['major', 'minor', 'patch', 'rebuilt']
 
-// The updates that fix a vulnerability come first, then the smallest changes, which are the easiest to take.
+// orders updates with vulnerability fixes first, then smallest version bumps as the easiest to apply
 export function updatesOf(dependencies: Dependency[]): Update[] {
   const grouped = new Map<string, Update>()
   for (const use of dependencies.filter(dependencyOutdated)) {

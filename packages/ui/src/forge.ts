@@ -1,7 +1,7 @@
 import type { Forge, Remote } from '@chade/daemon'
 import { node, svg } from './dom.js'
 
-// The marks of Simple Icons, under CC0, Azure DevOps from its version 8, the last that held it.
+// embeds Simple Icons marks under CC0, using v8 for Azure DevOps as the last release that included it
 const MARKS: Record<Forge, { label: string; path: string }> = {
   github: {
     label: 'GitHub',
@@ -21,7 +21,7 @@ const MARKS: Record<Forge, { label: string; path: string }> = {
   },
 }
 
-// The mark of the host of the remote, an empty place of the same size without a remote so the names stay aligned.
+// renders the remote forge icon, or a matching empty spacer without a remote so names stay aligned
 export function forgeIcon(remote: Remote | undefined): HTMLElement {
   const holder = node('span', '', `forge ${remote?.forge ?? 'none'}`)
   if (!remote) {

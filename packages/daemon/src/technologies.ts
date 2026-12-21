@@ -1,5 +1,4 @@
-// The technologies of a repository, read from the names of the files that git tracks.
-// Only the names are read: no file is opened, and nothing of the repository runs.
+// detects repository technologies strictly from git-tracked file names without opening files or running tools
 
 export interface Technology {
   id: string
@@ -13,7 +12,7 @@ interface Rule extends Technology {
 const ends = (...endings: string[]) => (name: string): boolean => endings.some((ending) => name.endsWith(ending))
 const named = (...names: string[]) => (name: string): boolean => names.includes(name)
 
-// The names and the paths are in lower case.
+// matches lower-cased file names and paths against technology rules
 const RULES: Rule[] = [
   { id: 'dotnet', name: '.NET', matches: ends('.csproj', '.fsproj', '.vbproj', '.sln', '.slnx') },
   { id: 'nodejs', name: 'Node.js', matches: named('package.json') },
@@ -42,7 +41,7 @@ export function isCompose(name: string): boolean {
 
 export const TECHNOLOGIES: Technology[] = RULES.map(({ id, name }) => ({ id, name }))
 
-// The identifiers of the technologies, always in the same order.
+// returns detected technology identifiers in a stable canonical order
 export function technologiesOf(files: string[]): string[] {
   const paths = files.map((file) => file.toLowerCase())
   const names = paths.map((path) => path.slice(path.lastIndexOf('/') + 1))

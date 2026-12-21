@@ -6,7 +6,7 @@ import { compareLists, FILES_TITLE, listOrder, readList, shownPath, type EntryCh
 import { findRepositories, GIT_TIMEOUT_MS, repositoryPath, type Root, type Run } from './repositories.js'
 import { RequestError } from './server.js'
 
-// A commit that changed the folder of a machine, which is what chade snapshot makes.
+// represents one snapshot commit touching a machine folder
 export interface Snapshot {
   hash: string
   author: string
@@ -16,37 +16,37 @@ export interface Snapshot {
 
 export interface Machine {
   name: string
-  // The folders of the machine, one per system captured: windows, wsl-ubuntu, linux.
+  // lists captured system folders for the machine (windows, wsl-ubuntu, linux)
   systems: string[]
-  // From the newest.
+  // orders snapshots newest first
   snapshots: Snapshot[]
-  // The machine has older snapshots than those listed.
+  // indicates older snapshots exist beyond those listed
   more: boolean
 }
 
 export interface Store {
-  // Absent when the configuration names no store.
+  // stays absent when no store is configured
   path?: string
   machines: Machine[]
-  // The repository holding the store, when the interface lists it, named as its page is.
+  // links to the store repository page when the store lives under a configured repos root
   repository?: { system: string; path: string }
-  // Why the store cannot be read, when it cannot.
+  // explains why the store could not be read
   error?: string
 }
 
-// A system of a machine as its last snapshot holds it.
+// holds one system as captured in its latest snapshot
 export interface SystemView {
   name: string
   lists: StoredList[]
   files: StoredConfig[]
-  // What the last snapshot changed since the one before it on the same machine.
+  // lists entry-level changes between the latest snapshot and the one before it
   changes: EntryChange[]
 }
 
 export interface MachineView {
   name: string
   snapshot?: Snapshot
-  // The snapshot compared with, absent for the first one of a machine, which is compared with nothing.
+  // holds the snapshot compared against, absent for a machine's first snapshot
   previous?: Snapshot
   systems: SystemView[]
 }
@@ -57,12 +57,12 @@ export interface StoredFile {
   binary: boolean
 }
 
-// The tree of a repository with no file, which git accepts as the base of the first snapshot.
+// provides git's canonical empty tree hash as the diff base for a machine's first snapshot
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
-// The store is read from its own folder, the root of a repository or a subfolder of one, so every path git gives or takes starts there.
+// runs git inside the store folder so paths are always relative to it, whether root or subfolder
 function gitOf(store: string, run: Run): Git {
-  // Reading never waits for a lock, and file names come as they are rather than escaped.
+  // disables optional locks and path quoting so reads never contend with git and return raw file names
   return (args) => run('git', ['-C', store, '--no-optional-locks', '-c', 'core.quotePath=false', ...args], { timeoutMs: GIT_TIMEOUT_MS })
 }
 
@@ -74,10 +74,10 @@ async function output(git: Git, args: string[]): Promise<string> {
 
 const names = (text: string): string[] => text.split('\0').filter((name) => name !== '')
 
-// The folders of the last commit, as a store holds nothing else at its root than its machines.
+// lists top-level folders of HEAD, where each folder is one machine in the store
 async function machineNames(git: Git): Promise<string[]> {
   const tree = await git(['ls-tree', '-d', '--name-only', '-z', 'HEAD'])
-  // A repository without a commit has no machine yet.
+  // returns empty when the repository has no commit yet
   return tree.code === 0 ? names(tree.stdout) : []
 }
 
@@ -115,11 +115,11 @@ export async function readStore(store: string, run: Run, limit = DEFAULT_COMMITS
   return { path: store, machines }
 }
 
-// The repository of the store among those under the repos folders, where its page shows what is left to push.
+// finds the store repository among configured roots so the Store page can link to its history
 export async function storeRepository(store: string, roots: Root[], run: Run): Promise<Store['repository']> {
   const top = await gitOf(store, run)(['rev-parse', '--show-toplevel'])
   if (top.code !== 0) return undefined
-  // Git gives the long name of each folder, where a root on Windows can hold a short one, RUNNER~1 for runneradmin, so both sides are compared as the system resolves them.
+  // resolves symlinks and Windows 8.3 short paths (such as RUNNER~1) before comparing git and root paths
   const real = (path: string) => realpath(path).catch(() => resolve(path))
   const folder = await real(top.stdout.trim())
   for (const root of roots) {
@@ -131,17 +131,17 @@ export async function storeRepository(store: string, roots: Root[], run: Run): P
   return undefined
 }
 
-// A machine named by a request, found only among the folders git lists, so a request reaches nothing else of the repository.
+// validates a requested machine against git's top-level folders so requests never escape the store
 async function machineGit(store: string, run: Run, machine: string): Promise<Git> {
   const git = gitOf(store, run)
   if (!existsSync(store) || !(await machineNames(git)).includes(machine)) throw new RequestError(404, `${machine} is not a machine of the store`)
   return git
 }
 
-// A snapshot named by a request, found only among the commits git lists for the machine.
+// validates a requested snapshot against git's commit list for the machine
 async function locate(store: string, run: Run, machine: string, commit: string): Promise<Git> {
   const git = await machineGit(store, run, machine)
-  // A full hash and nothing else, so the value never reads as an option or a path.
+  // requires a 40-hex commit hash so the value never acts as an option or path
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new RequestError(400, 'a snapshot is named by the full hash of its commit')
   const snapshots = await output(git, ['rev-list', 'HEAD', '--', machine])
   if (!snapshots.split('\n').includes(commit)) throw new RequestError(404, `${commit} is not a snapshot of ${machine}`)
@@ -216,10 +216,10 @@ export async function readMachine(store: string, run: Run, machine: string): Pro
 export async function readSnapshotFile(store: string, run: Run, machine: string, commit: string, path: string): Promise<StoredFile> {
   const git = await locate(store, run, machine, commit)
   const files = names(await output(git, ['ls-tree', '-r', '--name-only', '-z', commit, '--', `${machine}/`]))
-  // The path is one git lists for that snapshot, so it names a file of the machine and nothing else.
+  // validates the path against git's snapshot file list so requests read only files of this machine
   if (!files.includes(path)) throw new RequestError(404, `${path} is not a file of that snapshot`)
   const content = await show(git, commit, path)
-  // Text holds no NUL, and a page has no use for the bytes of anything else.
+  // treats any NUL-containing file as binary because the page renders text only
   if (content.includes('\0')) return { path, content: '', binary: true }
   return { path, content, binary: false }
 }

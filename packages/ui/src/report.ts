@@ -14,7 +14,7 @@ let measuring = false
 
 function measureLine(measure: Measure, largest: number): HTMLElement {
   const line = node('div', '', 'measure')
-  // A short value without a size, such as a setting, sits where a size would, on the line of its label.
+  // places short non-byte values inline with their label where sizes normally appear
   const value = measure.bytes === undefined && measure.detail !== undefined && measure.detail.length <= SHORT
   line.append(node('span', measure.label, 'measure-label'))
   if (value) line.append(node('span', measure.detail, 'measure-size value'))
@@ -30,7 +30,7 @@ function measureLine(measure: Measure, largest: number): HTMLElement {
   return line
 }
 
-// A hint is a sentence, and the lines indented under it are the commands it gives.
+// renders hint prose alongside indented copyable command lines
 function hintNodes(hints: string[]): HTMLElement[] {
   const created: HTMLElement[] = []
   let commands: HTMLElement | undefined
@@ -55,7 +55,7 @@ function hintNodes(hints: string[]): HTMLElement[] {
 function card(section: Section): HTMLElement {
   const created = node('article', '', section.hints.length > 0 ? 'card todo' : 'card')
   created.append(node('h3', section.title))
-  // A size reads against the largest of its section, the total when the section gives one, and a lone size has nothing to read against.
+  // scales bars against the section total or largest item, omitting bars for a lone size
   const sized = section.measures.filter((measure) => measure.bytes !== undefined)
   const largest = sized.length > 1 ? Math.max(...sized.map((measure) => measure.bytes ?? 0)) : 0
   created.append(...section.measures.map((measure) => measureLine(measure, largest)), ...hintNodes(section.hints))
@@ -100,9 +100,7 @@ function render(): void {
   element('report-sections').replaceChildren(...created)
 }
 
-// A report takes the time its commands take, so it is measured behind the page, which stays free to leave.
-// The page that holds the views is told the outcome, to say it as it says any read or any failure.
-// The saved report when the page opens, measured again only when asked.
+// loads the saved report or measures a fresh one in the background so the user can leave the page, then notifies the shell
 function measure(fresh: boolean): void {
   if (measuring) return
   measuring = true
@@ -123,7 +121,7 @@ function measure(fresh: boolean): void {
 
 element('report-measure').addEventListener('click', () => measure(true))
 
-// What chade report measures: what takes disk and memory, and what to do about it.
+// renders the Report page showing disk and memory findings with clean-up commands
 export const reportPage = {
   section: element('report'),
   title: (): string => 'Report',
@@ -131,16 +129,16 @@ export const reportPage = {
   clear: (): void => {
     report = undefined
   },
-  // What the top of the page says in place of the age of the last read, while there is none to give.
+  // shows measuring status in the header while no timestamp is ready yet
   age: (): string | undefined => (measuring ? 'Measuring…' : undefined),
   async show(): Promise<{ machine: string; version: string; scannedAt?: string }> {
     render()
     if (report) return report
     measure(false)
-    // The machine is named at once, without waiting for its report.
+    // pings the server so the machine name appears immediately before the report finishes loading
     return get<{ machine: string; version: string }>('ping')
   },
-  // Read again when asked, as a terminal or the daily run may have saved a new one, and never measured by the page reading itself again.
+  // reloads saved report data only when requested, never triggering a new measurement during periodic refresh
   async reload(asked = false): Promise<Loaded | void> {
     if (!asked || measuring) return
     report = await get<Loaded>('report')

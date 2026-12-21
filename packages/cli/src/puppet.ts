@@ -311,7 +311,7 @@ export async function readPuppet(host: Host, system: System, store: string, want
     known: knownVersions(module.data, platformOf(system.kind)),
     profiles: profilesOf(machine),
     ...(wanted ? { wanted } : {}),
-    // Puppet ignores a missing --hiera_config without a warning, and installs the versions of the module
+    // flags unread data because Puppet ignores a missing --hiera_config silently and applies module defaults
     ...(machine !== undefined && (await readText(files.hiera)) === undefined ? { unread: true } : {}),
     ...(run ? { run } : {}),
     ...(istarci ? { istarci } : {}),

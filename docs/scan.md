@@ -14,13 +14,13 @@ chade scan
 
 Each system of the machine is read by its own tools, Windows and the distribution both on WSL.
 
-Place                     | What is read                                                                                                                              | Unused when
---------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------
-Installed for the user    | Global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, those of `/usr/local/bin` and `~/.local/bin` included | A Node.js of nvm on Linux is neither the default nor the one running chade
-.NET runtime              | Each runtime of each dotnet folder, `~/.dotnet`, those of Microsoft and of the distribution, `/usr/lib/dotnet` for example                | Never
-Installed in a repository | `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project, under the `repos` of each system         | Nothing happened in the repository for 30 days, see below
-Cache                     | The npx cache, the NuGet cache, the Terraform plugin cache                                                                                | Always for npx and NuGet, which their tool fills again
-Container image           | Every image Docker holds                                                                                                                  | No container, running or stopped, was created from it
+Place                     | What is read                                                                                                                      | Unused when
+--------------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------
+Installed for the user    | Global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, including `/usr/local/bin` and `~/.local/bin` | A Node.js of nvm on Linux is neither the default nor the one running chade
+.NET runtime              | Each runtime of each dotnet folder, `~/.dotnet`, those of Microsoft and of the distribution, `/usr/lib/dotnet` for example        | Never
+Installed in a repository | `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project, under the `repos` of each system | Nothing happened in the repository for 30 days, see below
+Cache                     | The npx cache, the NuGet cache, the Terraform plugin cache                                                                        | Always for npx and NuGet, which their tool fills again
+Container image           | Every image Docker holds                                                                                                          | No container, running or stopped, was created from it
 
 Every place is read by each scanner installed on its system, as each one misses what another finds, and a missing one only takes its layer away.
 What several scanners report of one advisory is one finding, which names them all, as [Scanners](#scanners) says.
@@ -42,6 +42,23 @@ Option       | Effect
 `--images`   | Reads the container images only
 `--updates`  | Reads the security updates the systems have not installed only
 `--offline`  | Downloads no database, and reads those already on the machine
+`--now`      | Starts at once, without waiting for a busy machine
+
+## Busy machine
+
+A scan first looks at the load of each system of the machine, Windows and the distribution both on WSL, and waits while one of them is busy:
+
+- Half of its processor or more is in use when the scan looks.
+- Less than 4 GB of its memory is free, or less than a quarter of it on a machine with less than 16 GB.
+
+It looks again every minute, and starts after an hour on a machine that stays busy, so that no machine is left without a scan.
+The terminal and the [Logs](web-interface.md#logs) page say why it waits, and `--now` starts it at once.
+A scan of the web interface, asked from the page or daily, waits the same way.
+With `--json`, only Logs says it.
+
+Its commands then run at the lowest priority of the processor, so work that starts during the scan goes first.
+`chade alerts` has the same priority and does not wait, as it is short.
+The priority does not apply to the use of the disk, to the work of Docker itself, nor to the tools of Windows started from WSL.
 
 ## Scanners
 
@@ -62,7 +79,7 @@ The merged finding keeps every identifier and every scanner, the most severe lev
 A finding one scanner alone reports is no less real: it is often an advisory the others do not know yet.
 
 A scanner that is not installed or fails is named under the scanners of its system, and the others still run.
-A part is skipped only when none of the three is installed on its system, the images then being listed for what nothing uses, without their vulnerabilities.
+A part is skipped only when none of the three is installed on its system, and chade still lists the images for what nothing uses, without their vulnerabilities.
 docker lists the images and the containers created from them.
 
 ## Installing the scanners
@@ -162,6 +179,31 @@ With less than 8 GB of free memory, the scanners also run one after the other.
 The match of the packages of Ubuntu takes more than 2 GB and some minutes, as its database holds more than 8 GB of text.
 
 The temporary files of the images are deleted at the end of the scan, and those of a scan that was killed by a scan of a later day.
+
+## Runtimes
+
+No scanner matches a Node.js that nvm, an installer or another tool put on the machine, so chade does it.
+`chade alerts` reads them in about a minute, every hour when the server runs, and `chade scan` with the packages.
+
+System  | What is read
+--------|-----------------------------------------------------------------------------------------------------------------------------------
+Linux   | Each file `node` of the home folder, `/opt`, `/usr/local` and `/usr/bin`, and those that run
+Windows | The `PATH`, `Program Files`, nvm, fnm, Volta, winget, the Playwright of NuGet, and those that run
+Docker  | The images that give `NODE_VERSION` in their environment, as those built from `node` do
+
+The version is read in the file, which is never run.
+A process that still runs a Node.js replaced by an update shows as such, as it keeps the vulnerability until it starts again.
+A Node.js built by a distribution is left to the updates of the distribution, which fixes it without a new version number.
+
+Source                             | What it gives
+-----------------------------------|-------------------------------------------------------------------
+`raw.githubusercontent.com/nodejs` | The advisories of the project, and the end of life of each version
+`api.osv.dev`                      | The urgent advisories, often days before the project lists them
+`www.cisa.gov`                     | The CVEs used in attacks
+
+Each one is downloaded whole, so no version, no path and no name of the machine is sent.
+A source that does not answer keeps what it gave the last time, and is named under Scanners.
+The result is saved to `alerts.json`, beside the configuration.
 
 ## Updates of the systems
 

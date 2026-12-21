@@ -3,7 +3,7 @@ import type { Config } from './config.js'
 import { expandHome } from './paths.js'
 import { isNativeWindows, type Host, type System } from './system.js'
 
-// A repos folder of a system, with the path this process reads it through and the git of its system.
+// resolves a configured repos root to its local readable path and target system's git binary
 export async function resolveRoot(system: System, root: string, host: Host): Promise<Root | undefined> {
   if (system.kind === 'linux') {
     const folder = expandHome(root, host.home)
@@ -16,13 +16,13 @@ export async function resolveRoot(system: System, root: string, host: Host): Pro
     folder: await host.windows.linuxPath(path),
     path,
     separator: '\\',
-    // From WSL, the interop runs the git of Windows by its file name.
+    // invokes git.exe from WSL via Windows interop so Windows repositories use Windows git
     git: isNativeWindows(host) ? 'git' : 'git.exe',
     cwd: host.windows.cwd(),
   }
 }
 
-// The repos folders of the configuration.
+// resolves all configured repos folders across every system on the host
 export async function repositoryRoots(config: Config, host: Host): Promise<Root[]> {
   const roots: Root[] = []
   for (const system of host.systems) {

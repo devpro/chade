@@ -8,17 +8,17 @@ import { chooseSystem, chosenSystem } from './systems.js'
 
 type Loaded = Store & { machine: string; version: string; scannedAt: string }
 
-// A machine whose last snapshot is older than this says so.
+// flags machines whose latest snapshot is older than seven days
 const STALE_MS = 7 * 24 * 3600 * 1000
 const CHANGES = 'changes'
-// A list of settings reads as keys and values in the order of its file, where a list of things reads best as a grid by name.
+// renders configuration-style lists as key/value rows in file order instead of alphabetical grids
 const SETTINGS = new Set(['git-config', 'puppet', 'puppet-last-run', 'crontab'])
 
 let loaded: Loaded | undefined
-// What the address names: a machine, one of its systems, the view open, one list of it, and one file of the last snapshot.
+// tracks the machine, system, view, list and snapshot file requested by the URL fragment
 let asked: { machine?: string; system?: string; open?: string; list?: string; file?: string } = {}
 let search = ''
-// A machine reads again only when its last snapshot is another one, and a file of a snapshot never changes.
+// caches parsed machine views by snapshot hash and immutable snapshot file contents
 const views = new Map<string, MachineView>()
 const contents = new Map<string, StoredFile>()
 let shownView: MachineView | undefined
@@ -32,7 +32,7 @@ function cached<T>(cache: Map<string, T>, key: string, read: () => Promise<T>): 
   })
 }
 
-// The machine shown: the one the address names, the one the server runs on otherwise, or the first of the store.
+// picks the machine named in the URL, defaulting to the local machine or the first in the store
 function machineOf(current: Loaded): Machine | undefined {
   return current.machines.find((machine) => machine.name === asked.machine) ?? current.machines.find((machine) => machine.name === current.machine) ?? current.machines[0]
 }
@@ -43,12 +43,12 @@ function go(values: { open?: string; list?: string; file?: string } = {}, where?
   location.hash = address({ page: 'store', machine, system, ...values })
 }
 
-// What is told apart from one render to the next, so an answer that comes late never covers what was asked after it.
+// snapshots current navigation state so late async responses never overwrite a newer view
 const place = (): string => JSON.stringify(asked)
 
 const when = (date: string): string => new Date(date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-// Each icon is a list of paths on a grid of 16 by 16.
+// renders an SVG icon from paths on a 16x16 grid
 function icon(paths: string[]): SVGElement {
   const created = svg('svg', { viewBox: '0 0 16 16', width: 15, height: 15, 'aria-hidden': 'true' })
   created.append(...paths.map((d) => svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })))
@@ -59,7 +59,7 @@ const HISTORY_ICON = ['M8 4.5V8l2.5 1.5', 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9', 'M2.5 
 const CHANGES_ICON = ['M3 5h10', 'M3 8h7', 'M3 11h4']
 const BACK_ICON = ['M10 3.5L5.5 8l4.5 4.5']
 
-// The tabs show only when the store has more than one machine, as one tab chooses nothing.
+// shows machine tabs only when the store holds more than one machine
 function renderMachines(current: Loaded, shown: Machine | undefined): void {
   const tabs = element('store-machines')
   tabs.hidden = current.machines.length < 2
@@ -74,7 +74,7 @@ function renderMachines(current: Loaded, shown: Machine | undefined): void {
   )
 }
 
-// The system shown: the one the address names, the one chosen on another page, or the first of the machine.
+// picks the system named in the URL, falling back to the cross-page active system or the first system
 function systemOf(view: MachineView): SystemView | undefined {
   const names = view.systems.map((system) => system.name)
   const name = asked.system !== undefined && names.includes(asked.system) ? asked.system : chosenSystem(names)
@@ -118,7 +118,7 @@ function button(text: string, paths: string[], title: string, onClick: () => voi
   return created
 }
 
-// The head of the page: the machine and its system, when its last snapshot was taken, and the ways to what it changed and to its history.
+// renders the Store page header with machine, system tabs, snapshot age, changes and history links
 function renderHead(current: Loaded, view: MachineView, system: SystemView | undefined): void {
   const identity = node('div', '', 'store-identity')
   const title = node('div', '', 'store-title')
@@ -160,7 +160,7 @@ function tile(category: Category): HTMLElement {
   box.type = 'button'
   const head = node('span', '', 'tile-head')
   head.append(node('span', category.label, 'tile-label'), ...changeCounts(category.changes))
-  // A name or a word takes a smaller size than a number, so it shows whole.
+  // scales non-numeric tile titles smaller than numbers so names fit without truncation
   const numeric = /^\d+$/.test(category.value)
   box.append(head, node('span', category.value, numeric ? 'tile-value' : 'tile-value words'))
   if (category.text) box.append(node('span', category.text, 'tile-text'))
@@ -176,7 +176,7 @@ function overview(system: SystemView): HTMLElement[] {
   return [tiles, ...(empty.length > 0 ? [node('p', `Empty in this snapshot: ${empty.join(', ')}`, 'store-note')] : [])]
 }
 
-// An item of a grid: the name people know, what tells it apart under it, and a version or a value as a pill.
+// renders one grid cell with primary name, disambiguating subtitle and version pill
 function item(row: Row, open?: () => void): HTMLElement {
   const cell = node(open ? 'button' : 'div', '', open ? 'item item-button' : 'item')
   const main = node('span', '', 'item-main')
@@ -192,7 +192,7 @@ function item(row: Row, open?: () => void): HTMLElement {
   return cell
 }
 
-// A setting: its key, and its value in full, as a value cut short says nothing.
+// renders a key/value row with the full setting value rather than truncating it
 function pair(row: Row): HTMLElement {
   const line = node('div', '', 'pair')
   line.append(node('span', row.primary, 'pair-key'), node('span', row.secondary ?? '', 'pair-value'))
@@ -225,7 +225,7 @@ function grid(cells: HTMLElement[]): HTMLElement {
 
 const openFile = (path: string) => () => go({ open: asked.open, list: asked.list, file: path })
 
-// The sections of one list: a grid of things, the settings as pairs, or the repositories under their folders.
+// renders one inventory list as a grid, key/value pairs, or folder-grouped repositories
 function listSections(list: StoredList, titled: boolean): HTMLElement[] {
   const rows = list.entries.map((entry) => rowOf(list, entry)).filter(matches)
   if (rows.length === 0) return []
@@ -253,7 +253,7 @@ function fileSections(system: SystemView): HTMLElement[] {
   })
 }
 
-// The bar of a view: the way back, its title, and its count.
+// renders a detail view header with back link, title and item count
 function viewBar(title: string, count: number | undefined, back: { text: string; to: () => void }): HTMLElement {
   const bar = node('div', '', 'detail-bar')
   const backButton = node('button', '', 'detail-back') as HTMLButtonElement
@@ -268,7 +268,7 @@ function viewBar(title: string, count: number | undefined, back: { text: string;
   return bar
 }
 
-// The tabs of a view with more than one list, so a long list does not hide the short ones after it.
+// adds list tabs when a category combines multiple lists so long lists do not bury shorter ones
 function listTabs(category: Category): HTMLElement | undefined {
   const lists = category.lists.filter((list) => list.entries.length > 0)
   if (lists.length < 2) return undefined
@@ -303,7 +303,7 @@ function changeSections(system: SystemView): HTMLElement[] {
   })
 }
 
-// The view of one file of the last snapshot, as it holds it.
+// loads and renders one file from the machine's latest snapshot
 async function fileView(view: MachineView, system: SystemView, holder: HTMLElement): Promise<void> {
   const path = asked.file as string
   const snapshot = view.snapshot
@@ -325,7 +325,7 @@ async function fileView(view: MachineView, system: SystemView, holder: HTMLEleme
   }
 }
 
-// The body of the page: the tiles, the view of one tile, what the last snapshot changed, what the search finds, or one file.
+// renders the active Store subview: tiles, one category, snapshot changes, search results or a file
 function renderBody(view: MachineView, system: SystemView | undefined): void {
   const holder = element('store-body')
   if (!system) return holder.replaceChildren(node('p', 'This machine has no system in its last snapshot.', 'empty'))
@@ -395,7 +395,7 @@ function render(current: Loaded): void {
   )
 }
 
-// The parts of the page, made once, so the search keeps its focus while the rest changes under it.
+// creates the static Store shell once so the search input keeps focus while content updates underneath
 function storeLayout(): HTMLElement[] {
   const head = node('header', '', 'store-head')
   head.id = 'store-head'
@@ -422,7 +422,7 @@ document.addEventListener('keydown', (event) => {
   else if (asked.open !== undefined) go()
 })
 
-// The store: its machines, and what the last snapshot of one holds, a tile for each kind of thing and a view of each.
+// renders the Store page displaying machines, snapshot tiles and detail views
 export const store = {
   section: element('store'),
   title: (params: URLSearchParams): string => (params.get('machine') ? `${params.get('machine')}, store` : 'Store'),

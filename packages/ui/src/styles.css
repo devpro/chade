@@ -260,7 +260,7 @@ th {
   text-transform: uppercase;
 }
 
-/* A mark on the rows with something to do, which the eye follows down the list. */
+/* marks rows with something to do so the eye follows them down the list */
 td.repository {
   border-left: 3px solid transparent;
 }
@@ -386,7 +386,7 @@ p.error {
   color: var(--bad);
 }
 
-/* One repository: its branches, its history and the changes of a commit, side by side, each scrolling on its own. */
+/* lays out one repository side by side (branches, history and changes), each scrolling on its own */
 body.wide main {
   max-width: none;
 }
@@ -437,7 +437,7 @@ a.name {
   background: var(--surface);
 }
 
-/* The history and the changes of a file take the same place, one at a time. */
+/* shares one pane slot between the history and the file changes, one at a time */
 .pane-side,
 .pane-list,
 .pane-file,
@@ -599,7 +599,7 @@ h3 {
   font: 12.5px var(--mono);
 }
 
-/* A fixed line, so a label or a sign drawn from another font never moves the list when the buttons show. */
+/* fixes line height so a label or sign from another font never shifts the list when buttons show */
 .branch-item > * {
   line-height: 15px;
 }
@@ -648,12 +648,12 @@ h3 {
   font-weight: 400;
 }
 
-/* A hidden branch stays in the list, faded, so it is shown again from there. */
+/* fades hidden branches instead of removing them, so the user can show them again from the list */
 .branch-item.hidden-branch .branch-name {
   color: var(--muted);
 }
 
-/* While the buttons show, the one that shows the branch again says it is hidden, and the name keeps the room. */
+/* hides the tracking badge on hover so the branch name keeps room while action buttons show */
 .branch-line:hover .hidden-branch .track.muted,
 .branch-line:focus-within .hidden-branch .track.muted,
 .branch-line:has(.action.running) .hidden-branch .track.muted {
@@ -681,7 +681,7 @@ h3 {
   stroke-dasharray: 3 3;
 }
 
-/* Named with its row, to come after the color every other dot takes from its lane. */
+/* scopes the selector to its row so it overrides the lane color of other dots */
 .working-tree .dot.pending {
   fill: var(--surface);
   stroke: var(--warn);
@@ -735,7 +735,7 @@ h3 {
   color: var(--muted);
 }
 
-/* The pull or push of a row, beside the count that calls for it, on the line of the badges. */
+/* aligns the row pull or push action beside its upstream count on the badge line */
 td.upstream .action {
   vertical-align: middle;
 }
@@ -768,7 +768,7 @@ td.ci {
   text-align: right;
 }
 
-/* The history is resized by hand, so the hash leaves with the width of the pane, not of the window. */
+/* uses container queries on history so the hash hides with the pane width rather than the window width */
 #history {
   container-type: inline-size;
 }
@@ -978,7 +978,7 @@ td.ci {
   white-space: pre;
 }
 
-/* It stays in view at the edge, as the end of the text shown can be far to the right. */
+/* pins the expand control at the visible edge, because the end of the text can sit far to the right */
 .line-rest {
   position: sticky;
   right: 0;
@@ -1050,7 +1050,7 @@ td.ci {
   }
 }
 
-/* What changes a repository: the buttons, the line that names a new branch, the commit box, and the notice of what git answered. */
+/* styles repository actions, new-branch form, commit box and git result notice */
 #actions {
   display: flex;
   gap: 6px;
@@ -1115,7 +1115,7 @@ td.ci {
   min-width: 0;
 }
 
-/* The buttons show when their branch is pointed at or reached with the keyboard, so the list stays a list of names. */
+/* reveals branch buttons only on hover or focus so the list stays a plain list of names */
 .branch-line .action {
   display: none;
   width: 22px;
@@ -1130,7 +1130,7 @@ td.ci {
   display: block;
 }
 
-/* The buttons of a branch are too narrow for the turning ring, which goes after them, on the same line. */
+/* places the spinner after narrow branch buttons on the same line because they lack space inside */
 .branch-line .action.running::after {
   content: none;
 }
@@ -1147,7 +1147,7 @@ td.ci {
   animation: turn 0.7s linear infinite;
 }
 
-/* The question asked before a branch is deleted, in the colour of a warning when commits go with it. */
+/* highlights the branch deletion confirmation in warning color when commits would be lost */
 #delete-form {
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -1195,7 +1195,7 @@ td.ci {
   resize: vertical;
 }
 
-/* A heading that opens and closes its group, as a heading still. */
+/* styles a group toggle button to read like a section heading */
 .group-toggle {
   padding: 0;
   border: 0;
@@ -1269,7 +1269,7 @@ h3.with-action .action {
   border-left-color: var(--accent);
 }
 
-/* A turning ring, on the button that asked and in the notice, for as long as git works. */
+/* shows a spinner on the active button and in the notice while git runs */
 #notice.running #notice-title::before,
 .action.running::after {
   content: '';
@@ -1327,7 +1327,7 @@ h3.with-action .action {
   font-size: 12px;
 }
 
-/* A narrow window has no room for columns, so a repository becomes a block: its name, then what there is to do, then its last commit. */
+/* stacks each repository into a block on narrow windows that lack room for columns */
 @media (max-width: 760px) {
   thead {
     display: none;
@@ -1413,7 +1413,7 @@ a.tab {
   font: 12.5px var(--mono);
 }
 
-/* The store: the machine, a tile for each kind of thing it holds, and a view of each that takes the place of the tiles. */
+/* styles the Store page: machine tabs, summary tiles and detail views */
 #store-machines {
   display: flex;
   gap: 4px;
@@ -1616,7 +1616,7 @@ a.tab {
   font-size: 13px;
 }
 
-/* A view: the way back to the machine, its title, the tabs of its lists, then its sections. */
+/* styles the Store detail bar, its back link, title, tabs and sections */
 .detail-bar {
   display: flex;
   flex-direction: column;
@@ -1733,7 +1733,7 @@ a.tab {
   text-decoration: underline;
 }
 
-/* The things of a list as cells of a grid, so a long list fills the width and stays short. */
+/* lays out list items in a grid so long lists fill the width and stay short */
 .items {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -1770,7 +1770,7 @@ a.tab {
   min-width: 0;
 }
 
-/* A long name takes a second line rather than losing its end, which is often what tells two apart. */
+/* wraps long item names onto a second line instead of truncating the suffix that tells two apart */
 .item-name {
   display: -webkit-box;
   overflow: hidden;
@@ -1808,7 +1808,7 @@ a.tab {
   white-space: nowrap;
 }
 
-/* The settings as a key and its whole value, the keys in a column. */
+/* aligns setting keys in a column beside their full values */
 .pairs {
   display: grid;
   grid-template-columns: minmax(160px, max-content) 1fr;
@@ -1848,13 +1848,13 @@ a.tab {
   background: var(--surface);
 }
 
-/* The report: a card for each thing measured, marked when it comes with something to clean. */
+/* styles Report cards and highlights those with something to clean */
 .cards {
   columns: 420px;
   column-gap: 12px;
 }
 
-/* Cards of unequal heights fill columns from the top, where rows would leave a gap under each short one. */
+/* packs unequal cards into columns from the top so short cards leave no row gaps */
 .card {
   break-inside: avoid;
   margin-bottom: 12px;
@@ -1931,7 +1931,7 @@ a.tab {
   font: 12px/1.5 var(--mono);
 }
 
-/* A command longer than the card goes on under itself, indented, so the next command still reads as one. */
+/* indents wrapped command lines so each command still reads as one block */
 .commands div {
   display: flex;
   align-items: flex-start;
@@ -1962,7 +1962,7 @@ a.tab {
   color: var(--accent);
 }
 
-/* The disk: the folder shown, and what it holds, largest first, each with its share of the folder. */
+/* styles the Disk page path bar and folder shares */
 .disk-path {
   display: flex;
   flex-wrap: wrap;
@@ -1972,7 +1972,7 @@ a.tab {
   font: 13px var(--mono);
 }
 
-/* A chip for each folder of the path, larger to click than its name alone, the root first. */
+/* sizes each path segment as a clickable chip from the root */
 .disk-crumb {
   padding: 3px 10px;
   border: 1px solid var(--border);
@@ -2096,7 +2096,7 @@ a.disk-name:hover {
   text-align: right;
 }
 
-/* The security page: a tab for each kind of place, filtered by system and level, each place opened on its packages. */
+/* styles the Security page tabs, filters and expandable places */
 #security-tabs,
 #updates-tabs {
   display: flex;
@@ -2176,7 +2176,7 @@ a.disk-name:hover {
   gap: 6px;
 }
 
-/* A level chip is pressed when it is among the levels shown, every chip unpressed meaning every level. */
+/* styles filter chips so pressed chips mark active levels and none pressed shows all */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -2331,7 +2331,7 @@ a.disk-name:hover {
   font-weight: 400;
 }
 
-/* What nothing uses is removed whole, which ends every finding in it. */
+/* styles the unused-place removal block that clears every finding in it at once */
 .clean {
   display: flex;
   flex-wrap: wrap;
@@ -2378,7 +2378,7 @@ a.disk-name:hover {
   color: var(--text);
 }
 
-/* Thousands of findings scroll inside their place, and a long summary goes on under itself. */
+/* scrolls large finding lists inside their place and wraps long summaries */
 .findings {
   display: block;
   max-height: 520px;
@@ -2407,7 +2407,7 @@ a.disk-name:hover {
   color: var(--muted);
 }
 
-/* An advisory holds one line, its whole summary shown on hover, so a package with many stays short. */
+/* keeps each advisory on one line with full summary on hover so packages with many stay short */
 .advisory-line {
   display: flex;
   align-items: baseline;
@@ -2485,7 +2485,7 @@ a.disk-name:hover {
   font-size: 13px;
 }
 
-/* The pages of the interface, at its top, beside the machine they are about. */
+/* styles the top navigation links beside the machine name */
 #pages {
   display: flex;
   gap: 2px;
@@ -2509,7 +2509,7 @@ a.disk-name:hover {
   color: var(--accent);
 }
 
-/* The documentation: where to go in it, the page, and where to go in the page. */
+/* styles the Docs page layout, navigation sidebar and page table of contents */
 #docs {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr) 220px;
@@ -2675,12 +2675,12 @@ a.disk-name:hover {
   }
 }
 
-/* The chips that filter the list by technology. */
+/* styles technology filter chips above the repository list */
 #technologies {
   margin-bottom: 12px;
 }
 
-/* The technologies, the updates and the findings of a repository, at the end of its left pane. */
+/* styles repository technologies, update links and scan badges at the bottom of the left pane */
 .technology-badges {
   display: flex;
   flex-wrap: wrap;
@@ -2718,7 +2718,7 @@ a.disk-name:hover {
   text-decoration: underline;
 }
 
-/* The updates page: each update takes one line, and opens on the places that use it. */
+/* styles the Updates page rows and expandable usage lists */
 #updates-content a {
   color: var(--accent);
 }
@@ -2819,7 +2819,7 @@ a.disk-name:hover {
   margin-top: 4px;
 }
 
-/* The same width on each line, so the columns align from one update to the next. */
+/* fixes the facts column width so columns align across update rows */
 .update summary .place-facts {
   flex: 0 0 270px;
   justify-content: flex-end;
@@ -2850,7 +2850,7 @@ a.disk-name:hover {
   font-weight: 600;
 }
 
-/* The logs: the newest line first, the start and the end of a job in full colour. */
+/* styles the Logs page with newest entries first and full color on job start and end */
 #logs-jobs {
   margin-bottom: 12px;
 }
@@ -2969,4 +2969,127 @@ a.disk-name:hover {
   flex: none;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* keeps the alerts button as the only red element in the header when active */
+#alerts-button {
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: #c62f27;
+  color: #fff;
+  font: 600 12.5px system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#alerts-button:hover {
+  background: #a8241d;
+}
+
+#alerts {
+  position: fixed;
+  inset: 56px 24px auto auto;
+  width: min(620px, calc(100vw - 48px));
+  max-height: calc(100vh - 80px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 22%);
+}
+
+#alerts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert-bar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.alert-bar h2 {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+}
+
+.alert-bar a.action {
+  text-decoration: none;
+}
+
+.alert-failure {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--bad);
+}
+
+.alert-item {
+  padding: 10px 16px;
+}
+
+.alert-item + .alert-item {
+  border-top: 1px solid var(--border);
+}
+
+.alert-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.alert-name {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert-fix {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.alert-summary,
+.alert-place {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.alert-summary {
+  margin: 2px 0 4px;
+}
+
+.alert-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.alert-place .place-label {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.alert-head .badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.alert-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }

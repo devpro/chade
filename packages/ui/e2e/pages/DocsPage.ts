@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// The documentation: its pages, the one shown, and the headings of that one.
+// wraps the bundled Docs page, its page list and current section headings
 export class DocsPage extends AppPage {
   readonly pages: Locator
   readonly article: Locator
@@ -20,7 +20,7 @@ export class DocsPage extends AppPage {
     this.noteTitles = this.article.locator('blockquote strong')
   }
 
-  // Opens the address chade ui gives, going on to the documentation.
+  // opens the Docs page using the sign-in URL
   async signIn(url: string): Promise<void> {
     await this.page.goto(url.replace('#', '#docs?'))
     await expect(this.title).toBeVisible()
@@ -35,17 +35,17 @@ export class DocsPage extends AppPage {
     return this.article.getByRole('heading', { name: text, exact: true })
   }
 
-  // A link of the page shown, by its text.
+  // locates a link inside the current documentation page by label
   link(name: string, exact = false): Locator {
     return this.article.getByRole('link', { name, exact })
   }
 
-  // The code of a step of the first numbered list, by its index.
+  // locates the code block inside a numbered step by zero-based index
   stepCode(index: number): Locator {
     return this.article.locator('ol > li').nth(index).locator('pre')
   }
 
-  // The code of a cell of a table, by its whole text.
+  // locates an inline code cell inside a documentation table by exact text
   cellCode(text: string): Locator {
     return this.article.locator('td code', { hasText: new RegExp(`^${text.replaceAll('.', String.raw`\.`)}$`) })
   }

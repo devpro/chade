@@ -12,11 +12,11 @@ test('the inventory counts the repositories of each technology, with a link to t
   await expect(repositories.technology('Terraform')).toHaveText('Terraform')
   await repositories.shot(testInfo, 'repositories-technology')
   await expect(repositories.technology('Terraform')).toHaveAttribute('aria-pressed', 'true')
-  // The address follows the filter: another chip, a reload, a repository and back, then none.
+  // verifies the URL tracks technology filters across chip changes, reloads and repository navigation
   await repositories.expectAddress(/#system=wsl-ubuntu&technology=terraform$/)
   await repositories.technology('Docker').click()
   await repositories.expectAddress(/technology=terraform%2Cdocker$/)
-  // A filter is no step of the history: Back returns to the inventory, and Forward to the list as it was.
+  // verifies filter toggles do not add history entries so Back returns straight to Inventory
   await repositories.goBack()
   await expect(inventory.content).toBeVisible()
   await repositories.goForward()

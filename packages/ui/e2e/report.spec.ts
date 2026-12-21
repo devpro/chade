@@ -10,7 +10,7 @@ test('the top of the page opens the report, which says it measures, then shows w
   await expect(report.age).toHaveText('Measuring…')
   await report.expectMeasured()
   await expect(report.age).toHaveText('Read just now')
-  // The page is left and returned to without measuring again.
+  // verifies leaving and returning to Report keeps the measured values without re-measuring
   const measured = await report.card('Memory').measure('RAM').textContent()
   await report.back()
   await expect(repositories.names.first()).toBeVisible()
@@ -29,10 +29,10 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   await expect(disk.card).toHaveClass(/todo/)
   await expect(disk.measure('C:')).toContainText('615.8 GB used of 1.0 TB, 406.3 GB free')
   await expect(disk.measure('Ubuntu disk image')).toContainText('352.5 GB')
-  // A sentence of the advice is text, and only a command is drawn as one, each on its line.
+  // renders advice sentences as prose and indented commands as copyable command lines
   await expect(disk.advice).toHaveText(['Ubuntu uses 275.9 GB of an image of 352.5 GB on C:, so 76.6 GB come back once trimmed and compacted:', 'Then, from an administrator prompt on Windows:'])
   await expect(disk.commands).toHaveText(['sudo fstrim -av', 'wsl --shutdown', 'diskpart', /^select vdisk file=/, 'attach vdisk readonly', 'compact vdisk', 'detach vdisk', 'exit'])
-  // A command longer than its card goes on under itself, and the card never scrolls sideways.
+  // wraps long commands inside the card without horizontal overflow
   expect(await report.overflow(disk.card)).toBeLessThanOrEqual(0)
   await expect(disk.guide).toHaveAttribute('href', '#docs?name=cleanup&at=disk-image-compaction')
   await expect(report.card('Memory').measure('RAM')).toContainText('50.1 GB used of 68.1 GB')
@@ -48,10 +48,10 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   await expect(report.card('Docker').guide).toHaveAttribute('href', '#docs?name=cleanup&at=docker-data')
   const memory = report.card('Memory')
   await expect(memory.card).not.toHaveClass(/todo/)
-  // A short value sits where a size would, and a long one under its label.
+  // places short non-byte values inline and longer details below their label
   await expect(memory.sizes).toHaveText(['', '0 B used of 12.9 GB', '2.3 GB', '410.0 MB'])
   await expect(memory.bars).toHaveCount(2)
-  // A lone size has nothing to be drawn against.
+  // omits comparison bars when a section has only one byte measure
   await expect(report.card('Journal').bars).toHaveCount(0)
   await expect(memory.guide).toHaveCount(0)
   await expect(report.card('Repositories').labels).toHaveText(['3 repositories', '~/repos/chade', '~/repos/istarci', '~/repos/notes'])
@@ -80,7 +80,7 @@ test('Measure measures again, and Refresh reads the saved report without measuri
   await report.showSystem('wsl-ubuntu')
   const ram = report.card('Memory').measure('RAM')
   const reads = report.reads()
-  // A tab that comes back to the front reads the other pages again, and leaves the report as it was measured.
+  // keeps the report as measured when the tab regains focus while other pages refresh
   await report.comeBack()
   await report.refresh()
   await expect.poll(() => reads).toEqual(['saved'])

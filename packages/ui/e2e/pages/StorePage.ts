@@ -3,7 +3,7 @@ import { AppPage } from './AppPage.js'
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// The page of the store: the machine, a tile for each kind of thing it holds, and a view of each in place of the tiles.
+// wraps the Store page: machine tabs, summary tiles and detail views
 export class StorePage extends AppPage {
   readonly path: Locator
   readonly machines: Locator
@@ -56,7 +56,7 @@ export class StorePage extends AppPage {
     })
   }
 
-  // Opens the address chade ui gives, going on to the store.
+  // opens the Store page using the sign-in URL
   async signIn(url: string): Promise<void> {
     await this.page.goto(url.replace('#', '#store?'))
     await this.expectOpen()
@@ -89,7 +89,7 @@ export class StorePage extends AppPage {
     return this.tiles.filter({ has: this.page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
   }
 
-  // What the last snapshot changed of a tile, counted by kind.
+  // locates snapshot change badges on a summary tile
   deltas(label: string): Locator {
     return this.tile(label).locator('.delta')
   }
@@ -103,7 +103,7 @@ export class StorePage extends AppPage {
     return this.tabs.filter({ has: this.page.locator('span:first-child', { hasText: new RegExp(`^${escaped(name)}$`) }) })
   }
 
-  // The items of a section of the view, or its settings.
+  // locates items or settings inside a named detail section
   itemsOf(group: string): Locator {
     return this.body
       .locator('.detail-group')

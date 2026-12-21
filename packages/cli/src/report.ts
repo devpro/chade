@@ -13,7 +13,7 @@ import type { Windows } from './windows.js'
 
 export type { Measure, Report, Section }
 
-// The last report, saved beside the configuration, which the interface shows at once.
+// locates the saved report beside config.yml so the interface loads it immediately
 export function reportFile(configFile: string): string {
   return join(dirname(configFile), 'report.json')
 }
@@ -28,7 +28,7 @@ export async function readReport(file: string): Promise<Report | undefined> {
 
 const GB = 1e9
 
-// A size the cleanup is worth running for, below which a hint would be noise.
+// sets the minimum reclaimable size before emitting cleanup hints to avoid noise
 const WORTH = 5 * GB
 
 export async function report(config: Config | undefined, host: Host, scanned?: Scan): Promise<Report> {
@@ -52,10 +52,10 @@ async function windowsSections(config: Config | undefined, host: Host, system: S
   const distributions = parseLxss(lxss.stdout)
   return [
     await windowsDisk(windows, native ? undefined : await diskUsage('/'), native, distributions),
-    // A Windows without a distribution has no use for the settings of WSL.
+    // skips .wslconfig checks on Windows machines with no WSL distributions installed
     distributions.length > 0 ? await wslConfig(windows) : undefined,
     await windowsMemory(host, windows, native),
-    // On WSL, the Docker that answers is the one of the distribution.
+    // skips Windows Docker checks on WSL because Docker runs in the distribution there
     native ? await docker(host, native) : undefined,
     await windowsCaches(host, windows),
     await windowsAgentSessions(host, windows),
@@ -78,7 +78,7 @@ async function linuxSections(config: Config | undefined, host: Host, system: Sys
 
 // ── Parsing ────────────────────────────────────────────────────────────────
 
-// Docker writes sizes in powers of 1000 (kB, MB, GB) and journalctl in powers of 1024 (K, M, G).
+// parses size strings using base 1000 for Docker (kB, MB, GB) or base 1024 for journalctl (K, M, G)
 export function parseSize(text: string, base = 1000): number | undefined {
   const match = /^([\d.]+)\s*([kKMGTP]?)i?B?$/.exec(text.trim())
   if (!match) return undefined
@@ -155,7 +155,7 @@ export function parseDockerDisk(df: string, inspect: string): DockerDisk {
     volumes: (value.Volumes ?? []).map((row) => ({
       name: row.Name,
       anonymous: (row.Labels ?? '').split(',').includes('com.docker.volume.anonymous='),
-      // Docker writes N/A where it did not measure, and such a volume is left alone
+      // treats N/A link counts as in use so unmeasured volumes are never suggested for deletion
       links: Number.isNaN(Number(row.Links)) ? 1 : Number(row.Links),
       size: parseSize(row.Size) ?? 0,
     })),
@@ -169,7 +169,7 @@ export function parseDockerDisk(df: string, inspect: string): DockerDisk {
   }
 }
 
-// the build cache that holds layers of images too, so that freeing it waits for the images
+// computes build cache bytes shared with image layers, which only free after those images are removed
 export function sharedCache(disk: DockerDisk): number {
   return disk.cache.filter((entry) => entry.shared).reduce((total, entry) => total + entry.size, 0)
 }
@@ -185,20 +185,20 @@ export function dockerHints(disk: DockerDisk, now = Date.now()): string[] {
   }
   const old = (time: number): boolean => now - time > WEEK
   const unused = disk.images.filter((image) => image.containers === 0)
-  // a rebuild leaves the image it replaced untagged, and the filter of a week keeps every recent one
+  // skips untagged rebuild images from the 7-day filter so they are pruned at any age
   hint(total(unused.filter((image) => image.name === '<none>').map((image) => image.unique)), 'untagged images, left by rebuilds, are unused, and removed with', 'docker image prune -f')
   hint(
     total(unused.filter((image) => image.name !== '<none>' && old(image.created)).map((image) => image.unique)),
     'tagged images are unused and older than a week, and removed with',
     'docker image prune -a --filter until=168h -f',
   )
-  // the cache shared with images is freed only with them, and the recent cache speeds up the next build
+  // excludes cache shared with images and recent cache that speeds up rebuilds
   hint(
     total(disk.cache.filter((entry) => !entry.shared && !entry.inUse && old(entry.lastUsed)).map((entry) => entry.size)),
     'build cache is unused for a week, and removed with',
     'docker builder prune -a -f --filter until=168h',
   )
-  // no image prune removes an image that a stopped container still uses
+  // flags images held by stopped containers because docker image prune never removes them
   const running = new Set(disk.containers.filter((container) => container.running).map((container) => container.image))
   const stopped = disk.containers.filter((container) => !container.running && !running.has(container.image))
   const kept = new Set(stopped.map((container) => container.image))
@@ -209,7 +209,7 @@ export function dockerHints(disk: DockerDisk, now = Date.now()): string[] {
   )
   const free = disk.volumes.filter((volume) => volume.links === 0)
   hint(total(free.filter((volume) => volume.anonymous).map((volume) => volume.size)), 'anonymous volumes are unused, and removed with', 'docker volume prune -f')
-  // `docker volume prune -f` keeps a named volume, which may hold data still wanted, so each one is named
+  // lists unused named volumes explicitly because docker volume prune -f leaves them untouched
   const named = free.filter((volume) => !volume.anonymous)
   hint(
     total(named.map((volume) => volume.size)),
@@ -231,7 +231,7 @@ export function parseLxss(output: string): Distribution[] {
     if (line.startsWith('HKEY_')) current = {}
     const value = /^\s+(DistributionName|BasePath)\s+REG_\w+\s+(\S.*)$/.exec(line)
     if (value?.[1] === 'DistributionName') current.name = value[2].trim()
-    // A distribution moved or imported keeps its path in the \\?\ form of long Windows paths.
+    // strips the \\?\ long-path prefix stored on moved or imported WSL distributions
     if (value?.[1] === 'BasePath') current.basePath = value[2].trim().replace(/^\\\\\?\\/, '')
     if (current.name && current.basePath && !distributions.includes(current as Distribution)) distributions.push(current as Distribution)
   }
@@ -257,7 +257,7 @@ export function parseMeminfo(text: string): Record<string, number> {
   return values
 }
 
-// A timer line is NEXT LEFT LAST PASSED UNIT ACTIVATES, the dates holding spaces, and NEXT a dash when it is never scheduled.
+// extracts active systemd timer unit names, skipping unscheduled timers marked with a dash in NEXT
 export function scheduledTimers(output: string): string[] {
   return output
     .split('\n')
@@ -271,12 +271,12 @@ export interface Process {
   bytes: number
 }
 
-// A line of ps -eo rss=,comm= is the resident memory in kB, then the command.
+// parses ps -eo rss=,comm= lines (resident kB followed by command name)
 export function parsePs(output: string): Process[] {
   return [...output.matchAll(/^[ \t]*(\d+)[ \t]+(\S.*)$/gm)].map((match) => ({ name: match[2].trim(), bytes: Number(match[1]) * 1024 }))
 }
 
-// A line of tasklist /fo csv /nh is image, PID, session, session number and memory in kB, written with the digit grouping of the locale.
+// parses tasklist /fo csv /nh rows, stripping locale-dependent digit grouping from memory kB
 export function parseTasklist(output: string): Process[] {
   return [...output.matchAll(/^"([^"]+)","[^"]*","[^"]*","[^"]*","([^"]*)"/gm)]
     .filter((match) => /\d/.test(match[2]))
@@ -300,14 +300,14 @@ interface Usage {
   available: number
 }
 
-// The figures of df, which reads them the same way, and a drive letter works as well as a mount point.
+// reads filesystem totals matching df for either a mount point or a Windows drive letter
 export async function diskUsage(path: string): Promise<Usage | undefined> {
   const info = await statfs(path).catch(() => undefined)
   if (!info || info.blocks === 0) return undefined
   return { size: info.blocks * info.bsize, used: (info.blocks - info.bfree) * info.bsize, available: info.bavail * info.bsize }
 }
 
-// du exits with 1 for a single unreadable folder, while its total of the rest is still right.
+// accepts du exit code 1 when an unreadable subdirectory occurs because the reported total remains accurate
 export async function folderSize(host: Host, path: string): Promise<number | undefined> {
   if (!existsSync(path)) return undefined
   const result = await host.run('du', ['-sb', path], { timeoutMs: 600_000 })
@@ -315,7 +315,7 @@ export async function folderSize(host: Host, path: string): Promise<number | und
   return result.stdout.trim() !== '' && Number.isFinite(size) ? size : undefined
 }
 
-// The labels of the robocopy summary depend on the language of Windows, and their order does not: folders, files, then bytes.
+// extracts total bytes from the third robocopy summary row (folders, files, bytes) regardless of Windows locale
 export function parseRobocopy(output: string): number | undefined {
   const totals = output
     .split('\n')
@@ -324,8 +324,7 @@ export function parseRobocopy(output: string): number | undefined {
   return totals.length === 3 ? Number(totals[2][0]) : undefined
 }
 
-// Through /mnt/c, du takes minutes where robocopy takes seconds.
-// /L makes robocopy list the files without a copy, and /XJ keeps it out of the junctions.
+// measures Windows folders with robocopy /L /XJ because du over /mnt/c takes minutes and junctions loop or double-count
 async function windowsFolderSize(host: Host, windows: Windows, path: string): Promise<number | undefined> {
   if (!(await windowsFolderExists(windows, path))) return undefined
   const args = [path, 'NUL', '/L', '/E', '/XJ', '/NFL', '/NDL', '/NJH', '/NP', '/BYTES', '/R:0', '/W:0']
@@ -383,10 +382,10 @@ async function wslConfig(windows: Windows): Promise<Section> {
   return section
 }
 
-// Services that hold memory as long as they run, and that a development machine starts for a while and forgets.
+// lists memory-heavy background services developers often start and forget to stop
 const SERVICES = [{ process: 'kubelite', hint: 'MicroK8s is running, and stopping it frees its memory until it is started again:', command: 'sudo microk8s stop' }]
 
-// Total and free memory in kB, one on each line. Windows counts its standby cache as free, as MemAvailable does on Linux.
+// prints Windows total and free memory in kB (counting standby cache as free like Linux MemAvailable)
 const WINDOWS_MEMORY = 'Get-CimInstance Win32_OperatingSystem | ForEach-Object { $_.TotalVisibleMemorySize; $_.FreePhysicalMemory }'
 
 async function windowsRam(host: Host, windows: Windows, native: boolean): Promise<{ total: number; free: number } | undefined> {
@@ -433,7 +432,7 @@ async function linuxDisk(host: Host, root: Usage | undefined): Promise<Section> 
     const timers = await host.run('systemctl', ['list-timers', '--all', '--no-legend'])
     const trims = scheduledTimers(timers.stdout).filter((unit) => /trim|prune/.test(unit))
     section.measures.push({ label: 'scheduled trim or prune', detail: trims.length > 0 ? trims.join(', ') : 'none' })
-    // fstrim.timer is enabled on Ubuntu, and never scheduled under WSL.
+    // warns when no trim timer is scheduled because Ubuntu's fstrim.timer never runs under WSL
     if (trims.length === 0) section.hints.push('No timer trims the disk, so space freed in Linux never reaches C:, a weekly docker-prune.timer running fstrim -av gives it back.')
   }
   return section
@@ -464,10 +463,10 @@ async function docker(host: Host, native: boolean): Promise<Section | undefined>
     section.measures.push({ label: usage.type, bytes: usage.size, detail: `${formatBytes(usage.reclaimable)} reclaimable${sharing}, ${usage.active} of ${usage.total} in use` })
     onDisk += usage.size - (cache ? shared : 0)
   }
-  // `docker system df` counts the shared build cache in both the images and the cache
+  // avoids double-counting build cache shared with images in docker system df
   section.measures.push({ label: 'on disk', bytes: onDisk })
   if (disk) section.hints.push(...dockerHints(disk))
-  // Docker Desktop keeps the settings of its engine in the profile of the user.
+  // reads Docker Desktop daemon.json from the user profile on native Windows and /etc/docker on Linux
   const daemonFile = native ? join(host.home, '.docker', 'daemon.json') : '/etc/docker/daemon.json'
   const daemon = await readFile(daemonFile, 'utf8').catch(() => '{}')
   let cap: string | undefined
@@ -494,7 +493,7 @@ async function journal(host: Host): Promise<Section | undefined> {
   }
 }
 
-// Lines of snap list --all are Name Version Rev Tracking Publisher Notes, the notes saying disabled for a revision kept for a rollback.
+// extracts disabled snap revisions kept for rollback from snap list --all output
 export function disabledSnaps(output: string): { name: string; revision: string }[] {
   return output
     .split('\n')
@@ -520,9 +519,9 @@ async function snaps(host: Host): Promise<Section | undefined> {
 
 interface Cache {
   path: string
-  // The command that clears the cache, when one command does.
+  // holds the single command that clears this cache when one exists
   command?: string
-  // What clearing it costs, or what to clear when no command does.
+  // describes the cost of clearing or manual cleanup steps when no single command applies
   note?: string
 }
 
@@ -536,7 +535,7 @@ const CACHES: Cache[] = [
   { path: '~/.cache', note: 'its largest folders are each rebuilt by their tool' },
 ]
 
-// The same tools on Windows, which keep most of their caches under %LOCALAPPDATA%.
+// lists Windows tool caches mostly stored under %LOCALAPPDATA%
 const WINDOWS_CACHES: Cache[] = [
   { path: String.raw`%LOCALAPPDATA%\npm-cache`, command: 'npm cache clean --force' },
   { path: String.raw`%USERPROFILE%\.nuget\packages`, command: 'dotnet nuget locals all --clear' },
@@ -553,7 +552,7 @@ function cacheHints(cache: Cache, bytes: number, prompt = ''): string[] {
   return cache.command ? [hint, `  ${cache.command}`] : [hint]
 }
 
-// ~/.cache gathers the caches of every tool, and only its largest folders say which one to clear.
+// lists only the largest subdirectories under ~/.cache to pinpoint which tool cache to clear
 async function largestCaches(host: Host): Promise<Measure[]> {
   const cache = join(host.home, '.cache')
   const children: Measure[] = []
@@ -587,7 +586,7 @@ async function windowsCaches(host: Host, windows: Windows): Promise<Section> {
     const bytes = path && (await windowsFolderSize(host, windows, path))
     if (!bytes) continue
     section.measures.push({ label: cache.path, bytes })
-    // In a terminal of WSL, the same command clears the cache of Linux.
+    // specifies a Windows prompt because running the same command in WSL clears the Linux cache instead
     section.hints.push(...cacheHints(cache, bytes, ', cleared from a Windows prompt with'))
   }
   return section
@@ -617,7 +616,7 @@ async function countSessions(folder: string, before: number): Promise<Sessions> 
   return sessions
 }
 
-// Transcripts of Claude Code sessions, kept for cleanupPeriodDays, 30 by default.
+// reports Claude Code session transcripts retained for cleanupPeriodDays (30 by default)
 async function sessionsSection(folder: string, home: string, bytes: number | undefined): Promise<Section> {
   const { count, old, oldBytes } = await countSessions(folder, Date.now() - 30 * 24 * 3600 * 1000)
   const separator = home === '~' ? '/' : '\\'
@@ -649,7 +648,7 @@ async function repositories(config: Config | undefined, host: Host, system: Syst
   const sizes: Measure[] = []
   let found = false
   for (const root of config?.[system.kind]?.repos ?? []) {
-    // A folder that cannot be resolved stays out of the report, and the others are measured.
+    // skips unresolvable repository folders so remaining roots still appear in the report
     const resolved = await resolveRoot(system, root, host).catch(() => undefined)
     if (!resolved) continue
     found = true
@@ -671,7 +670,7 @@ async function repositories(config: Config | undefined, host: Host, system: Syst
   }
 }
 
-// A scan takes minutes, so the report reads the last one chade scan saved rather than scanning.
+// flags saved scans older than a week because report reads scan.json instead of running a multi-minute scan
 const SCAN_STALE_DAYS = 7
 const UNUSED_SHOWN = 3
 
@@ -696,7 +695,7 @@ export function security(scanned: Scan | undefined, now = Date.now()): Section {
   const unused = scanned.places.filter((place) => place.unused && (place.bytes ?? 0) > GB / 10).toSorted((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
   if (unused.length > 0) {
     section.hints.push(`${formatBytes(counts.unusedBytes)} of folders and images nothing uses, the largest removed with:`)
-    // Several places clear with the same command, given once.
+    // deduplicates removal commands shared by multiple unused places
     const commands = [...new Set(unused.map((place) => place.unused?.command ?? ''))]
     section.hints.push(...commands.slice(0, UNUSED_SHOWN).map((command) => `  ${command}`))
   }

@@ -4,16 +4,16 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-// A spec reaches the page only through the page objects of e2e/pages, so that a change of markup is a change in one place.
-// The tab is protected in the page objects, so TypeScript refuses a spec that reads it, and this test refuses the rest.
+// enforces that e2e specs interact only through e2e/pages page objects so markup changes stay in one place.
+// Page objects keep the Playwright tab protected against direct access, and this test blocks remaining bypasses.
 
 const folder = fileURLToPath(new URL('../e2e', import.meta.url))
 const specs = readdirSync(folder).filter((name) => name.endsWith('.spec.ts'))
 
-// fixtures of Playwright that give the browser itself, and not a page object
+// lists raw Playwright fixtures that bypass page objects
 const raw = new Set(['page', 'context', 'browser', 'request'])
 
-// calls that find an element or drive the browser, which only a page object makes
+// matches direct Playwright DOM or navigation calls forbidden inside specs
 const driving = /\.(locator|getBy[A-Z]\w*|evaluate\w*|\$\$?|boundingBox|goto|route|unroute|waitFor\w*|keyboard|mouse|page)\b/
 
 function offences(source: string): string[] {

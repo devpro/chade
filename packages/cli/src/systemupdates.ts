@@ -5,8 +5,7 @@ import { severityOf } from './osv.js'
 import type { Fetch } from './registries.js'
 
 // ─── Windows Update ────────────────────────────────────────────────────────
-// Windows Update knows which update applies to the machine, which the advisories alone cannot tell:
-// a product of Microsoft is named in them for each version of Windows, and an update replaces those before it.
+// queries Windows Update directly because raw advisories cannot tell which superseded updates still apply to this machine
 
 // lists the updates not installed, which Windows Update decides against its server, Microsoft or the one of the organization,
 // and needs no administrator, as it only reads
@@ -23,7 +22,7 @@ export const WINDOWS_UPDATE_SCRIPT = [
 export interface WindowsUpdate {
   title: string
   kb: string
-  // The level Microsoft gives the update, Critical, Important, Moderate or Low, absent for most cumulative updates.
+  // holds Microsoft's update severity (Critical, Important, Moderate, Low), often absent on cumulative updates
   severity?: string
   cves: string[]
   date: string
@@ -55,8 +54,7 @@ export function readWindowsUpdates(text: string): WindowsUpdate[] {
 }
 
 // ─── The advisories of Microsoft ───────────────────────────────────────────
-// Windows Update names no CVE for a cumulative update of Windows or of .NET Framework,
-// and the CVRF document of each month names the KBs that fix each CVE.
+// maps monthly MSRC CVRF documents to KBs because Windows Update omits CVEs on cumulative Windows and .NET updates
 
 export interface MsrcFix {
   cve: string
@@ -65,7 +63,7 @@ export interface MsrcFix {
   severity?: string
 }
 
-// The CVEs that each KB fixes, by the number of the KB.
+// maps each KB number to the CVE fixes it delivers
 export type MsrcIndex = Record<string, MsrcFix[]>
 
 interface CvrfVulnerability {
@@ -76,7 +74,7 @@ interface CvrfVulnerability {
   Remediations?: { Type?: number; Description?: { Value?: string }; ProductID?: string[] }[]
 }
 
-// The type of a remediation that is an update, and of a threat that is the level of Microsoft.
+// identifies CVRF Vendor Fix remediation and Microsoft Impact threat types
 const VENDOR_FIX = 2
 const SEVERITY = 3
 
@@ -127,14 +125,14 @@ export function cvrfMonths(dates: string[]): string[] {
 }
 
 export interface MsrcOptions {
-  // The folder the index of each month is kept in, beside the configuration.
+  // holds the cache folder for parsed monthly MSRC indexes beside config.yml
   folder: string
   offline: boolean
   fetch: Fetch
 }
 
 const CVRF = 'https://api.msrc.microsoft.com/cvrf/v3.0/cvrf'
-// A month of advisories is about 20 MB.
+// allows two minutes because each monthly MSRC CVRF file is roughly 20 MB
 const CVRF_TIMEOUT_MS = 120_000
 
 // downloads the advisories of a month and keeps their index, or says why it cannot
@@ -206,7 +204,7 @@ export interface AptUpgrade {
   name: string
   current: string
   candidate: string
-  // The pocket of the distribution that gives the update, such as noble-security.
+  // holds the apt security pocket name such as noble-security
   suite: string
 }
 
@@ -223,7 +221,7 @@ export function readAptUpgradable(text: string): AptUpgrade[] {
 }
 
 const DAY_MS = 24 * 3600 * 1000
-// apt reads its lists again each day when its timer runs, so older lists say that it does not.
+// flags apt package lists older than a week because the daily apt update timer normally refreshes them
 const STALE_DAYS = 7
 
 // gives no level, as apt does not tell it, and a security update of the distribution is installed whatever its level

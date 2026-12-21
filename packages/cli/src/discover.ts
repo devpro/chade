@@ -6,7 +6,7 @@ import type { Config } from './config.js'
 import { expandHome } from './paths.js'
 import type { Host, System } from './system.js'
 
-// Files a person creates or edits, which no package owns, so dpkg --verify never reports them.
+// lists user-managed config files that no package owns, which dpkg --verify never reports
 export const LINUX_CANDIDATES = [
   '/etc/wsl.conf',
   '/etc/docker/daemon.json',
@@ -37,7 +37,7 @@ export const WINDOWS_CANDIDATES = [
   String.raw`%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`,
 ]
 
-// Folders where people usually clone their repositories.
+// lists common parent directories where developers clone git repositories
 export const LINUX_REPOSITORY_FOLDERS = ['~/repos', '~/projects', '~/src', '~/source', '~/code', '~/git', '~/dev', '~/workspace', '~/work']
 
 export const WINDOWS_REPOSITORY_FOLDERS = [
@@ -61,7 +61,7 @@ export interface Discovery {
   repos: RepositoryFolder[]
 }
 
-// Lines of dpkg --verify are a status like "??5??????", a "c" for a configuration file, then the path, and the 5 says its checksum changed.
+// parses dpkg --verify output for modified conffiles marked with status 5 and type c
 export function changedConffiles(output: string): string[] {
   return output
     .split('\n')
@@ -107,7 +107,7 @@ async function discoverWindows(configured: string[], host: Host): Promise<string
   return found
 }
 
-// A folder counts when it holds a git repository where the web interface looks for them.
+// includes a candidate folder only when it contains at least one git repository at scanned depth
 async function discoverRepos(configured: string[], system: System, host: Host): Promise<RepositoryFolder[]> {
   const windows = system.kind === 'windows' ? host.windows : undefined
   if (system.kind === 'windows' && !windows) return []
@@ -130,7 +130,7 @@ function isCovered(path: string, taken: string[], separator: string): boolean {
   return taken.some((file) => path === file || path.startsWith(file.endsWith(separator) ? file : file + separator))
 }
 
-// A folder counts when it holds at least one file, since an empty one has nothing to snapshot.
+// checks that a candidate folder holds at least one readable file, skipping empty directories
 async function hasReadableFile(path: string): Promise<boolean> {
   try {
     await access(path, constants.R_OK)

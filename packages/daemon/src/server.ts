@@ -6,24 +6,24 @@ import { extname, join } from 'node:path'
 
 export interface ServerOptions {
   port: number
-  // Folder of the built web interface, served as it is.
+  // holds the built web interface directory served statically
   uiDir: string
-  // The routes of the API, each one answering a GET with what it returns, as JSON.
+  // maps GET API route names to JSON handlers
   api: Record<string, (query: URLSearchParams) => Promise<unknown>>
-  // The routes that change something, each one answering a POST of a JSON body.
+  // maps POST action route names to JSON handlers
   actions?: Record<string, (body: unknown) => Promise<unknown>>
 }
 
 export interface Server {
-  // Address of the web interface, without the token.
+  // holds the web interface base address without the token
   address: string
-  // Address that signs the browser in, the token in its fragment, which a browser never sends to a server nor to another site.
+  // holds the sign-in URL with the token in its fragment, which browsers never send to servers or other sites
   url: string
   token: string
   close: () => Promise<void>
 }
 
-// A request the server cannot answer as asked, with the status that says why.
+// carries an HTTP status code for rejected client requests
 export class RequestError extends Error {
   constructor(
     readonly status: number,
@@ -33,7 +33,7 @@ export class RequestError extends Error {
   }
 }
 
-// Other machines have no business with this server, so it listens on the loopback address only.
+// binds to loopback only so other machines cannot reach this local server
 const HOST = '127.0.0.1'
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -44,7 +44,7 @@ const CONTENT_TYPES: Record<string, string> = {
 }
 
 const HEADERS = {
-  // The interface is its own files and nothing else, so a script injected through a repository name or a commit subject has nowhere to run from.
+  // restricts execution to bundled self files so injected repository names or commit subjects cannot run scripts
   'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -63,7 +63,7 @@ function refuse(response: ServerResponse, status: number, error: string): void {
 const MAX_BODY = 1024 * 1024
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
-  // A form of another site can post text or form fields without asking, and never JSON.
+  // requires application/json so cross-site HTML forms cannot trigger actions
   if (!/^application\/json\b/i.test(request.headers['content-type'] ?? '')) throw new RequestError(415, 'the body of a request is JSON')
   const chunks: Buffer[] = []
   let size = 0
@@ -79,37 +79,37 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-// Digests have one length, which timingSafeEqual needs, and comparing them tells nothing about the token.
+// compares SHA-256 digests with timingSafeEqual to normalize length and avoid leaking token bytes
 function sameToken(given: string, token: string): boolean {
   const digest = (value: string) => createHash('sha256').update(value).digest()
   return timingSafeEqual(digest(given), digest(token))
 }
 
-// Only a route of its own, so a name such as constructor reaches nothing an object inherits.
+// checks own properties only so names like constructor never match inherited Object members
 function own<T>(routes: Record<string, T> | undefined, name: string): T | undefined {
   return routes && Object.hasOwn(routes, name) ? routes[name] : undefined
 }
 
-// A name that is a route of the other method is there, only not for this method.
+// distinguishes 405 Method Not Allowed from 404 when the route exists on the other HTTP method
 function missing(other: unknown, why: string): [number, string] {
   return other === undefined ? [404, 'no such route'] : [405, why]
 }
 
 export async function startServer(options: ServerOptions): Promise<Server> {
-  // The files are read once, by name, so no request can name a path outside of the folder.
+  // preloads static UI files into a map so no request can traverse outside uiDir
   const files = new Map<string, Buffer>()
   for (const name of await readdir(options.uiDir)) {
     if (CONTENT_TYPES[extname(name)]) files.set(`/${name}`, await readFile(join(options.uiDir, name)))
   }
   if (!files.has('/index.html')) throw new Error(`${options.uiDir} holds no index.html`)
-  // A token for each start, so one that leaked stops working when the server does.
+  // generates a fresh bearer token on each start so a leaked token expires when the server stops
   const token = randomBytes(32).toString('base64url')
   let hosts = new Set<string>()
 
   const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    // A web page of another site can make the browser resolve its own name to 127.0.0.1, and that request carries the name of that site as its host.
+    // blocks DNS rebinding by rejecting any Host header other than this loopback address
     if (!hosts.has(request.headers.host ?? '')) return refuse(response, 403, 'this host is not the one chade serves')
-    // The browser names the site a request comes from, and no other site has a request to send here.
+    // rejects cross-origin requests from other web pages
     const origin = request.headers.origin
     if (origin !== undefined && !hosts.has(origin.replace(/^http:\/\//, ''))) return refuse(response, 403, 'this request comes from another site')
     const url = new URL(request.url ?? '/', `http://${HOST}`)

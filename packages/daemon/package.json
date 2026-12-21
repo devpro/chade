@@ -7,6 +7,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "exports": {
     ".": "./src/index.ts",
+    "./alerts": "./src/alerts.ts",
     "./inventory": "./src/inventory.ts",
     "./disk": "./src/disk.ts",
     "./scan": "./src/scan.ts",
@@ -17,8 +18,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "tsx": "4.23.15",
+    "@types/node": "24.19.5",
+    "tsx": "4.23.16",
     "typescript": "6.0.3"
   }
 }

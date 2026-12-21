@@ -1,14 +1,14 @@
 export interface DiffLine {
   kind: 'context' | 'add' | 'del' | 'hunk' | 'note'
   text: string
-  // Line numbers in the file before and after, where the line exists.
+  // holds line numbers in the old and new files where the line exists
   before?: number
   after?: number
 }
 
 export interface DiffFile {
   path: string
-  // The earlier path of a renamed file.
+  // holds the earlier path of a renamed file
   from?: string
   status: 'added' | 'deleted' | 'renamed' | 'modified'
   binary: boolean
@@ -17,7 +17,7 @@ export interface DiffFile {
   lines: DiffLine[]
 }
 
-// The header of a file, up to its first hunk, says what became of it.
+// parses a file diff header before its first hunk to record renames and mode changes
 function readHeader(file: DiffFile, line: string): void {
   if (line.startsWith('new file mode')) file.status = 'added'
   else if (line.startsWith('deleted file mode')) file.status = 'deleted'
@@ -30,7 +30,7 @@ function readHeader(file: DiffFile, line: string): void {
   else if (line.startsWith('Binary files ') || line === 'GIT binary patch') file.binary = true
 }
 
-// A line of a hunk, numbered on the side or the sides it is on.
+// parses one hunk line and advances its old and new line counters
 function readHunkLine(file: DiffFile, line: string, at: { before: number; after: number }): void {
   if (line.startsWith('+')) {
     file.additions++
@@ -42,11 +42,11 @@ function readHunkLine(file: DiffFile, line: string, at: { before: number; after:
   else if (line.startsWith('\\')) file.lines.push({ kind: 'note', text: line.slice(2) })
 }
 
-// Reads a patch as git diff and git show write it, into its files and their lines.
+// parses unified patches from git diff and git show into files and numbered lines
 export function parseDiff(patch: string): DiffFile[] {
   const files: DiffFile[] = []
   let file: DiffFile | undefined
-  // The header of a file ends at its first hunk, and a line of content can start with --- or +++ as well.
+  // tracks whether parsing is inside a hunk, because content lines can also start with --- or +++
   let inHunk = false
   const at = { before: 0, after: 0 }
   for (const line of patch.split('\n')) {

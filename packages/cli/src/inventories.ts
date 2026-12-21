@@ -23,7 +23,7 @@ export interface Inventory {
   collect: (context: Context) => Promise<string>
 }
 
-// A tool that is not installed skips its inventory, where a tool that fails is a warning.
+// distinguishes a missing tool (skips inventory cleanly) from a failing tool (warns)
 export class Unavailable extends Error {}
 
 function output(result: Result, command: string): string {
@@ -73,7 +73,7 @@ const linux: Inventory[] = [
     file: 'crontab.txt',
     collect: async ({ run }) => {
       const result = await run('crontab', ['-l'])
-      // crontab exits with 1 and "no crontab for <user>" when the user has none, which is an empty inventory.
+      // treats exit code 1 with "no crontab" as an empty inventory rather than an error
       if (result.code === 1 && /no crontab/i.test(result.stderr)) return ''
       return output(result, 'crontab')
     },
@@ -105,7 +105,7 @@ const windows: Inventory[] = [
   {
     name: 'wsl-distros',
     file: 'wsl-distros.txt',
-    // wsl.exe writes UTF-16 whatever the console code page.
+    // decodes wsl.exe output as UTF-16LE because wsl.exe ignores the console code page
     collect: async ({ run }) => output(await run('wsl.exe', ['--list', '--quiet'], { encoding: 'utf16le' }), 'wsl.exe'),
   },
   {
@@ -122,7 +122,7 @@ const windows: Inventory[] = [
 
 export const INVENTORIES: Record<Kind, Inventory[]> = { linux, windows }
 
-// Runs whenever the configuration lists repository folders, so it is never a name to add to the inventories as well.
+// collects git remotes automatically whenever repos folders are configured, rather than via inventories list
 export function gitReposInventory(kind: Kind): Inventory {
   return { name: 'git-repos', file: 'git-repos.txt', collect: (context) => gitRepos(context, kind) }
 }
@@ -145,12 +145,12 @@ export function npmGlobal(json: string): string {
 }
 
 function gitConfig(result: Result, command: string): string {
-  // git config exits with 1 when the global file does not exist, which is an empty inventory.
+  // treats exit code 1 with empty output as an empty inventory when no global gitconfig exists
   if (result.code === 1 && result.stdout === '') return ''
   return output(result, command)
 }
 
-// Mounts and sockets come and go with snap refreshes and sessions, where services and timers are what someone enables.
+// keeps only services and timers, because mounts and sockets churn with snap refreshes and sessions
 export function systemdUnits(text: string): string {
   return text
     .split('\n')
@@ -160,8 +160,7 @@ export function systemdUnits(text: string): string {
     .join('\n')
 }
 
-// The tasks Windows ships live under \Microsoft\ and \SoftLanding\, the second ones made anew under new names,
-// and the next run time changes on every call, so only the names of the others are kept.
+// filters out built-in Windows task folders whose names and run times churn on every snapshot
 const WINDOWS_TASKS = ['\\Microsoft\\', '\\SoftLanding\\']
 
 export function scheduledTasks(csv: string): string {
@@ -177,7 +176,7 @@ interface WingetExport {
   Sources?: { SourceDetails?: { Name?: string }; Packages?: { PackageIdentifier?: string }[] }[]
 }
 
-// The export date and the package order change on every run, which would make every snapshot a change.
+// strips export timestamps and sorts packages so unchanged winget snapshots produce no diff
 export function normalizeWinget(json: string): string {
   const data = JSON.parse(json) as WingetExport
   delete data.CreationDate
@@ -192,7 +191,7 @@ async function winget(context: Context): Promise<string> {
   const windows = windowsOf(context)
   const temp = await windows.env('TEMP')
   if (!temp) throw new Error('the Windows TEMP variable is not defined')
-  // winget.exe is a Windows program, so the export file has to be on the Windows side, then read through its WSL path.
+  // writes winget export on the Windows side and reads it through its WSL path because winget.exe is a Windows binary
   const exportPath = String.raw`${temp}\chade-winget-${process.pid}.json`
   const result = await context.run('winget.exe', ['export', '--output', exportPath, '--accept-source-agreements', '--disable-interactivity'], {
     cwd: windows.cwd(),

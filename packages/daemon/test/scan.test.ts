@@ -65,7 +65,7 @@ test('a scan asked while one runs is that one', async () => {
     { version: '1.2.3', ...saved },
   ])
   assert.equal(runs, 1)
-  // The next one runs again.
+  // starts a fresh scan once the previous scan settles
   const third = actions.scan(undefined)
   finish(saved)
   await third
@@ -109,7 +109,7 @@ test('the report route gives the saved report, and measures again when asked fre
   assert.deepEqual(await api.report(new URLSearchParams()), { version: '1.2.3', machine: 'TEST-PC', scannedAt: '2026-11-22T06:00:00.000Z', sections: [] })
   assert.equal(measured, 0)
   assert.deepEqual(await api.report(new URLSearchParams('fresh=1')), { version: '1.2.3', machine: 'TEST-PC', scannedAt: 'measured 1', sections: [] })
-  // Without a saved report, the page still gets one, measured.
+  // measures a fresh report when none is saved yet
   const unsaved = createApi({ ...options(), report: async () => ({ machine: 'TEST-PC', date: 'measured', sections: [] }), savedReport: async () => undefined })
   assert.equal(((await unsaved.report(new URLSearchParams())) as { scannedAt: string }).scannedAt, 'measured')
 })

@@ -10,6 +10,30 @@ Its server runs in the background, on `http://127.0.0.1:7843`: the first `chade 
 
 The top of every page names the machine and links to the nine pages: Repositories, Store, Report, Disk, Security, Updates, Inventory, Logs and Docs.
 
+## Alerts
+
+A red count shows in the header of every page when something needs an action now, and nothing shows the rest of the time.
+A click opens the list.
+The name of a problem opens the tab of the [Security](#security) page it is on, filtered on its CVE, and All findings opens the page as it is.
+It gives each problem with its CVE, the version that fixes it, the places it lies in, those that run marked so, and the command when one is known.
+`chade alerts` gives the same in a terminal.
+
+Found in                                       | Raises an alert when the vulnerability is
+-----------------------------------------------|------------------------------------------------
+Node.js, or an update of Windows not installed | Critical, or used in attacks whatever its level
+A package of a repository or of the user       | Critical and used in attacks
+Any place                                      | A malicious package
+
+"Used in attacks" means that the [list of CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) names the CVE.
+The packages of an image and of a cache raise no alert, unless one is malicious, as most of them never run.
+The Security page lists every finding, whatever its level.
+
+Check again reads the machine again, which takes about a minute, and the count leaves once every problem is gone.
+Each check also reads again the packages that raise an alert, so an alert leaves once its fix is installed, without a new [scan](#security).
+An update of the lock file alone ends no alert, as the installed packages are what is read.
+A new problem in a package is found by the next scan.
+An alert stays when a scanner that found it is missing or fails, and the Security page says why.
+
 ## Open a repository
 
 `t` opens a search over the repositories of all the systems, from any page.
@@ -40,7 +64,7 @@ The configuration is read at each read of the repositories, so a folder that `ch
 
 The page the interface opens on.
 Each system of the machine is a tab, with the number of its repositories and of those with something to do.
-A tab lists the git repositories found under `repos`, a Windows repository being read by the git of Windows, on WSL as well.
+A tab lists the git repositories found under `repos`, and the git of Windows reads each Windows repository, on WSL as well.
 
 Column       | Content
 -------------|---------------------------------------------------------------------------------------------------------------------
@@ -139,6 +163,7 @@ A pull fast forwards when it can, and otherwise merges with a merge commit, what
 The pull of a branch that is not checked out touches neither the index nor the working tree, and is refused when the branch has commits its upstream does not.
 Before a branch is deleted, a line asks to confirm, and says how many of its commits are in no other branch, remote branch or tag, and are lost with it.
 A branch that was squash merged on the remote has such commits, as the squash made one commit of them, and its remote branch is gone.
+A renamed file is unstaged with both its paths, and staged with both until its rename is staged, as git then holds only the new one.
 Checking Amend fills an empty message with the one of the commit checked out, and with nothing staged only the message changes.
 A notice in a corner of the page says what runs, then what was done or what git answered, and a refusal stays until dismissed.
 One action runs at a time in a repository, and the page reads the repository again after each.
@@ -174,7 +199,7 @@ chade reads the port and the token of IstarCI from `~/.istarci/config.yml` at ea
 A browser never signed in to IstarCI asks for its token there, which `istarci ui` gives.
 A run of a workflow started by hand is not the run of its commit, and shows no mark.
 When IstarCI does not run, does not answer within a second, or does not watch the repository, no mark shows and nothing else changes.
-A repository is the same whether named from WSL or from Windows, `/mnt/c/Users/<user>/projects/<name>` being `C:\Users\<user>\projects\<name>`.
+A repository is the same whether named from WSL or from Windows: `/mnt/c/Users/<user>/projects/<name>` matches `C:\Users\<user>\projects\<name>`.
 IstarCI runs on Linux and WSL alone, so chade on Windows without WSL shows none of it.
 
 ## Store
@@ -248,6 +273,7 @@ Security shows the last scan `chade scan` saved, which [packages and images](sca
 Tab          | Content
 -------------|-----------------------------------------------------------------------------
 System       | The security updates the systems have not installed, Windows Update and apt
+Runtimes     | Each Node.js of the machine, as [packages and images](scan.md#runtimes) says
 Repositories | The folders installed in a repository, `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project
 Installed    | What is installed for the user, global packages, each Node.js of nvm, tools, and the .NET runtimes
 Caches       | The npx, NuGet and Terraform caches
@@ -271,7 +297,7 @@ Text filter | The places whose name, package or advisory holds the text, and in 
 
 The [report](#report) gives the largest places nothing uses, vulnerable or not.
 
-Scan runs a new scan behind the page, which takes minutes, and Refresh reads the one a terminal saved since.
+Scan runs a new scan behind the page, which takes minutes and first waits while the [machine is busy](scan.md#busy-machine), and Refresh reads the one a terminal saved since.
 The page removes nothing: the commands run in a terminal.
 
 ## Updates
@@ -310,14 +336,18 @@ The log is `activity.log`, beside the configuration, which keeps about the last 
 ## Daily runs
 
 While the server runs, it scans the disk, makes the inventory, measures the report and the disk once a day, so the pages open on what the day found.
-It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
+It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old,
+and catches up a day the server was stopped at its next start.
+The check of the [alerts](#alerts) runs every hour, and reads the updates of the systems every 6 hours, as the advisories of Microsoft are large.
+The daily scan waits while the [machine is busy](scan.md#busy-machine), an hour at most, and the inventory, the report and the disk come after it.
 A run asked from a page while the daily one goes is that same run.
 The steps of each run show on [Logs](#logs), and its start and its end go to `daemon.log`, beside the configuration.
 `chade config set daily false` stops them, from the next start of the server, as [configuration](configuration.md) says.
 
 ## Docs
 
-Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md) and the [contributor guide](../CONTRIBUTING.md).
+Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md)
+and the [contributor guide](../CONTRIBUTING.md).
 The pages are bundled with the interface, so they match the version installed and read without a network.
 Each block of code has a button that copies it.
 An image is not shown, as the interface loads nothing from another site.

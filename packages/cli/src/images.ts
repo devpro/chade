@@ -10,6 +10,7 @@ import { mergeFindings, packageKey } from './merge.js'
 import {
   OSV_FOUND,
   osvDatabase,
+  osvFilter,
   osvFoundNoPackage,
   osvImageArgs,
   osvImageListArgs,
@@ -28,13 +29,13 @@ import type { Scanner, Tool } from './tools.js'
 import { readTrivy, trivyDatabaseArgs, trivyImageArgs } from './trivy.js'
 
 export interface DockerImage {
-  // The full ID, sha256:…, which every name of the image shares.
+  // holds the full sha256 image ID shared across all tags of the image
   id: string
   names: string[]
   bytes: number
 }
 
-// A line of docker image ls --no-trunc --format json is one name of an image, so an image with two tags is two lines.
+// groups docker image ls lines by full ID because images with multiple tags emit one line per tag
 export function parseImages(output: string): DockerImage[] {
   const images = new Map<string, DockerImage>()
   for (const line of output.split('\n')) {
@@ -48,7 +49,7 @@ export function parseImages(output: string): DockerImage[] {
   return [...images.values()]
 }
 
-// The IDs of the images a container, running or stopped, was created from.
+// collects image IDs referenced by any running or stopped container
 async function usedImages(run: Run): Promise<Set<string> | undefined> {
   const containers = await run('docker', ['ps', '--all', '--quiet', '--no-trunc'])
   if (containers.code !== 0) return undefined
@@ -62,30 +63,30 @@ export interface ImageOptions {
   log?: Progress
   system: string
   offline: boolean
-  // The scanners of the system, each reading every image.
+  // lists scanners running against every image on this system
   tools: Tool[]
-  // The folder of the kept lists of packages, none kept without it.
+  // points to the image package list cache folder, disabling caching when absent
   lists?: string
-  // The images read at the same time, from the free memory when not given.
+  // overrides concurrent image scan count, otherwise derived from free memory
   parallel?: number
 }
 
 export interface ImageResult {
   places: Place[]
-  // Why the images could not be listed at all.
+  // explains why container images could not be listed at all
   skipped?: string
-  // What went wrong with a scanner for all the images, such as a database that could not be updated.
+  // records scanner-wide problems such as a failed database update
   problems: Map<Scanner, string>
 }
 
-// What one scanner finds in one image.
+// holds findings and notes collected by one scanner for one image
 interface Read {
   findings: Finding[]
   notes: string[]
   packages: string[]
 }
 
-// One image with what each scanner read of it, or why it could not.
+// tracks one image and every scanner's result or failure for it
 interface Job {
   image: DockerImage
   place: Place
@@ -97,15 +98,15 @@ interface Work {
   run: Run
   options: ImageOptions
   jobs: Job[]
-  // Shared by the scanners, so the memory holds for all of them together.
+  // shares one concurrency limiter across scanners so combined memory stays within budget
   limit: <T>(read: () => Promise<T>) => Promise<T>
   problems: Map<Scanner, string>
-  // The one folder of the temporary files of the scan and of its scanners, by its name in the folder of each tool.
+  // holds the scan's dedicated temp folder so aborted runs leave no scattered exports
   folder: string
 }
 
 const IMAGE_TIMEOUT_MS = 20 * 60_000
-// osv-scanner alone takes up to 0.7 GB to load the databases that are not those of Ubuntu, and grype 0.7 GB for an image of 2 GB.
+// budgets 2 GB per concurrent image scan because osv-scanner and grype each use ~0.7 GB per large image
 const MEMORY_PER_IMAGE = 2 * 1024 ** 3
 const MAX_PARALLEL = 4
 
@@ -116,7 +117,7 @@ export function parallelImages(freeBytes: number): number {
 const FOLDER_PREFIX = 'chade-images-'
 const DAY_MS = 24 * 3600 * 1000
 
-// A scan that was killed could not delete its folder, which can hold gigabytes of images.
+// cleans up temp folders left by killed scans, which can otherwise hold gigabytes of exported images
 async function dropAbandoned(parent: string): Promise<void> {
   for (const name of await readdir(parent).catch(() => [])) {
     if (!name.startsWith(FOLDER_PREFIX)) continue
@@ -125,15 +126,14 @@ async function dropAbandoned(parent: string): Promise<void> {
   }
 }
 
-// A scanner that is stopped by its time limit leaves the image it exported, so its temporary files go to the folder of the scan.
-// The variables of WSL do not go to a tool of Windows.
+// directs scanner temp exports into the scan folder so timed-out runs clean up cleanly, skipping WSL vars for Windows tools
 function environment(work: Work, tool: Tool, more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return tool.cwd ? more : { ...more, TMPDIR: join(tool.temp.system, work.folder) }
 }
 
 const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
-// Runs at most a number of works at the same time, in the order they come.
+// bounds concurrent tasks to size in FIFO order
 function limiter(size: number): <T>(work: () => Promise<T>) => Promise<T> {
   const waiting: (() => void)[] = []
   let running = 0
@@ -144,7 +144,7 @@ function limiter(size: number): <T>(work: () => Promise<T>) => Promise<T> {
       return await work()
     } finally {
       const next = waiting.shift()
-      // The next work takes the place of this one.
+      // hands the freed slot to the next queued task
       if (next) next()
       else running--
     }
@@ -155,23 +155,23 @@ async function all(work: Work, jobs: Job[], read: (job: Job) => Promise<void>): 
   await Promise.all(jobs.map((job) => work.limit(() => read(job))))
 }
 
-// Reads one image with one scanner, with its time in the log.
+// runs one scanner against one image while logging elapsed time and isolating per-image errors
 async function timed(work: Work, tool: Tool, job: Job, what: string, read: () => Promise<Read | string>): Promise<Read | string> {
   const start = Date.now()
-  const result = await read()
+  // records a single-image failure on that place so the remaining images still scan
+  const result = await read().catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
   const outcome = typeof result === 'string' ? `failed, ${result}` : 'done'
   work.options.log?.(`${job.step}: ${job.place.label}: ${tool.name} ${what}${outcome}, ${seconds(start)}`)
   return result
 }
 
 async function readWithTrivy(work: Work, tool: Tool): Promise<void> {
-  // A database that cannot be updated still reads, as it was.
+  // proceeds with the cached database if updating fails, reporting the stale DB problem
   if (!work.options.offline) {
     const update = await work.run(tool.command, trivyDatabaseArgs(), { cwd: tool.cwd, timeoutMs: 90_000 })
     if (update.code !== 0) notUpdated(work, tool, update)
   }
-  // trivy locks its cache of layers, so it reads one image after the other.
-  // With this cache, it reads only the layers that it does not know, and matches all the packages each time.
+  // runs trivy sequentially because it locks its layer cache, reusing known layers while re-matching all packages
   for (const job of work.jobs) {
     const result = await timed(work, tool, job, '', async () => {
       const read = await work.run(tool.command, trivyImageArgs(job.image.id, work.options.offline), { cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
@@ -188,7 +188,7 @@ async function readWithGrype(work: Work, tool: Tool): Promise<void> {
   }
   await all(work, work.jobs, async (job) => {
     const result = await timed(work, tool, job, '', async () => {
-      // The database is updated once, and not again by each image.
+      // disables per-image DB updates because grype already updated its database once up front
       const read = await work.run(tool.command, grypeImageArgs(job.image.id), { cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool, GRYPE_OFFLINE) })
       return read.code === 0 ? { findings: readGrype(read.stdout).map((match) => match.finding), notes: [], packages: [] } : lastLine(read.stderr || read.stdout)
     })
@@ -196,7 +196,7 @@ async function readWithGrype(work: Work, tool: Tool): Promise<void> {
   })
 }
 
-// An old database misses the newest CVEs, so the scan says it.
+// records a database update failure so the user knows results may miss recent CVEs
 function notUpdated(work: Work, tool: Tool, result: Result): void {
   const reason = lastLine(result.stderr || result.stdout) || `exited with ${result.code}`
   const problem = `its database was not updated: ${reason}`
@@ -206,7 +206,7 @@ function notUpdated(work: Work, tool: Tool, result: Result): void {
 
 // ─── osv-scanner ───────────────────────────────────────────────────────────
 
-// osv-scanner exports an image by its name through docker itself, and one without a name is exported here.
+// passes tagged images to osv-scanner by name and exports untagged images to a temp tarball
 async function withSource<T>(work: Work, tool: Tool, image: DockerImage, read: (source: string, archive: boolean) => Promise<T>): Promise<T | string> {
   if (image.names.length > 0) return read(image.names[0], false)
   const archive = join(tool.temp.local, work.folder, `${image.id.replace(/^sha256:/, '')}.tar`)
@@ -220,10 +220,10 @@ async function withSource<T>(work: Work, tool: Tool, image: DockerImage, read: (
 
 const RENAMED = 'its name is now that of another image'
 
-// The packages of an image, without their match.
+// holds packages extracted from one image prior to advisory matching
 interface Listing {
   packages: OsvListed[]
-  // A file that could not be read may be read the next time, so the list is not kept.
+  // skips caching when extraction had partial errors so the next scan retries those files
   complete: boolean
 }
 
@@ -231,11 +231,11 @@ async function listPackages(work: Work, tool: Tool, image: DockerImage): Promise
   return withSource(work, tool, image, async (source, archive) => {
     const read = await work.run(tool.command, osvImageListArgs(source, archive), { cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
     const empty = osvFoundNoPackage(read.code, read.stderr)
-    // A file that a reader of osv-scanner cannot read gives an error, and the packages of the others are still right.
+    // accepts partial extraction output because osv-scanner still reports valid packages from readable layers
     const partial = !empty && read.code !== 0 && read.stderr.includes('Error during extraction') && read.stdout.trim() !== ''
     if (read.code !== 0 && !partial && !empty) return lastLine(read.stderr || read.stdout)
     if (!archive) {
-      // A name can move to another image during the scan, and its packages must not be kept under this ID.
+      // re-checks the tag's image ID so a concurrently retagged image is never cached under the old ID
       const named = await work.run('docker', ['image', 'inspect', '--format', '{{.Id}}', source])
       if (named.stdout.trim() !== image.id) return RENAMED
     }
@@ -243,10 +243,10 @@ async function listPackages(work: Work, tool: Tool, image: DockerImage): Promise
   })
 }
 
-// An image read and matched by the same call, as a list would lose findings.
+// runs osv-scanner end-to-end on one image when cached list matching would lose findings
 async function readInFull(work: Work, tool: Tool, image: DockerImage, update: boolean): Promise<Read | string> {
   return withSource(work, tool, image, async (source, archive) => {
-    const read = await work.run(tool.command, osvImageArgs(source, archive, !update), { cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
+    const read = await work.run(tool.command, osvImageArgs(source, archive, !update), { filter: osvFilter(), cwd: tool.cwd, timeoutMs: IMAGE_TIMEOUT_MS, env: environment(work, tool) })
     if (osvFoundNoPackage(read.code, read.stderr)) return { findings: [], notes: [], packages: [] }
     const problem = problemOf(read)
     if (problem !== undefined) return problem
@@ -256,18 +256,18 @@ async function readInFull(work: Work, tool: Tool, image: DockerImage, update: bo
 }
 
 interface Matched {
-  // The findings of each package, by its key.
+  // maps package keys to matched findings
   findings: Map<string, Finding[]>
-  // Why an ecosystem was not matched, by the name of its database.
+  // maps database names to error messages when an ecosystem could not be matched
   missing: Map<string, string>
   updated: Set<string>
 }
 
-// Matches the packages of one database by one call, so the database is updated and loaded once.
+// matches all packages of one ecosystem in a single osv-scanner call so its database loads once
 async function matchDatabase(work: Work, tool: Tool, name: string, packages: OsvListed[], matched: Matched): Promise<void> {
   const file = join(work.folder, `${name.replaceAll(/\W/g, '-')}.cdx.json`)
   const path = (tool.cwd ? win32 : posix).join(tool.temp.system, file)
-  const match = (update: boolean): Promise<Result> => work.run(tool.command, osvListArgs(path, update), { cwd: tool.cwd, timeoutMs: 2 * IMAGE_TIMEOUT_MS })
+  const match = (update: boolean): Promise<Result> => work.run(tool.command, osvListArgs(path, update), { filter: osvFilter(), cwd: tool.cwd, timeoutMs: 2 * IMAGE_TIMEOUT_MS })
   try {
     await writeFile(join(tool.temp.local, file), osvList(packages))
     let updated = !work.options.offline
@@ -276,7 +276,7 @@ async function matchDatabase(work: Work, tool: Tool, name: string, packages: Osv
       const failure = result
       updated = false
       result = await match(false)
-      // Without a network, the database on the machine still matches.
+      // falls back to the local cached database when offline and flags the stale DB if matching succeeds
       if (problemOf(result) === undefined) notUpdated(work, tool, failure)
     }
     const problem = problemOf(result)
@@ -291,7 +291,7 @@ async function matchDatabase(work: Work, tool: Tool, name: string, packages: Osv
   }
 }
 
-// osv-scanner exits with the code of a found vulnerability even when a database is missing.
+// inspects stderr for missing databases because osv-scanner exits with vulnerability code even on DB errors
 function problemOf(result: Result): string | undefined {
   const missing = osvMissing(result.stderr)
   if (missing.length > 0) return `no database for ${missing.join(', ')}`
@@ -299,10 +299,10 @@ function problemOf(result: Result): string | undefined {
   return lastLine(result.stderr || result.stdout) || `exited with ${result.code}`
 }
 
-// The packages of no ecosystem have no finding from an image either.
+// skips packages with an empty ecosystem because osv-scanner reports no findings for them
 const matchable = (pkg: OsvListed): boolean => pkg.ecosystem !== ''
 
-// The packages of the images by the name of their database, each one once.
+// deduplicates packages across all images grouped by OSV database name
 function byDatabase(lists: OsvListed[][]): Map<string, OsvListed[]> {
   const unique = new Map<string, OsvListed>()
   for (const list of lists) for (const pkg of list) if (matchable(pkg)) unique.set(osvKey(pkg), pkg)
@@ -340,7 +340,7 @@ async function readWithOsv(work: Work, tool: Tool): Promise<void> {
   await readAllInFull(work, tool, inFull, lists, matched.updated)
 }
 
-// The result of an image from the match of all of them, or undefined when a package did not come back as the image names it.
+// reconstructs one image's findings from shared database matches, returning undefined if any ecosystem mismatched
 function fromMatches(packages: OsvListed[], matched: Matched): Read | string | undefined {
   const read: Read = { findings: [], notes: [], packages: [] }
   for (const pkg of packages.filter(matchable)) {
@@ -348,15 +348,14 @@ function fromMatches(packages: OsvListed[], matched: Matched): Read | string | u
     if (missing) return missing
     const findings = matched.findings.get(osvKey(pkg))
     if (!findings) return undefined
-    // The ecosystem as the image names it.
+    // restores the image-specific ecosystem name on each matched finding
     read.findings.push(...findings.map((finding) => ({ ...finding, ecosystem: pkg.ecosystem })))
     if (findings.length > 0) read.packages.push(packageKey(pkg.purl, pkg.ecosystem, pkg.name, pkg.version))
   }
   return read
 }
 
-// The images that a list cannot replace.
-// Those that update a database are read one after the other, so that two of them do not write one file.
+// scans images that require full osv-scanner runs, serializing DB updates so concurrent runs never corrupt the same file
 async function readAllInFull(work: Work, tool: Tool, jobs: Job[], lists: Map<Job, OsvListed[]>, updated: Set<string>): Promise<void> {
   const later: Job[] = []
   const namesOf = (job: Job): string[] | undefined => lists.get(job)?.filter(matchable).map((pkg) => osvDatabase(pkg.ecosystem))
@@ -369,7 +368,7 @@ async function readAllInFull(work: Work, tool: Tool, jobs: Job[], lists: Map<Job
     }
     const result = await work.limit(() => read(job, true))
     if (typeof result === 'string') {
-      // Without a network, the databases on the machine still match.
+      // retries offline with existing local databases when online update fails
       const again = await work.limit(() => read(job, false))
       if (typeof again !== 'string') work.problems.set(tool.name, `its databases were not updated: ${result}`)
       job.reads.set(tool.name, again)
@@ -381,14 +380,13 @@ async function readAllInFull(work: Work, tool: Tool, jobs: Job[], lists: Map<Job
   const keep = async (job: Job): Promise<void> => {
     job.reads.set(tool.name, await read(job, false))
   }
-  // The database of Ubuntu takes more than 2 GB for each image, and an image without a list may need it.
+  // runs Ubuntu-backed or uncached images sequentially because the Ubuntu DB uses over 2 GB per process
   const heavy = later.filter((job) => namesOf(job)?.includes('Ubuntu') ?? true)
   await all(work, later.filter((job) => !heavy.includes(job)), keep)
   for (const job of heavy) await work.limit(() => keep(job))
 }
 
-// The packages of each image, from the kept list or from the image.
-// An image without a list here is read in full.
+// loads cached package lists or extracts fresh ones, leaving images needing full scans out of the map
 async function imageLists(work: Work, tool: Tool): Promise<Map<Job, OsvListed[]>> {
   const found = new Map<Job, OsvListed[]>()
   await all(work, work.jobs, async (job) => {
@@ -443,12 +441,12 @@ async function readJobs(work: Work, size: number): Promise<void> {
   const { tools, log } = work.options
   log?.(`reading ${work.jobs.length} image(s), ${size} at a time`)
   const readers: Record<Scanner, (work: Work, tool: Tool) => Promise<void>> = { 'osv-scanner': readWithOsv, trivy: readWithTrivy, grype: readWithGrype }
-  // The match of the packages of Ubuntu takes more than 2 GB, so the scanners run together only with the most free memory.
+  // runs scanners concurrently only at maximum memory budget because matching Ubuntu packages uses over 2 GB
   if (size === MAX_PARALLEL) await Promise.all(tools.map((tool) => readers[tool.name](work, tool)))
   else for (const tool of tools) await readers[tool.name](work, tool)
 }
 
-// Puts what the scanners read in the place of the image, in the order of the scanners and not in that of their ends.
+// merges scanner results onto the image place in deterministic scanner order rather than completion order
 function fill(job: Job, tools: Tool[]): void {
   const { place } = job
   const findings: Finding[] = []
@@ -471,7 +469,7 @@ function fill(job: Job, tools: Tool[]): void {
 function imagePlace(image: DockerImage, system: string, used: Set<string> | undefined): Place {
   const short = image.id.replace(/^sha256:/, '').slice(0, 12)
   const place: Place = { system, kind: 'image', label: image.names.join(', ') || `<none> ${short}`, path: image.id, bytes: image.bytes, packages: 0, findings: [], notes: [], tools: [] }
-  // Removing by name leaves an image other names still hold, and an image without a name goes by its ID.
+  // removes unused images by tag so shared IDs stay intact, falling back to ID for untagged images
   if (used && !used.has(image.id)) {
     place.unused = { reason: 'no container uses it', command: `docker image rm ${image.names.length > 0 ? image.names.join(' ') : short}` }
   }

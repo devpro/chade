@@ -1,6 +1,6 @@
-// Fails when the local Sonar analysis of the commit checked out has an open finding, old or new.
-// The quality gate reads only the new code, and a change can cause a finding on a line it does not touch.
-// The report is JSON, which node reads without an extra tool and without the quoting of a shell.
+// fails when the local Sonar analysis of the commit checked out has an open finding, old or new.
+// The quality gate checks only new code, so a change can trigger a finding on an untouched line.
+// Reads the JSON report directly in Node.js without extra tools or shell quoting.
 //
 // Usage: istarci quality --json | node scripts/check_sonar_findings.mjs
 import { readFileSync } from 'node:fs'

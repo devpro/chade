@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// One folder or image the scan read, opened on its packages.
+// wraps one expandable scan place card on the Security page
 export class ScanPlace {
   readonly label: Locator
   readonly meta: Locator
@@ -23,24 +23,24 @@ export class ScanPlace {
     this.packages = place.locator('.findings tbody tr')
     this.names = this.packages.locator('.package')
     this.fixes = this.packages.locator('.fix')
-    // The scanners that found a package, named only when some missed it.
+    // locates partial-detection scanner badges shown when another scanner missed the finding
     this.tools = this.packages.locator('.tools')
     this.clean = place.locator('.clean')
     this.command = this.clean.locator('code')
     this.copied = this.clean.getByRole('button', { name: 'Copied' })
   }
 
-  // The advisories of a package, by the index of its row.
+  // locates advisory links for a package row by zero-based index
   advisories(index: number): Locator {
     return this.packages.nth(index).locator('.advisory-line')
   }
 
-  // The link of an advisory to its page, by its name.
+  // locates a specific advisory link by identifier
   advisory(name: string): Locator {
     return this.packages.getByRole('link', { name })
   }
 
-  // The button that copies the command that removes the place.
+  // locates the copy button for the place removal command
   copy(command: string): Locator {
     return this.clean.getByRole('button', { name: `Copy ${command}` })
   }
@@ -51,7 +51,7 @@ export class ScanPlace {
   }
 }
 
-// The page of the scan: vulnerable and malicious packages on the disk, a tab for each kind of place.
+// wraps the Security page grouping scan findings by place kind
 export class SecurityPage extends AppPage {
   readonly state: Locator
   readonly alert: Locator

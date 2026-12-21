@@ -39,9 +39,9 @@ export interface InventoryOptions {
   log?: (line: string) => void
 }
 
-// A lock file can be large. A larger file is not one that a person or a tool keeps by hand.
+// caps manifest size at 20 MB to skip generated blobs while still covering large lock files
 const MAX_FILE = 20 * 1024 * 1024
-// A registry answers several questions at once, and npm starts a process for each one.
+// limits concurrent registry lookups because npm spawns a child process per query
 const CONCURRENCY = 6
 
 export function inventoryFile(configFile: string): string {
@@ -67,7 +67,7 @@ interface Job {
   declared: Declared
 }
 
-// A link can lead out of the repository, so only a file itself is read.
+// reads regular files only so symlinks inside a repository cannot escape to external files
 function reader(folder: string): ReadText {
   return async (file) => {
     const path = join(folder, file)
@@ -79,8 +79,7 @@ function reader(folder: string): ReadText {
 
 const trimmed = (address: string): string => address.replace(/\/$/, '')
 
-// A repository can give its own registry. Its private names must not go to another registry.
-// Thus, chade asks for them only when the user has the same setting.
+// refuses querying npm packages whose repository .npmrc sets a registry absent from user settings, keeping private names local
 async function npmRefused(tracked: string[], read: ReadText, registries: Registries): Promise<(name: string) => boolean> {
   const other = new Set<string>()
   for (const file of tracked.filter((one) => /(?:^|\/)\.npmrc$/.test(one))) {
@@ -92,7 +91,7 @@ async function npmRefused(tracked: string[], read: ReadText, registries: Registr
   return (name) => other.has(name.startsWith('@') ? `${name.split('/')[0]}:registry` : 'registry')
 }
 
-// The dependencies of a repository that chade can ask for.
+// collects queryable dependency lookup jobs for one repository
 async function repositoryJobs(root: Root, relative: string[], host: Host, registries: Registries, problems: Problem[]): Promise<Job[]> {
   const path = repositoryPath(root, relative)
   const name = relative.length > 0 ? relative.join('/') : path
@@ -113,7 +112,7 @@ async function repositoryJobs(root: Root, relative: string[], host: Host, regist
   return kept.map((one) => ({ root, path, name, declared: one }))
 }
 
-// The digests of an image of the machine, absent when Docker does not hold it.
+// reads local Docker RepoDigests for an image, returning undefined when absent locally
 async function localDigests(host: Host, reference: string): Promise<string[] | undefined> {
   const result = await host.run('docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', reference], { timeoutMs: 30_000 })
   if (result.code !== 0) return undefined
@@ -134,7 +133,7 @@ async function readImage(job: Job, host: Host, registries: Registries, dependenc
     return true
   }
   dependency.latest = image.tag
-  // The same tag can have a new image, which most often has the security fixes of its system.
+  // compares registry digest against the local image when unpinned to catch rebuilt tags carrying security fixes
   const held = image.digest ? [image.digest] : await localDigests(host, job.declared.name)
   if (!held || held.length === 0) return true
   const digest = await registries.imageDigest(image)
@@ -151,7 +150,7 @@ async function readPackage(job: Job, registries: Registries, dependency: Depende
   if (kind === 'image') return
   const latest = await ask[kind]()
   if (!VERSION.test(latest.version)) throw new Error('the registry gave no version')
-  // Without a lock file, an install takes each version that the range accepts.
+  // skips reporting an update when no lock file exists and the declared range already accepts the newest version
   if (!isNewer(latest.version, current) || (range !== undefined && accepts(range, latest.version))) {
     dependency.latest = current
     return
@@ -163,10 +162,10 @@ async function readPackage(job: Job, registries: Registries, dependency: Depende
   if (text !== undefined) dependency.replace = text
 }
 
-// The ecosystem that the scanners give to each kind.
+// maps dependency kinds to the ecosystem names used by security scanners
 const ECOSYSTEMS: Partial<Record<Dependency['kind'], string>> = { npm: 'npm', nuget: 'nuget' }
 
-// The vulnerabilities that the scan found in the repository and that the newest version fixes.
+// counts vulnerabilities from the last scan in this repository fixed by the newest version
 function fixesOf(dependency: Dependency, scan: Scan | undefined): number {
   const ecosystem = ECOSYSTEMS[dependency.kind]
   const { latest } = dependency
@@ -223,7 +222,7 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
   }
 }
 
-// The dependencies of each repository that the configuration does not leave out.
+// collects dependency lookup jobs across all configured repositories not skipped
 async function allJobs(config: Config, host: Host, registries: Registries, problems: Problem[]): Promise<Job[]> {
   const skipped = (config.inventory?.skip ?? []).map((path) => trimmed(expandHome(path, host.home)))
   const isSkipped = (path: string, separator: string): boolean => skipped.some((one) => path === one || path.startsWith(one + separator))
@@ -251,7 +250,7 @@ export async function inventory(config: Config | undefined, host: Host, options:
   })
   result.dependencies.push(...read.flatMap(({ dependency }) => dependency ?? []))
   result.problems.push(...read.flatMap(({ problem }) => problem ?? []))
-  // Without a network, the last inventory saved stays.
+  // fails when every registry lookup failed so the previously saved inventory stays intact offline
   if (jobs.length > 0 && result.dependencies.every((dependency) => dependency.latest === undefined)) throw new Error(`no registry answered: ${result.problems.at(-1)?.reason ?? 'no version was given'}`)
   return result
 }

@@ -5,7 +5,7 @@ import type { Run } from '../src/exec.js'
 import { repositoryRoots } from '../src/roots.js'
 import { detectHost } from '../src/system.js'
 
-// Answers the way a Windows host does: its variables through cmd.exe, and its paths through wslpath.
+// mocks Windows cmd.exe variable expansion and wslpath translation for root resolution tests
 const fakeRun: Run = async (command, args) => {
   const variables: Record<string, string> = { '%COMPUTERNAME%': 'DESKTOP-TEST', '%USERPROFILE%': 'C:\\Users\\me' }
   if (command === 'cmd.exe' && args[2] === 'echo') return { code: 0, stdout: `${variables[args[3]] ?? args[3]}\r\n`, stderr: '' }
@@ -37,7 +37,7 @@ test('on Windows, a folder is read as it is, by git, and the Linux section is le
 
 test('on Linux, the Windows section is left out', async () => {
   const host = await detectHost({ platform: 'linux', env: { HOME: '/home/me' }, run: fakeRun })
-  // A WSL kernel makes any run a WSL one, whatever the environment says.
+  // skips assertion on WSL hosts because the WSL kernel always includes both systems
   if (host.systems.length > 1) return
   assert.deepEqual(
     (await repositoryRoots(config, host)).map((root) => root.folder),

@@ -14,7 +14,7 @@ test('the packages with a newer version show at once, those that fix a vulnerabi
   await updates.shot(testInfo, 'updates-packages')
   await updates.chip('major').click()
   await expect(updates.names).toHaveText(['typescript'])
-  // The address keeps the filter, so a reload shows the same.
+  // persists the active filter in the URL so reloading preserves it
   await updates.expectAddress(/tab=packages&change=major$/)
   await updates.reload()
   await expect(updates.names).toHaveText(['typescript'])

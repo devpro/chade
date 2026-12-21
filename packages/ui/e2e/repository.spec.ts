@@ -8,13 +8,13 @@ test('the name of a repository opens its page, and the link back returns to the 
   await history.expectOpen('history')
   await expect(history.path).toHaveText(/wsl-ubuntu.history$/)
   await history.expectTitle('history · Chade')
-  // The remote is on GitHub, so its page opens at the branch checked out, in a tab of its own.
+  // links the GitHub remote to the checked-out branch in a new browser tab
   await expect(history.web).toHaveAttribute('href', 'https://github.com/chade-e2e/history/tree/main')
   await expect(history.web).toHaveAttribute('target', '_blank')
   await history.back()
   await expect(repositories.tab('wsl-ubuntu')).toHaveAttribute('aria-selected', 'true')
   await expect(repositories.names).toHaveCount(9)
-  // The browser goes back to the repository as well.
+  // verifies browser Back returns to the repository page
   await repositories.goBack()
   await history.expectOpen('history')
 })
@@ -39,11 +39,11 @@ test('a file of a commit opens its changes in place of the history, and another 
   await expect(history.history).toBeHidden()
   await expect(history.comparison.added).toHaveText(['ready'])
   await expect(history.files.filter({ hasText: 'staged.txt' })).toHaveClass(/selected/)
-  // The list of the files stays, to go from one to the next without the history.
+  // keeps the file list visible beside the diff so users can step directly between files
   await history.openFile('README.md')
   await expect(history.comparison.added).toHaveText(['', 'Edited, not staged.'])
   await expect(history.files.filter({ hasText: 'staged.txt' })).not.toHaveClass(/selected/)
-  // The file is part of the address, so it stays open when the page is loaded again.
+  // persists the open file in the URL so reloading reopens it
   await history.reload()
   await expect(history.comparison.path).toHaveText('README.md')
   await history.comparison.close()
@@ -74,7 +74,7 @@ test('the bar between the history and the changes resizes them, and the width is
   await history.reload()
   await history.expectOpen('history')
   expect(await history.historyWidth()).toBe(narrowed)
-  // Neither side is dragged down to nothing.
+  // prevents dragging the splitter from collapsing either pane to zero width
   await history.resizeHistory(-2000)
   expect(await history.historyWidth()).toBe(240)
   await history.resizer.dblclick()
@@ -90,7 +90,7 @@ test('the bar between the branches and the history widens the branches, and the 
   await history.reload()
   await history.expectOpen('history')
   expect(await history.branchesWidth()).toBe(widened)
-  // The branches are never dragged down to nothing.
+  // prevents dragging the branch splitter from collapsing the sidebar to zero width
   await history.resizeBranches(-2000)
   expect(await history.branchesWidth()).toBe(120)
   await history.sideResizer.dblclick()
@@ -107,13 +107,13 @@ test('a repository shows its state, its branches, and its history from the newes
   await expect(history.subjects).toContainText(['Rename the guide', 'Merge feature/graph'])
   await expect(history.commits).toHaveCount(6)
   await expect(history.commits.last()).toContainText('Start history')
-  // Each commit carries the names pointing at it: the branch checked out, the other ones, the remote ones and the tags.
+  // decorates each commit with its checked-out, local, remote and tag labels
   await expect(history.refs('Rename the guide')).toHaveText(['main'])
   await expect(history.refs('Merge feature/graph')).toHaveText(['v1.0', 'origin/main'])
   await expect(history.refs('Draw the graph')).toHaveText(['feature/graph'])
-  // Every commit has its dot, and the merge two lines leaving it.
+  // verifies every commit draws a node and the merge draws two outgoing lines
   await expect(history.graphDots).toHaveCount(6)
-  // The uncommitted changes are one more line of the graph, tied to the commit checked out.
+  // adds a working-tree row tied to HEAD above the commit graph
   await expect(history.workingTreeDots).toHaveCount(1)
   await expect(history.workingTreeLines).toHaveCount(1)
   await expect(history.lines('Merge feature/graph')).toHaveCount(3)
@@ -167,7 +167,7 @@ test('the uncommitted changes show what is staged, what is not, and the files no
   await expect(history.heading).toHaveText('Uncommitted changes')
   await expect(history.parts).toHaveText([/^Staged \(1\)/, /^Not staged \(1\)/, /^Untracked \(1\)/])
   await expect(history.files).toHaveText(['Astaged.txt+1', 'MREADME.md+2', 'Anotes.txt+1'])
-  // A file not tracked yet shows its content, as lines added.
+  // renders an untracked file's full content as added lines
   await history.openFile('notes.txt')
   await expect(history.comparison.added).toHaveText(['not tracked'])
   await history.comparison.close()
@@ -195,13 +195,13 @@ test('a branch or a tag scrolls the history to its commit, read further when it 
   await expect(long.commit('Start long')).toHaveClass(/selected/)
   await expect(long.commit('Start long')).toBeInViewport()
   await expect(long.commit('Start long')).toBeFocused()
-  // Back at the newest commit, then at the tag of the oldest one, which is now among the commits read.
+  // jumps back to main, then to the oldest tag already paged into history
   await long.branch('main').click()
   await expect(long.commit('Step 320')).toBeInViewport()
   await long.tagsToggle.click()
   await long.tags.filter({ hasText: 'v0.0' }).click()
   await expect(long.commit('Start long')).toBeInViewport()
-  // The commit already chosen, scrolled away from, is scrolled back to.
+  // re-scrolls to the selected commit when clicked again after scrolling away
   await long.scroll(long.history, 0)
   await expect(long.commit('Start long')).not.toBeInViewport()
   await long.tags.filter({ hasText: 'v0.0' }).click()
@@ -218,7 +218,7 @@ test('the tags start closed, show the newest once opened, all on demand, and sta
   await expect(clean.tags).toHaveCount(20)
   await clean.more('Show all 25 tags').click()
   await expect(clean.tags).toHaveCount(25)
-  // Open is kept, and all of them is asked again.
+  // remembers the expanded tag section across reloads while reverting to the first 20 tags
   await clean.reload()
   await clean.expectOpen('clean')
   await expect(clean.tagsToggle).toHaveAttribute('aria-expanded', 'true')
@@ -231,7 +231,7 @@ test('a hidden branch leaves the history, stays listed as hidden after a reload,
   await conflict.signIn(server.url, 'wsl-ubuntu', join(server.root, 'wsl-ubuntu', 'conflict'))
   await conflict.expectOpen('conflict')
   await expect(conflict.commit('Rename to theirs')).toHaveCount(1)
-  // The history read again takes its time, so the turning ring is seen beside the buttons, on the line of the branch.
+  // delays the repository reload so the branch spinner stays visible during the test
   await conflict.slowDown('repository?**', 400)
   const height = await conflict.branchLineHeight('theirs')
   await conflict.toggleBranch('theirs', 'Hide')
@@ -277,7 +277,7 @@ test('a large commit lists its every file and shows its every line, in steps', a
   await long.expectOpen('long')
   await long.branch('large').click()
   await expect(long.heading).toHaveText('Add many files')
-  // A long address in the message wraps rather than widens the pane.
+  // wraps long URLs in commit messages instead of widening the details pane
   await expect(long.body).toContainText('https://example.test/')
   expect(await long.overflow(long.changes)).toBe(0)
   await expect(long.files).toHaveCount(500)
@@ -289,7 +289,7 @@ test('a large commit lists its every file and shows its every line, in steps', a
   await long.shot(testInfo, 'large-line')
   await long.more('Show 2,498,000 more characters').click()
   expect((await long.comparison.added.textContent())?.length).toBe(2_500_000)
-  // The last file, after the large ones, opens as any other, and the list stays whole.
+  // verifies the last file after large diffs still opens with the full file list intact
   await long.openFile('lines.txt')
   await expect(long.files).toHaveCount(512)
   await expect(long.comparison.added).toHaveCount(9999)
@@ -317,7 +317,7 @@ test('the list of uncommitted changes and the file shown keep their scroll posit
       await expect(long.comparison.added).toHaveCount(400)
       await expect(long.selectedFile).toContainText(name)
       expect(await long.scrollTop(long.changes)).toBe(before)
-      // A file just chosen starts from its first line.
+      // resets diff scroll position to line 1 when opening another file
       expect(await long.scrollTop(long.comparison.view)).toBe(0)
       await long.scroll(long.comparison.view, 600)
     }

@@ -1,10 +1,10 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
+import type { Alert } from '@chade/daemon/alerts'
 import { shot } from '../shot.js'
 
 export type PageName = 'Repositories' | 'Store' | 'Report' | 'Disk' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
 
-// What every page of the interface has, and the tab of the browser that shows it.
-// The tab stays protected, so that a spec reaches the page only through a page object.
+// wraps shared navigation and helpers over a protected Playwright Page so specs access the DOM only through page objects
 export class AppPage {
   readonly machineName: Locator
   readonly message: Locator
@@ -12,6 +12,12 @@ export class AppPage {
   readonly home: Locator
   readonly icon: Locator
   readonly refreshButton: Locator
+  // locates the header alert counter button and its dropdown panel
+  readonly alertsButton: Locator
+  readonly alertsPanel: Locator
+  readonly alertItems: Locator
+  readonly allFindings: Locator
+  readonly checkAgain: Locator
 
   constructor(protected readonly page: Page) {
     this.machineName = page.locator('#machine')
@@ -20,6 +26,11 @@ export class AppPage {
     this.home = page.getByRole('link', { name: 'chade' })
     this.icon = page.locator('link[rel="icon"]')
     this.refreshButton = page.getByRole('button', { name: 'Refresh' })
+    this.alertsButton = page.locator('#alerts-button')
+    this.alertsPanel = page.locator('#alerts')
+    this.alertItems = this.alertsPanel.locator('.alert-item')
+    this.allFindings = this.alertsPanel.getByRole('link', { name: 'All findings' })
+    this.checkAgain = this.alertsPanel.getByRole('button', { name: 'Check again' })
   }
 
   // gives another page object over the same tab, for the page that a click went on to
@@ -27,7 +38,7 @@ export class AppPage {
     return new kind(this.page)
   }
 
-  // A link of the top of the page, which every page shows.
+  // locates a top-level navigation link present on every page
   menu(name: PageName): Locator {
     return this.page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true })
   }
@@ -36,7 +47,7 @@ export class AppPage {
     await this.page.goto(address)
   }
 
-  // Opens the page without the address that signs in.
+  // opens the app root without passing the sign-in token fragment
   async openWithoutSignIn(): Promise<void> {
     await this.visit('/')
   }
@@ -125,6 +136,19 @@ export class AppPage {
     await this.page.route(`**/api/${path}`, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, milliseconds))
       await route.fallback()
+    })
+  }
+
+  alertName(name: string): Locator {
+    return this.alertItems.getByRole('link', { name, exact: true })
+  }
+
+  // gives the page these alerts, and others once it asks for a new check
+  async giveAlerts(alerts: Alert[], checked: Alert[] = []): Promise<void> {
+    let current = alerts
+    await this.page.route('**/api/alerts', async (route) => {
+      if (route.request().method() === 'POST') current = checked
+      await route.fulfill({ json: { alerts: current } })
     })
   }
 

@@ -1,13 +1,13 @@
 import type { Entry, EntryChange, StoredConfig, StoredList, SystemView } from '@chade/daemon'
 
-// A line of a panel: the name people know, what tells it apart under it, and a version or a value on its right.
+// represents one formatted store entry with primary label, disambiguating subtitle and value
 export interface Row {
   primary: string
   secondary?: string
   aside?: string
 }
 
-// The short name of a list, for the sentence of a tile.
+// maps inventory IDs to short labels for tile summaries
 const SHORT: Record<string, string> = {
   'apt-manual': 'APT',
   snap: 'Snap',
@@ -57,7 +57,7 @@ export function rowOf(list: StoredList, entry: Entry): Row {
       const { folder, name } = lastSegment(entry.name)
       const [first] = (entry.detail ?? '').split(', ')
       if (!first || first === 'no remote') return { primary: name, secondary: folder, aside: 'no remote' }
-      // The origin comes alone, and another remote comes after its name.
+      // strips the remote name prefix when a non-origin remote precedes the URL
       const remote = first.includes(' ') ? first.slice(first.indexOf(' ') + 1) : first
       return { primary: name, secondary: folder, aside: shortRemote(remote) }
     }
@@ -81,7 +81,7 @@ export function rowOf(list: StoredList, entry: Entry): Row {
   }
 }
 
-// The files under the folder they are in, as a machine keeps many of them in a few folders.
+// groups configuration files by parent folder because systems store many files in a few directories
 export function filesByFolder(files: StoredConfig[]): { folder: string; files: (StoredConfig & { name: string })[] }[] {
   const folders = new Map<string, (StoredConfig & { name: string })[]>()
   for (const file of files) {
@@ -91,9 +91,9 @@ export function filesByFolder(files: StoredConfig[]): { folder: string; files: (
   return [...folders].sort(([a], [b]) => a.localeCompare(b)).map(([folder, members]) => ({ folder, files: members }))
 }
 
-// A tile of the page: one kind of thing the machine holds, one value, and one sentence.
+// describes one Store summary tile with its primary figure and subtitle
 export interface Category {
-  // packages, extensions, files, services, git, or the id of a list that takes a tile of its own
+  // identifies a built-in category or a standalone inventory list ID
   id: string
   label: string
   value: string
@@ -144,7 +144,7 @@ function listTile(list: StoredList): Tile {
   return { value: String(names.length), text: preview(names) }
 }
 
-// The tiles of a system, in the order of the page, each with the changes of the last snapshot that belong to it.
+// builds Store tiles in fixed page order with their latest snapshot changes attached
 export function categoriesOf(system: SystemView): Category[] {
   const changesOf = (titles: string[]) => system.changes.filter((change) => titles.includes(change.where))
   const of = (test: (list: StoredList) => boolean) => system.lists.filter(test)
@@ -176,5 +176,5 @@ export function categoriesOf(system: SystemView): Category[] {
   return categories
 }
 
-// The lists left empty, named once under the tiles.
+// lists empty inventories to mention once below the tiles
 export const emptyLists = (system: SystemView): string[] => system.lists.filter((list) => list.entries.length === 0).map((list) => list.title)

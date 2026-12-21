@@ -7,16 +7,15 @@ import type { System } from './system.js'
 import type { Windows } from './windows.js'
 
 // ─── A system as the scan reads it ─────────────────────────────────────────
-// The paths of a place are those of its system, which reads them with its own osv-scanner,
-// as reading C: through /mnt/c from WSL takes minutes where Windows takes seconds.
+// pairs each system with its native paths and scanner so Windows scans run natively instead of slowly over /mnt/c
 
 export interface Side {
   system: System
   windows: boolean
-  // The home folder as the system writes it.
+  // holds the home directory formatted for its system
   home: string
   join: (...parts: string[]) => string
-  // The path this process reads a path of the system through.
+  // translates a system path to the path this process can read directly
   local: (path: string) => Promise<string>
   env: (name: string) => Promise<string | undefined>
 }
@@ -31,7 +30,7 @@ export async function windowsSide(system: System, windows: Windows): Promise<Sid
   return { system, windows: true, home, join: win32.join, local: (path) => windows.linuxPath(path), env: (name) => windows.env(name) }
 }
 
-// The command that removes a folder, in the shell of its system.
+// returns the shell command to delete a folder on its target system
 export function removeCommand(side: Pick<Side, 'windows'>, path: string): string {
   if (side.windows) return `rmdir /s /q "${path}"`
   if (/^[\w./~-]+$/.test(path)) return `rm -rf ${path}`
@@ -39,7 +38,7 @@ export function removeCommand(side: Pick<Side, 'windows'>, path: string): string
   return `rm -rf '${quoted}'`
 }
 
-// The home folder as ~, or %USERPROFILE% on Windows, so that a label reads the same on every machine.
+// shortens the home prefix to ~ or %USERPROFILE% so labels read consistently across machines
 export function labelOf(side: Pick<Side, 'windows' | 'home'>, path: string): string {
   const same = side.windows ? path.toLowerCase().startsWith(side.home.toLowerCase()) : path === side.home || path.startsWith(`${side.home}/`)
   if (!same) return path
@@ -50,9 +49,9 @@ export function labelOf(side: Pick<Side, 'windows' | 'home'>, path: string): str
 
 export interface Target {
   place: Place
-  // A folder osv-scanner reads, as its system writes it.
+  // holds the directory path for scanners to walk, formatted for its system
   folder?: string
-  // Packages that only their folder names tell, handed to osv-scanner as a list.
+  // holds packages inferred from directory layout to pass as a CycloneDX list
   list?: Listed[]
 }
 
@@ -69,7 +68,7 @@ async function exists(side: Side, path: string): Promise<boolean> {
   return existsSync(await side.local(path).catch(() => ''))
 }
 
-// A folder of name/version folders, as the NuGet cache and the dotnet tools keep their packages.
+// reads name/version subdirectories used by NuGet caches and dotnet global tools
 async function versionFolders(side: Side, path: string, ecosystem: Listed['ecosystem']): Promise<Listed[]> {
   const local = await side.local(path)
   const listed: Listed[] = []
@@ -81,14 +80,14 @@ async function versionFolders(side: Side, path: string, ecosystem: Listed['ecosy
 
 // ─── Node.js under nvm ─────────────────────────────────────────────────────
 
-// The version an alias of nvm names, following an alias to another, lts/* for instance, as far as the files go.
+// follows chained nvm alias files such as lts/* up to depth steps
 async function nvmAlias(nvm: string, name: string, depth = 3): Promise<string | undefined> {
   const value = (await readFile(posix.join(nvm, 'alias', name), 'utf8').catch(() => '')).trim()
   if (value === '' || depth === 0) return value || undefined
   return /^v?\d/.test(value) ? value : ((await nvmAlias(nvm, value, depth - 1)) ?? value)
 }
 
-// The installed version an alias such as 24, v24.1 or v24.22.1 resolves to, the highest that matches.
+// resolves an nvm alias prefix such as 24 or v24.1 to the highest matching installed version
 export function resolveNvm(alias: string | undefined, versions: string[]): string | undefined {
   if (!alias) return undefined
   const wanted = alias.replace(/^v/, '')
@@ -114,8 +113,7 @@ async function nvmTargets(side: Side, current: string): Promise<Target[]> {
 
 type Read = Pick<Target, 'folder' | 'list'>
 
-// Adds a place only if it exists and is not in the list.
-// Two variables can contain the same folder.
+// registers an existing target once, deduplicating environment variables that point to the same folder
 type Add = (kind: Place['kind'], path: string | undefined, read: (path: string) => Read | Promise<Read>, unused?: Place['unused']) => Promise<void>
 
 const folder = (path: string): Read => ({ folder: path })
@@ -125,7 +123,7 @@ async function addWindows(side: Side, add: Add): Promise<void> {
   const appData = await side.env('APPDATA')
   const localAppData = await side.env('LOCALAPPDATA')
   if (appData) await add('machine', join(appData, 'npm', 'node_modules'), folder)
-  // nvm for Windows keeps each version in a folder of its own, vX.Y.Z.
+  // scans each vX.Y.Z subdirectory where nvm-windows stores Node.js versions
   const nvm = (await side.env('NVM_HOME')) ?? (appData ? join(appData, 'nvm') : undefined)
   if (nvm && (await exists(side, nvm))) {
     for (const version of (await children(await side.local(nvm))).filter((name) => /^v\d/.test(name))) await add('machine', join(nvm, version, 'node_modules'), folder)
@@ -144,7 +142,7 @@ async function addLinux(side: Side, add: Add): Promise<void> {
   for (const lib of [join(home, '.npm-global'), join(home, '.local'), prefix, '/usr/local', '/usr']) {
     if (lib) await add('machine', join(lib, 'lib', 'node_modules'), folder)
   }
-  // The binaries that the user installed without a package manager.
+  // includes user-installed binaries outside package managers
   for (const bin of ['/usr/local/bin', join(home, '.local', 'bin')]) await add('machine', bin, folder)
   const npx = join(home, '.npm', '_npx')
   await add('cache', npx, folder, { reason: 'the packages npx fetched, which it fetches again when asked', command: removeCommand(side, npx) })
@@ -158,7 +156,7 @@ async function addLinux(side: Side, add: Add): Promise<void> {
   await add('cache', (await side.env('TF_PLUGIN_CACHE_DIR')) ?? join(home, '.terraform.d', 'plugin-cache'), folder)
 }
 
-// What tools installed for the whole user, which belongs to no repository, found by looking as IstarCI does, nvm needing a shell to answer.
+// discovers user-level package and tool install targets outside repositories, mirroring IstarCI without spawning an nvm shell
 export async function machineTargets(side: Side, current: string): Promise<Target[]> {
   const { home, join } = side
   const targets: Target[] = []
@@ -234,12 +232,12 @@ export function parseRuntimeDeps(text: string): Listed | undefined {
   return undefined
 }
 
-// What an install leaves in a working tree, each read for itself, and not the lock files, which are the code.
+// lists installed folders inside working trees to scan directly instead of repository lock files
 const INSTALLED = new Set(['node_modules', '.terraform', '.venv'])
 const SKIPPED = new Set(['.git', 'bin', 'dist'])
 const DEPTH = 4
 
-// The packages of a restored .NET project, which osv-scanner does not read, as `libraries` names them: Name/Version.
+// parses restored .NET packages from obj/project.assets.json libraries (Name/Version), which osv-scanner skips
 export function parseProjectAssets(text: string): Listed[] {
   const assets = JSON.parse(text) as { libraries?: Record<string, { type?: string }> }
   return Object.entries(assets.libraries ?? {})
@@ -248,6 +246,14 @@ export function parseProjectAssets(text: string): Listed[] {
       const [name, version] = key.split('/')
       return { ecosystem: 'NuGet' as const, name, version }
     })
+}
+
+const ASSETS = 'project.assets.json'
+
+// reads one installed repository target either as a restored .NET package list or a directory to scan
+export async function readInstalled(path: string, local: string): Promise<Pick<Target, 'folder' | 'list'>> {
+  if (posix.basename(local.replaceAll('\\', '/')) !== ASSETS) return { folder: path }
+  return { list: await readFile(local, 'utf8').then(parseProjectAssets) }
 }
 
 interface Installed {
@@ -264,8 +270,8 @@ async function installedIn(local: string, relative: string[] = [], depth = DEPTH
       const info = await stat(posix.join(local, ...path)).catch(() => undefined)
       found.push({ relative: path, kind: 'folder', modified: info?.mtimeMs ?? 0 })
     } else if (name === 'obj') {
-      const info = await stat(posix.join(local, ...path, 'project.assets.json')).catch(() => undefined)
-      if (info) found.push({ relative: [...path, 'project.assets.json'], kind: 'assets', modified: info.mtimeMs })
+      const info = await stat(posix.join(local, ...path, ASSETS)).catch(() => undefined)
+      if (info) found.push({ relative: [...path, ASSETS], kind: 'assets', modified: info.mtimeMs })
     } else if (!SKIPPED.has(name) && depth > 1) found.push(...(await installedIn(local, path, depth - 1)))
   }
   return found
@@ -279,7 +285,7 @@ export interface RepositoryOptions {
 
 const DAY_MS = 24 * 3600 * 1000
 
-// A repository nothing happened in for a while: no commit, nothing changed, and the install itself as old.
+// reports a repository install as unused when commits, working tree and install folder are all older than unusedDays
 export function unusedReason(commitDate: string | undefined, changes: number, modified: number, options: Pick<RepositoryOptions, 'unusedDays' | 'now'>): string | undefined {
   const limit = options.now - options.unusedDays * DAY_MS
   const committed = commitDate ? Date.parse(commitDate) : 0

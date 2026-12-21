@@ -15,13 +15,13 @@ import { markdown, slugify } from './markdown.js'
 
 interface Page {
   slug: string
-  // Path of the file in the repository, which the links between the pages are written against.
+  // holds the repository-relative path that inter-document links resolve against
   file: string
   title: string
   source: string
 }
 
-// The documentation of the repository, bundled with the interface, so the two never drift apart and it reads without a network.
+// bundles repository Markdown guides into the interface so they match the installed version and work offline
 const pages: Page[] = [
   { slug: 'guide', file: 'README.md', title: 'User guide', source: readme },
   { slug: 'installation', file: 'docs/installation.md', title: 'Installation', source: installation },
@@ -36,7 +36,7 @@ const pages: Page[] = [
   { slug: 'contributing', file: 'CONTRIBUTING.md', title: 'Contributor guide', source: contributing },
 ]
 
-// The address of a page of the documentation, at one of its headings when given.
+// builds the Docs page hash URL for a slug and optional heading anchor
 export const docsAddress = (slug: string, heading?: string): string => address({ page: 'docs', name: slug === pages[0].slug ? undefined : slug, at: heading })
 
 let shown: Page | undefined
@@ -47,7 +47,7 @@ function scrollTo(heading: string | undefined): void {
   else window.scrollTo(0, 0)
 }
 
-// A link to another page opens it here, one to a heading of this page names it in the address, one to a file not shown is left as text.
+// resolves internal doc links to hash URLs and leaves external repository files as plain text
 function linker(page: Page): (target: string) => string | null {
   return (target) => {
     if (/^[a-z]+:/i.test(target)) return target
@@ -67,7 +67,7 @@ function render(page: Page): void {
   })
   element('docs-nav').replaceChildren(node('h3', 'Documentation'), ...links)
   element('docs-page').replaceChildren(...markdown(page.source, linker(page)))
-  // The headings of a fenced block are no headings of the page.
+  // strips fenced code blocks before extracting headings so code comments are not listed as sections
   const headings = [...page.source.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^## (.*)$/gm)].map((match) => match[1])
   const toc = headings.map((heading) => {
     const link = node('a', heading.replaceAll('`', '')) as HTMLAnchorElement
@@ -78,14 +78,14 @@ function render(page: Page): void {
   element('docs-toc').hidden = toc.length === 0
 }
 
-// The documentation: its pages, the one chosen, and the headings of that one.
+// renders the bundled documentation with page navigation and section outline
 export const docs = {
   section: element('docs'),
   loaded: (): boolean => shown !== undefined,
   clear: (): void => {
     shown = undefined
   },
-  // The pages are read from the interface itself, at no moment in particular.
+  // omits a freshness timestamp because bundled docs are static
   age: (): string => '',
   title: (params: URLSearchParams): string => (pages.find((candidate) => candidate.slug === params.get('name')) ?? pages[0]).title,
   async show(params: URLSearchParams): Promise<{ machine: string; version: string }> {
@@ -94,11 +94,11 @@ export const docs = {
     shown = page
     const heading = params.get('at') ?? undefined
     const read = await this.reload()
-    // The section is shown once the read answers, before the next frame, and a hidden one has no place to scroll to.
+    // defers scrolling until the next frame because hidden sections have no scroll coordinates yet
     requestAnimationFrame(() => scrollTo(heading))
     return read
   },
-  // The pages need no server, and asking it keeps the top of the page true about the session.
+  // pings the server so the header still reflects session validity even though docs are bundled
   async reload(): Promise<{ machine: string; version: string }> {
     return get<{ machine: string; version: string }>('ping')
   },

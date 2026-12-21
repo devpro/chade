@@ -1,4 +1,4 @@
-// This module alone, as the rest of the daemon is for Node and not for the page.
+// imports only browser-safe daemon modules, because the rest of the daemon targets Node.js
 import { TECHNOLOGIES } from '@chade/daemon/technologies'
 import { address, get } from './api.js'
 import { element, node } from './dom.js'
@@ -44,7 +44,7 @@ function render(): void {
   element('inventory-content').replaceChildren(table)
 }
 
-// The technologies of the repositories.
+// renders the Inventory page listing technologies detected across repositories
 export const inventoryPage = {
   section: element('inventory'),
   title: (): string => 'Inventory',
@@ -52,7 +52,7 @@ export const inventoryPage = {
   clear: (): void => {
     read = undefined
   },
-  // What was read before shows at once, and the page then reads again behind it.
+  // renders the cached state immediately while refreshing repositories in the background
   async show(): Promise<State | void> {
     read ??= listState()
     if (!read) return this.reload()
