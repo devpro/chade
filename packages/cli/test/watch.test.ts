@@ -16,7 +16,7 @@ const vite = (version: string): Finding => ({ ecosystem: 'npm', package: 'vite',
 const place = (path: string, more: Partial<Place> = {}): Place => ({ system: 'linux', kind: 'repository', label: path, path, packages: 1, findings: [vite('8.3.4')], notes: [], tools: ['osv-scanner'], ...more })
 const scanOf = (places: Place[]): Scan => ({ machine: 'PC', date: SCANNED, places, tools: [], skipped: [] })
 
-// Answers for osv-scanner with the version each folder holds at the time of the call, and for a docker that holds no image.
+// mocks osv-scanner returning each folder's current package version and docker with no images
 function tools(options: { osv?: number } = {}): { run: Run; read: string[] } {
   const read: string[] = []
   const run: Run = async (command, args) => {
@@ -74,9 +74,9 @@ test('a check reads again the packages that raise an alert, so that a fix ends i
     const { run, read } = tools()
     const value = await check(run, home, scanned)
     assert.deepEqual(paths(scanned, value), [open])
-    // Only what raises an alert is read, as a whole scan takes minutes.
+    // rescans only alerting folders instead of running a full multi-minute scan
     assert.deepEqual(read.sort(), [fixed, open].sort())
-    // The next check keeps what this one found, and reads only what is left.
+    // carries forward earlier reread results on the next check and scans only remaining alerts
     const next = tools()
     assert.deepEqual(paths(scanned, await check(next.run, home, scanned, value, CHECKED + 3_600_000)), [open])
     assert.deepEqual(next.read, [open])

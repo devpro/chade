@@ -2,7 +2,7 @@ import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseLog, type LogLine } from '@chade/daemon'
 
-// What the scan, the inventory and the report do, from a terminal and from the server, in one file that the Logs page shows.
+// logs CLI and server job progress to one activity file shown on the Logs page
 
 const MAX_BYTES = 1024 * 1024
 const KEPT_LINES = 2000
@@ -30,16 +30,16 @@ export function seconds(from: number, to = Date.now()): string {
 
 export type Progress = (line: string) => void
 
-// Runs a job and writes its progress to the file, and to the terminal when there is one.
+// runs a job while appending progress lines to the activity log and optional terminal callback
 export async function logged<T>(file: string, job: string, work: (progress: Progress) => Promise<T>, terminal?: Progress): Promise<T> {
-  // A log that cannot be written must not stop the job.
+  // ignores log directory errors so logging failures never abort the job
   await mkdir(dirname(file), { recursive: true }).catch(() => undefined)
   await shorten(file).catch(() => undefined)
   let written: Promise<unknown> = Promise.resolve()
   const progress: Progress = (line) => {
     terminal?.(line)
     const text = `${new Date().toISOString()} ${job} ${line.replace(/\s+/g, ' ')}\n`
-    // One write after the other keeps the lines in order.
+    // chains writes sequentially so concurrent progress messages stay in order
     written = written.then(() => appendFile(file, text, { mode: 0o600 })).catch(() => undefined)
   }
   const start = Date.now()

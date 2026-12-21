@@ -13,33 +13,33 @@ test('the top of the page opens the security page, on the last scan', async ({ r
 })
 
 test('the malicious packages show above a tab for each kind of place, each place by its worst finding, opened on its packages @layout', async ({ security }, testInfo) => {
-  // Each malicious package with where it lies, the place to remove it from, whatever the tab.
+  // displays malicious packages above every tab with their location to remove
   await expect(security.alert).toHaveText(['@zalastax/nolb-_extri 1.0.0MAL-2025-10000in ~/repos/portal/node_modules, wsl-ubuntu'])
   // opens on the first tab with something to show, the updates of the systems first, the scanners counting what is missing
   await expect(security.tabs).toHaveText(['System2', 'Runtimes1', 'Repositories2', 'Installed1', 'Caches1', 'Images1', 'Scanners2'])
   await expect(security.tab('System')).toHaveAttribute('aria-selected', 'true')
   await security.tab('Repositories').click()
   await expect(security.levels).toHaveText(['malicious1', 'critical2', 'high1', 'medium1', 'low0', 'unknown1', 'unused1'])
-  // The most critical findings first, the kind never repeated, the system said as several are listed.
+  // orders most critical places first, omitting repeated kind labels and showing system when mixed
   await expect(security.labels).toHaveText(['~/repos/portal/node_modules', '~/repos/infra/.terraform'])
   const portal = security.place('~/repos/portal/node_modules')
   await expect(portal.meta).toHaveText('wsl-ubuntu · 371 packages')
   await expect(portal.badges).toHaveText(['1 malicious', '1 critical', '1 high', '1 medium'])
   await expect(portal.packages).toHaveCount(0)
   await portal.open()
-  // One row for each version of a package, the malicious one first, with what fixes it.
+  // groups findings by package version with malicious packages first and fix versions shown
   await expect(portal.names).toHaveText(['@zalastax/nolb-_extri 1.0.0', 'next 15.3.2', 'lodash 4.17.15'])
   await expect(portal.fixes).toHaveText(['remove it', 'update to 15.3.6', 'update to 4.17.21'])
   await expect(portal.advisories(2)).toHaveText(['highGHSA-35jh-r3h4-6jhmCommand Injection in lodash', 'mediumGHSA-29mw-wpgm-hmr9Regular Expression Denial of Service (ReDoS) in lodash'])
-  // The scanners are named only when some missed the finding, a malicious package being known to OSV alone.
+  // names detecting scanners only when another scanner missed the finding, as OSV alone detects malicious packages
   await expect(portal.tools).toHaveText(['only osv-scanner'])
   await expect(portal.advisory('MAL-2025-10000')).toHaveAttribute('href', 'https://osv.dev/vulnerability/MAL-2025-10000')
-  // A critical package in a place nothing uses is cleaned by removing the place, with its command.
+  // shows the place removal command for critical packages in unused folders
   const infra = security.place('~/repos/infra/.terraform')
   await expect(infra.badges).toHaveText(['1 critical', '1 unknown', 'unused · 412.0 MB'])
   await infra.open()
   await expect(infra.clean).toHaveText('Nothing uses it: no commit, no change and no install for 94 days. Removing it ends its 2 finding(s), 412.0 MB.rm -rf /home/e2e/repos/infra/.terraform')
-  // The page never scrolls sideways, however long a path or a summary.
+  // keeps the page within viewport width regardless of path or summary length
   expect(await security.fitsWidth()).toBe(true)
   await security.shot(testInfo, 'security')
 })
@@ -114,11 +114,11 @@ test('the system, the levels, unused and the filter narrow the places', async ({
   await expect(security.tabs).toHaveText(['System1', 'Runtimes1', 'Repositories0', 'Installed1', 'Caches0', 'Images0', 'Scanners2'])
   await expect(security.alert).toHaveCount(0)
   await security.tab('Installed').click()
-  // One system listed, it is not said again on each place.
+  // omits the system label on individual places when filtered to a single system
   await expect(security.place(String.raw`%USERPROFILE%\AppData\Roaming\npm\node_modules`).meta).toHaveText('748 packages')
   await security.system('All systems').click()
   await security.tab('Repositories').click()
-  // The first level clicked shows it alone, the next ones add to it, and the last one taken away shows them all again.
+  // toggles level chips from single-select on first click, additive on subsequent clicks, back to all on deselect
   await security.level('critical').click()
   await expect(security.level('critical')).toHaveAttribute('aria-pressed', 'true')
   await expect(security.place('~/repos/portal/node_modules').badges).toHaveText(['1 critical'])
@@ -127,7 +127,7 @@ test('the system, the levels, unused and the filter narrow the places', async ({
   await security.tab('Caches').click()
   await expect(security.labels).toHaveText(['~/.nuget/packages'])
   await security.tab('Repositories').click()
-  // A critical package nothing uses anymore.
+  // filters down to unused places holding critical packages
   await security.level('unused').click()
   await expect(security.labels).toHaveText(['~/repos/infra/.terraform'])
   await security.shot(testInfo, 'security-filtered')
@@ -135,7 +135,7 @@ test('the system, the levels, unused and the filter narrow the places', async ({
   await security.level('critical').click()
   await expect(security.pressedLevels).toHaveText(['unused1'])
   await security.level('unused').click()
-  // The filter finds a place by its name, a package or an advisory, and keeps only the packages it names.
+  // matches text filters against place names, package names and advisories while narrowing displayed packages
   await security.filter.fill('lodash')
   await expect(security.labels).toHaveText(['~/repos/portal/node_modules'])
   await security.place('~/repos/portal/node_modules').open()

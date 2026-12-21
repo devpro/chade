@@ -71,8 +71,9 @@ export interface FetchOptions {
   signal?: AbortSignal
 }
 
-// fetches the repositories one at a time until one is fetched, then the others at the same time.
-// Stops at a request for credentials only before a first fetch, because a fetch that went through shows that the credentials work, and the request is then for this repository only.
+// fetches repositories one at a time until one succeeds, then fetches the rest concurrently.
+// Stops on a credential request only before the first success,
+// because one working fetch proves credentials work and any later prompt is specific to that repository.
 export async function fetchRepositories(jobs: FetchJob[], run: Run, options: FetchOptions = {}): Promise<Fetched[]> {
   const results = jobs.map(({ root, relative }): Fetched => {
     const path = repositoryPath(root, relative)

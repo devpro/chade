@@ -17,41 +17,40 @@ import { readMachine, readSnapshotFile, readStore, storeRepository } from './sto
 export interface ApiOptions {
   version: string
   machine: string
-  // The folders to look into, asked at each call, so a change of the configuration shows without a restart.
+  // reads repository roots on each call so configuration changes apply without a restart
   roots: () => Promise<Root[]>
-  // The folder of the store, asked at each call for the same reason, and undefined when the configuration names none.
+  // reads the store path on each call for the same reason, returning undefined when unconfigured
   store: () => Promise<string | undefined>
-  // What chade report measures, which takes the seconds its commands take.
+  // runs a fresh chade report measurement
   report: () => Promise<Report>
-  // The last report saved, by the daily run or a measure, which the page shows at once.
+  // reads the last saved report so the page opens immediately
   savedReport?: () => Promise<Report | undefined>
-  // What takes the disk, folder by folder, which du measures in seconds or minutes, and its last measure saved.
-  // Both stay absent on a server that cannot measure it.
+  // measures disk usage and reads the last saved measure, absent when unsupported
   disk?: () => Promise<Disk>
   savedDisk?: () => Promise<Disk | undefined>
-  // The last scan chade scan saved, and a new one, which takes minutes.
+  // reads the last saved scan or runs a new one
   scan?: { read: () => Promise<Scan | undefined>; run: () => Promise<Scan> }
-  // What needs an action now, from the last scan and the last check, and a new check, which takes seconds.
+  // reads or refreshes current alerts
   alerts?: { read: () => Promise<Alert[]>; run: () => Promise<Alert[]> }
-  // The last inventory saved, and a new one, which asks the registries.
+  // reads the last saved inventory or queries registries for a new one
   inventory?: { read: () => Promise<Inventory | undefined>; run: () => Promise<Inventory> }
-  // The last lines of the log of the jobs.
+  // reads recent lines from the job activity log
   logs?: () => Promise<LogLine[]>
-  // Where IstarCI answers on this machine, asked at each call, and absent when it is not set up.
+  // resolves the local IstarCI server on each call, returning undefined when not set up
   istarci?: () => Promise<IstarciServer | undefined>
   // writes the data of the machine into the store, and stays absent on a server that cannot write it
   provision?: (change: DataChange) => Promise<string>
   run: Run
 }
 
-// The one route that changes a repository, at the request of the person at the interface.
+// creates the POST routes that act on repositories or trigger runs from the interface
 export function createActions(options: ApiOptions): NonNullable<ServerOptions['actions']> {
-  // Two commands in one repository at the same time would fight over its index.
+  // serializes commands per repository so concurrent git runs never fight over its index
   const busy = new Set<string>()
-  // A scan asked while one runs is that one, as two would read the same disk twice at once.
+  // shares an in-flight scan so two requests never scan the disk concurrently
   let scanning: Promise<Scan> | undefined
   let listing: Promise<Inventory> | undefined
-  // the fetch of the repositories running, which cancel-fetch stops
+  // holds the AbortController for an active repository fetch so cancel-fetch can stop it
   let fetching: AbortController | undefined
   return {
     scan: async () => {
@@ -136,7 +135,7 @@ export function createActions(options: ApiOptions): NonNullable<ServerOptions['a
   }
 }
 
-// The routes of the interface that read: everything it shows comes from one of them.
+// creates the read-only GET routes that feed every page of the interface
 export function createApi(options: ApiOptions): ServerOptions['api'] {
   const repository = async (query: URLSearchParams) => {
     const system = query.get('system')
@@ -161,9 +160,9 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     if (!machine || !commit) throw new RequestError(400, 'a snapshot is named by its machine and its commit')
     return { machine, commit }
   }
-  // IstarCI, when it is set up, whose configuration a mistake in leaves the interface as it is without it.
+  // ignores IstarCI configuration errors so the rest of the interface keeps working
   const istarci = async (): Promise<IstarciServer | undefined> => options.istarci?.().catch(() => undefined)
-  // A report asked while one is measured is that one, as two would measure the same machine twice at once.
+  // shares an in-flight report measurement so concurrent requests do not measure the machine twice
   let measuring: Promise<Report> | undefined
   let sizing: Promise<Disk> | undefined
   return {
@@ -178,19 +177,19 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const { root, relative } = await repository(query)
       return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), ...(await repositoryDetail(root, relative, options.run, limitOf(query), query.getAll('hide'))) }
     },
-    // What deleting a branch would lose, read when the deletion is asked, a count that costs a walk of the history.
+    // counts commits that branch deletion would lose on demand, because it walks history
     branch: async (query) => {
       const { root, relative } = await repository(query)
       return branchLoss(root, relative, options.run, query.get('name') ?? '')
     },
-    // Apart from the repository, so the history shows without waiting for IstarCI.
+    // fetches IstarCI checks separately so repository history renders without waiting for IstarCI
     checks: async (query) => {
       const { root, relative } = await repository(query)
       const server = await istarci()
       const watched = (await readRepositories(server)).get(pathKey(join(root.folder, ...relative)))
       return { checks: watched ? await readChecks(server, watched.path) : {} }
     },
-    // The latest check of each repository of the list, read after the list so that it never waits for IstarCI.
+    // fetches latest IstarCI status after the repository list so the list never waits for IstarCI
     'latest-checks': async () => {
       const watched = await readRepositories(await istarci())
       const checks: { system: string; path: string; check: RepositoryCheck }[] = []
@@ -218,33 +217,33 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const repository = store.error === undefined ? await storeRepository(folder, await options.roots(), options.run) : undefined
       return { version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), ...store, ...(repository ? { repository } : {}) }
     },
-    // A machine as its last snapshot holds it, the lists read as what they are.
+    // reads the last snapshot of a machine with parsed inventory lists
     'store-machine': async (query) => {
       const machine = query.get('machine')
       if (!machine) throw new RequestError(400, 'a machine of the store is named by its folder')
       return readMachine(await configuredStore(), options.run, machine)
     },
-    // The last scan, never one started here, as a scan takes minutes and a read of the page is a glance.
+    // returns only the last saved scan, because a full scan takes minutes while page loads must stay fast
     scan: async () => {
       const scan = await options.scan?.read()
       return { version: options.version, machine: options.machine, ...(scan ? { scan } : {}) }
     },
-    // Read by every page, for the count in the header.
+    // serves every page for the alert count in the header
     alerts: async () => ({ alerts: (await options.alerts?.read()) ?? [] }),
-    // The last inventory. A read of the page never asks a registry.
+    // returns only the last saved inventory so page loads never query external registries
     inventory: async () => {
       const inventory = await options.inventory?.read()
       return { version: options.version, machine: options.machine, ...(inventory ? { inventory } : {}) }
     },
     logs: async () => ({ version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), lines: (await options.logs?.()) ?? [] }),
-    // The counts alone, as the list reads them twice a minute.
+    // returns update counts alone, because the repository list polls them twice a minute
     updates: async () => ({ updates: updateCounts((await options.inventory?.read())?.dependencies ?? []) }),
     // gives the findings of each repository, which its page links to, without the scan itself, which can be megabytes
     findings: async () => {
       const scan = await options.scan?.read()
       return { findings: scan ? repositoryCounts(scan) : [] }
     },
-    // The saved report unless asked to measure again, a page opening on what the day measured.
+    // returns the saved report unless refresh is requested, so the page opens on the daily measure
     report: async (query) => {
       const saved = query.get('fresh') === '1' ? undefined : await options.savedReport?.()
       if (saved) return { version: options.version, machine: saved.machine, scannedAt: saved.date, sections: saved.sections }
@@ -254,7 +253,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
       const { machine, date, sections } = await measuring
       return { version: options.version, machine, scannedAt: date, sections }
     },
-    // The saved measure unless asked to measure again, as for the report.
+    // returns the saved disk measure unless refresh is requested, as for the report
     disk: async (query) => {
       const saved = query.get('fresh') === '1' ? undefined : await options.savedDisk?.()
       if (saved) return { version: options.version, scannedAt: saved.date, ...saved }

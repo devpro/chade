@@ -136,7 +136,7 @@ program
   .option('--force', 'overwrite an existing configuration')
   .action(async (options: { store?: string; yes?: boolean; force?: boolean }) => {
     const file = configFile()
-    // This check prevents damage to other files when the path is incorrect.
+    // restricts init output to .yml/.yaml files so a mistyped --config path cannot overwrite another file
     if (!/\.ya?ml$/i.test(file)) throw new Error(`${file} is not a .yml or .yaml file`)
     if (existsSync(file) && !options.force) throw new Error(`${file} already exists, chade config show prints it, and --force writes a new one`)
     const store = options.store === undefined ? undefined : resolve(expandHome(options.store, home))
@@ -206,7 +206,7 @@ program
 function isMissing(key: string, value: string): boolean {
   if (!/\.(files|repos)$/.test(key) && key !== 'inventory.skip') return false
   const native = process.platform === 'win32'
-  // a path of the other system, or one with a variable of Windows, is not read here
+  // skips paths belonging to the other system or containing Windows variables
   const readable = native ? /^[A-Za-z]:/.test(value) : /^[/~]/.test(value)
   if (!readable || key.startsWith(native ? 'linux.' : 'windows.')) return false
   return !existsSync(expandHome(value, home))
@@ -309,14 +309,14 @@ program
   .description('Measure what takes disk and memory on this system, and suggest how to get it back, without changing anything')
   .option('--json', 'print the report as JSON')
   .action(async (options: { json?: boolean }) => {
-    // The report needs no store, so it also runs before chade init.
+    // loads config if present, because report needs no store and works before chade init
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
     const result = await measureReport(config, host)
     log.info(options.json ? JSON.stringify(result, null, 2) : renderReport(result))
   })
 
-// Measures the report and saves it, for the interface to show the last one at once.
+// measures the report and saves it so the web interface opens on the latest result immediately
 async function measureReport(config: Config | undefined, host: Host): Promise<Report> {
   return logged(activityFile(configFile()), 'report', () => saveReport(config, host))
 }
@@ -338,14 +338,14 @@ program
   .action(async (folder: string | undefined, options: { depth: string; json?: boolean }) => {
     const depth = Number(options.depth)
     if (!Number.isInteger(depth) || depth < 0) throw new Error('--depth is a number of levels, 0 or more')
-    // The measure needs no store, so it also runs before chade init.
+    // loads config if present, because disk needs no store and works before chade init
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
     const result = folder === undefined ? await measureWholeDisk(host) : await diskOfFolder(host, folder)
     log.info(options.json ? JSON.stringify(result, null, 2) : renderDisk(result, depth))
   })
 
-// Measures the whole disk of each system and saves it, for the interface to show the last measure at once.
+// measures the whole disk of each system and saves it so the web interface opens on it immediately
 async function measureWholeDisk(host: Host): Promise<Disk> {
   return logged(activityFile(configFile()), 'disk', async () => {
     const result = await measureDisk(host)
@@ -371,7 +371,7 @@ interface ScanFlags {
   now?: boolean
 }
 
-// Scans the disk and saves what it found, for chade report and the interface to read.
+// scans the disk and saves findings for chade report and the web interface
 async function scanMachine(config: Config | undefined, host: Host, flags: ScanFlags, terminal?: Progress): Promise<Scan> {
   return logged(
     activityFile(configFile()),
@@ -407,7 +407,7 @@ async function scanAndSave(config: Config | undefined, host: Host, flags: ScanFl
   return withWatch(result, await readWatch(watchFile(configFile())))
 }
 
-// The last scan with what chade alerts read since.
+// merges the last saved scan with newer watch findings from chade alerts
 async function readWholeScan(): Promise<Scan | undefined> {
   const scanned = await readScan(scanFile(configFile()))
   return scanned && withWatch(scanned, await readWatch(watchFile(configFile())))
@@ -420,7 +420,7 @@ async function checkAndSave(host: Host, updates: boolean, progress: Progress): P
   return result
 }
 
-// Keeps the alerts until one of the two files changes, as each page asks twice a minute and a scan can be tens of megabytes.
+// caches computed alerts by file timestamps because every page polls twice a minute and scans can be tens of megabytes
 let kept: { stamp: string; alerts: Alert[] } | undefined
 
 async function readAlerts(): Promise<Alert[]> {
@@ -432,7 +432,7 @@ async function readAlerts(): Promise<Alert[]> {
 
 const UPDATES_MS = 6 * 3_600_000
 
-// The hourly check reads the updates of the systems only when their last read is some hours old, and a check asked reads them all, as one may just be installed.
+// reads system updates only after several hours on hourly checks, or always when explicitly asked in case an update was installed
 async function check(host: Host, asked: boolean): Promise<Alert[]> {
   const last = (await readWatch(watchFile(configFile())))?.updatesDate
   const updates = asked || last === undefined || Date.now() - Date.parse(last) >= UPDATES_MS
@@ -464,16 +464,16 @@ program
   .option('--offline', 'download no database, and read those already on the machine')
   .option('--now', 'start at once, without waiting for a busy machine')
   .action(async (options: ScanFlags) => {
-    // The scan needs no store, so it also runs before chade init.
+    // loads config if present, because scan needs no store and works before chade init
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
     const result = await scanMachine(config, host, options, options.json ? undefined : (line) => console.error(`${new Date().toLocaleTimeString()} ${line}`))
     log.info(options.json ? JSON.stringify(result, null, 2) : renderScan(result))
-    // A malicious package may have run at its install already, which a script running the scan must not miss.
+    // exits with 1 on malicious packages because they may have run at install and scripts must not miss them
     if (countsOf(result).malicious > 0) process.exitCode = 1
   })
 
-// Makes the inventory and saves it, for the interface to show it.
+// runs the inventory and saves it for the web interface
 async function makeInventory(config: Config | undefined, host: Host, terminal?: Progress): Promise<Inventory> {
   return logged(activityFile(configFile()), 'inventory', (progress) => listAndSave(config, host, progress), terminal)
 }
@@ -566,7 +566,7 @@ program
     if (results.some((result) => result.outcome !== 'fetched')) process.exitCode = 1
   })
 
-// The report, the scan and the inventory of the server, one run of each at a time, which the page and the daily run share.
+// deduplicates server background jobs so manual page triggers and daily schedules share one run at a time
 function work(host: Host): { report: () => Promise<Report>; disk: () => Promise<Disk>; scan: () => Promise<Scan>; alerts: () => Promise<Alert[]>; hourly: () => Promise<Alert[]>; inventory: () => Promise<Inventory> } {
   return {
     report: single(async () => measureReport(await loadConfig(), host)),
@@ -589,7 +589,7 @@ async function provision(config: Config, host: Host, change: DataChange): Promis
   return output
 }
 
-// The routes of the server over the repositories and the store of the configuration.
+// wires API and action routes for the configured repositories and store
 function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<typeof createApi>; actions: ReturnType<typeof createActions> } {
   const options = {
     version,
@@ -617,14 +617,14 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
   return { api: createApi(options), actions: createActions(options) }
 }
 
-// A port the option names, or the usual one.
+// parses the --port option or falls back to the default port
 function portOf(value: string | undefined): number {
   const port = value === undefined ? DEFAULT_PORT : Number(value)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port ${value} is not a port number`)
   return port
 }
 
-// The running server, started when there is none, and replaced when another version of chade started it.
+// returns the running daemon, starting one if absent or replacing one started by another chade version
 async function ensureDaemon(port: string | undefined): Promise<{ state: DaemonState; started: boolean }> {
   const file = configFile()
   await loadConfig()
@@ -642,7 +642,7 @@ program
   .action(async (options: { port?: string; open: boolean }) => {
     const { state, started } = await ensureDaemon(options.port)
     log.info(`${started ? 'Started the server' : 'The server is running'} on ${state.address}, chade daemon stop stops it`)
-    // The address holds the token, which the terminal of the user is the place for, and no log file.
+    // prints the sign-in URL only to the user's terminal and never to a log file because it carries the bearer token
     log.info(`Address that signs in: ${signInUrl(state)}`)
     if (!options.open) return
     const host = await detectHost({ machine: (await loadConfig()).machine })
@@ -684,16 +684,16 @@ daemon
   .action(async (options: { port?: string }) => {
     const file = configFile()
     const host = await detectHost({ machine: (await loadConfig()).machine })
-    // A git command that would ask for a password in a terminal fails instead, as the server has none to ask in.
+    // disables interactive git terminal prompts because the background server has no terminal
     process.env.GIT_TERMINAL_PROMPT = '0'
-    // The interface is built beside the bundle, which a run from the sources reaches the same way.
+    // resolves dist/ui relative to the CLI entry point so source runs and bundled installs find the same UI files
     const uiDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'ui')
     const runs = work(host)
     if (!existsSync(join(uiDir, 'index.html'))) throw new Error(`the web interface is not built in ${uiDir}, npm run build builds it`)
     const server = await startServer({
       port: portOf(options.port),
       uiDir,
-      // The configuration is read at each call, so a folder added to repos shows without a restart.
+      // reads config on each request so newly added repos folders appear without restarting the daemon
       ...routes(host, runs),
     })
     await writeState(file, { pid: process.pid, address: server.address, token: server.token, version, startedAt: new Date().toISOString() })
@@ -703,15 +703,15 @@ daemon
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)
     log.info(`chade serves ${host.machine} on ${server.address}`)
-    // The daily runs follow the configuration read at start, as a change of daily applies with the next server.
+    // reads daily at server startup because changing daily takes effect on the next server start
     if ((await loadConfig()).daily !== false) {
       const say = (line: string): void => log.info(`${new Date().toISOString()} ${line}`)
-      // Apart from the others, as a scan takes up to half an hour and an alert does not wait for it.
+      // schedules alerts separately so urgent checks do not wait behind a long scan
       startDaily([{ name: 'alerts', every: HOURLY_MS, last: async () => (await readWatch(watchFile(file)))?.date, run: runs.hourly }], say)
       startDaily(
         [
           { name: 'scan', last: async () => (await readScan(scanFile(file)))?.date, run: runs.scan },
-          // After the scan, as it uses what the scan found.
+          // runs inventory after scan so updates reflect newly found vulnerabilities
           { name: 'inventory', last: async () => (await readInventory(inventoryFile(file)))?.date, run: runs.inventory },
           { name: 'report', last: async () => (await readReport(reportFile(file)))?.date, run: runs.report },
           { name: 'disk', last: async () => (await readDisk(diskFile(file)))?.date, run: runs.disk },

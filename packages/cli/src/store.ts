@@ -3,10 +3,10 @@ import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Run } from './exec.js'
 
-// The store is any folder of a git repository, the root of a dedicated one or a subfolder of a repository holding other things.
+// finds the enclosing git repository for a store folder, whether repository root or subfolder
 export async function repositoryRoot(run: Run, store: string): Promise<string | undefined> {
   let folder = store
-  // A store not created yet belongs to the repository of its closest existing parent.
+  // walks up to the nearest existing ancestor when the store folder does not exist yet
   while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder)
   const result = await run('git', ['-C', folder, 'rev-parse', '--show-toplevel'])
   return result.code === 0 ? result.stdout.trim() : undefined

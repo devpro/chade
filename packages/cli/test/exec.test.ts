@@ -24,7 +24,7 @@ test('an output that is cut is a failure, and never read as the result of the co
   const cut = await run(process.execPath, ['-e', script], { maxBytes: 1000 })
   assert.equal(cut.code, 126)
   assert.match(cut.stderr, /its output is larger than/)
-  // What the filter drops does not count.
+  // excludes lines dropped by the filter from the maxBytes buffer limit
   const filtered = await run(process.execPath, ['-e', script], { maxBytes: 1000, filter: (line) => (line.startsWith('x') ? line : undefined) })
   assert.deepEqual([filtered.code, filtered.stdout], [0, 'x'.repeat(50)])
   const broken = await run(process.execPath, ['-e', script], { filter: () => JSON.parse('{') as string })

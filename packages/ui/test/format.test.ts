@@ -48,12 +48,12 @@ test('a repository needs attention when it has something to commit, push, pull o
   assert.equal(needsAttention({ ...clean, behind: 1 }), true)
   assert.equal(needsAttention({ ...clean, upstream: undefined }), true)
   assert.equal(needsAttention({ ...clean, error: 'not a git repository' }), true)
-  // The most pressing one marks the row.
+  // returns the highest-priority tone when multiple repository conditions apply
   assert.equal(tone(clean), 'quiet')
   assert.equal(tone({ ...clean, ahead: 1 }), 'info')
   assert.equal(tone({ ...clean, ahead: 1, changed: 1 }), 'warn')
   assert.equal(tone({ ...clean, ahead: 1, changed: 1, conflicts: 1 }), 'bad')
-  // A detached HEAD has no upstream to be late on.
+  // treats a detached HEAD without upstream as needing no attention
   assert.equal(needsAttention({ ...clean, branch: undefined, upstream: undefined }), false)
 })
 

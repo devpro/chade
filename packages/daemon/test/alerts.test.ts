@@ -6,7 +6,7 @@ import { WINDOWS_UPDATE, type Finding, type Place, type Scan } from '../src/scan
 const finding = (name: string, version: string, ids: string[], severity: Finding['severity'], fixed?: string): Finding => ({ ecosystem: 'npm', package: name, version, ids, summary: name, severity, ...(fixed ? { fixed } : {}), malicious: false, tools: [] })
 const place = (kind: Place['kind'], label: string, findings: Finding[], more: Partial<Place> = {}): Place => ({ system: 'linux', kind, label, path: label, packages: 0, findings, notes: [], tools: [], ...more })
 
-// Three vulnerabilities everyone had to act on, and that the alerts exist for.
+// models three real-world urgent vulnerabilities that justify alerts
 const NODE = finding('Node.js', '26.14.0', ['GHSA-x786-6gw9-p85p', 'CVE-2026-143945'], 'critical', '26.15.1')
 const NEMESIIS: Finding = { ...finding('2026-12 .NET Framework Security Update', '', ['CVE-2026-142748', 'KB5137299'], 'critical', 'KB5137299'), ecosystem: WINDOWS_UPDATE }
 const REACT2SHELL = finding('next', '15.3.2', ['GHSA-9qr9-h5gf-34mp', 'CVE-2025-55182'], 'critical', '15.3.6')
@@ -51,7 +51,7 @@ test('the updates of the last check replace those of the scan only when they are
   const labels = (value: Scan): string[] => value.places.map((one) => one.label)
   assert.deepEqual(labels(withWatch(scan, watch)), ['kept', 'new', 'node'])
   assert.deepEqual(labels(withWatch(scan, { ...watch, updatesDate: '2026-12-15T00:00:00Z' })), ['old', 'kept', 'node'])
-  // An update installed since the scan ends its alert.
+  // clears the alert once the system update is installed after the scan
   assert.deepEqual(currentAlerts(scan, watch).map((alert) => alert.package), ['Node.js'])
   assert.deepEqual(currentAlerts(undefined, watch).map((alert) => alert.package), ['Node.js'])
 })

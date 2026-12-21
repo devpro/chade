@@ -2,7 +2,7 @@ import { requireStore, type Config } from './config.js'
 import { runInherit, type Run } from './exec.js'
 import { requireRepository } from './store.js'
 
-// The tree of a repository with no file, which git accepts as the base of the first snapshot.
+// provides git's canonical empty tree hash as the diff base for the first snapshot
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
 export interface DiffOptions {

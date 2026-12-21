@@ -13,27 +13,27 @@ export interface Result {
 
 export type Run = (command: string, args: string[], options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; signal?: AbortSignal }) => Promise<Result>
 
-// A folder scanned for repositories, on one of the systems of the machine.
+// describes a root folder scanned for git repositories on one system
 export interface Root {
-  // Folder of the system in the store, such as windows or wsl-ubuntu.
+  // names the system folder in the store, such as windows or wsl-ubuntu
   system: string
-  // Path this process reads the folder through, /mnt/c/... for a Windows folder read from WSL.
+  // holds the path this process reads, such as /mnt/c/... for Windows from WSL
   folder: string
-  // Path the system itself, and its git, know the folder by.
+  // holds the path as the target system and its git see it
   path: string
   separator: '/' | '\\'
-  // The git of the system the folder is on, since the git of Linux is slow on a Windows disk and reads its line endings and file modes differently.
+  // selects the target system's git binary, because Linux git is slow on Windows disks and differs on line endings and file modes
   git: string
   cwd?: string
 }
 
 export interface Status {
-  // Absent on a detached HEAD.
+  // stays absent on a detached HEAD
   branch?: string
-  // Absent before the first commit.
+  // stays absent before the first commit
   head?: string
   upstream?: string
-  // Absent without an upstream, or when the upstream branch is gone.
+  // stays absent without an upstream or when the upstream branch is gone
   ahead?: number
   behind?: number
   changed: number
@@ -46,11 +46,11 @@ export interface Repository extends Status {
   name: string
   path: string
   commit?: { subject: string; date: string }
-  // The last fetch or pull, which the ahead and behind counts are as old as.
+  // records the last fetch or pull time, which bounds the freshness of ahead and behind counts
   fetchedAt?: string
-  // Absent for a repository without a remote, or with several and none of them origin or tracked.
+  // stays absent when the repository has no remote, or has several with none tracked or named origin
   remote?: Remote
-  // The identifiers of the technologies, absent when git cannot list the files.
+  // lists detected technology identifiers, absent when git cannot list tracked files
   technologies?: string[]
   error?: string
 }
@@ -62,7 +62,7 @@ export interface Listing {
 
 const SKIPPED_FOLDERS = new Set(['node_modules', 'bin', 'obj', 'dist'])
 const REPOSITORY_DEPTH = 3
-// A git of Windows started from WSL takes a tenth of a second, so the repositories are read side by side.
+// reads repositories concurrently, because starting Windows git from WSL takes ~100 ms each
 const CONCURRENCY = 8
 export const GIT_TIMEOUT_MS = 30_000
 
@@ -78,7 +78,7 @@ export async function findRepositories(folder: string, relative: string[] = [], 
   return found
 }
 
-// The headers of git status --porcelain=v2 --branch, each read into the status from the value after its name.
+// maps git status --porcelain=v2 --branch header keys to status field updates
 const HEADERS = new Map<string, (value: string, status: Status) => void>([
   ['branch.oid', (oid, status) => {
     if (oid !== '(initial)') status.head = oid.slice(0, 7)
@@ -98,10 +98,10 @@ const HEADERS = new Map<string, (value: string, status: Status) => void>([
   }],
 ])
 
-// The first character of an entry tells its kind: an ordinary change, a rename or a copy, a conflict, a file not tracked.
+// classifies porcelain v2 entry prefixes into changed, conflict or untracked counters
 const ENTRIES = new Map<string, 'changed' | 'conflicts' | 'untracked'>([['1', 'changed'], ['2', 'changed'], ['u', 'conflicts'], ['?', 'untracked']])
 
-// Reads the output of git status --porcelain=v2 --branch.
+// parses git status --porcelain=v2 --branch output
 export function parseStatus(text: string): Status {
   const status: Status = { changed: 0, untracked: 0, conflicts: 0 }
   for (const line of text.split('\n')) {
@@ -116,12 +116,12 @@ export function parseStatus(text: string): Status {
   return status
 }
 
-// The path the system knows a repository of a root by.
+// formats a repository path as its target system expects it
 export function repositoryPath(root: Root, relative: string[]): string {
   return [trimTrailing(root.path, String.raw`\/`), ...relative].join(root.separator)
 }
 
-// A repository named by a request, found only among those the roots hold, so a request reaches no other folder of the machine.
+// resolves a requested repository strictly within configured roots so requests never reach other folders
 export async function findRepository(roots: Root[], system: string, path: string): Promise<{ root: Root; relative: string[] } | undefined> {
   for (const root of roots) {
     if (root.system !== system || !existsSync(root.folder)) continue
@@ -132,7 +132,7 @@ export async function findRepository(roots: Root[], system: string, path: string
   return undefined
 }
 
-// The remote the upstream origin/feature/x is on, the longest name that fits, as a remote name can hold a slash.
+// picks the longest matching remote prefix for an upstream ref, because remote names can contain slashes
 function remoteOf(urls: Map<string, string>, upstream?: string): Remote | undefined {
   const names = [...urls.keys()]
   const tracked = upstream ? names.filter((name) => upstream.startsWith(`${name}/`)).sort((a, b) => b.length - a.length)[0] : undefined
@@ -145,14 +145,14 @@ export async function readRepository(root: Root, relative: string[], run: Run): 
   const folder = join(root.folder, ...relative)
   const identity = { system: root.system, name: relative.length > 0 ? relative.join('/') : basename(folder), path }
   const git = (args: string[]) => run(root.git, ['-C', path, ...args], { cwd: root.cwd, timeoutMs: GIT_TIMEOUT_MS })
-  // A status refreshes the index when it can, and that write would get in the way of a git command running in the repository at the same time.
+  // avoids optional index locks so polling never collides with concurrent git commands in the repository
   const status = await git(['--no-optional-locks', 'status', '--porcelain=v2', '--branch'])
   if (status.code !== 0) {
     const reason = (status.stderr || status.stdout).trim().split('\n')[0]
     return { ...identity, changed: 0, untracked: 0, conflicts: 0, error: reason || `${root.git} exited with ${status.code}` }
   }
   const repository: Repository = { ...identity, ...parseStatus(status.stdout) }
-  // A repository without any remote has no such key, and git exits with 1.
+  // tolerates git config exiting 1 when the repository has no remote
   const [log, urls] = await Promise.all([repository.head ? git(['log', '-1', '--format=%cI%x00%s']) : undefined, git(['config', '--get-regexp', String.raw`^remote\..*\.url$`])])
   if (log) {
     const [date, subject] = log.stdout.trim().split('\0')
@@ -160,19 +160,19 @@ export async function readRepository(root: Root, relative: string[], run: Run): 
   }
   const remote = remoteOf(urls.code === 0 ? parseRemoteUrls(urls.stdout) : new Map(), repository.upstream)
   if (remote) repository.remote = remote
-  // A worktree keeps its FETCH_HEAD elsewhere, and shows no fetch time.
+  // skips fetch time for worktrees whose FETCH_HEAD lives outside the worktree .git file
   const fetched = await stat(join(folder, '.git', 'FETCH_HEAD')).catch(() => undefined)
   if (fetched) repository.fetchedAt = fetched.mtime.toISOString()
   return repository
 }
 
-// The files that git tracks, with / between the folders on all systems.
+// lists tracked files using / separators on all systems
 export async function trackedFiles(root: Root, relative: string[], run: Run): Promise<string[] | undefined> {
   const result = await run(root.git, ['-C', repositoryPath(root, relative), 'ls-files', '-z'], { cwd: root.cwd, timeoutMs: GIT_TIMEOUT_MS })
   return result.code === 0 ? result.stdout.split('\0').filter(Boolean) : undefined
 }
 
-// The page reads the list twice a minute, and the files change only with the commit checked out, so each commit is read once.
+// caches technology lists per repository HEAD, because the list page polls twice a minute while tracked files change only on commit
 const technologies = new Map<string, { head: string; found: string[] }>()
 
 export async function readTechnologies(root: Root, relative: string[], run: Run, head: string | undefined): Promise<string[] | undefined> {

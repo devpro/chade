@@ -1,11 +1,11 @@
 import { NOT_FOUND, type Run } from '../src/exec.js'
 
 export interface PuppetAnswers {
-  // the file of Puppet, a full path
+  // holds the full path to the fake Puppet binary
   path: string
   // tells where bash finds it: in a new terminal of the user, which reads ~/.bashrc, or on the PATH of chade only
   shell?: 'terminal' | 'path'
-  // the folder of the gems that Ruby gives
+  // holds the Ruby gem bin directory returned by fake ruby
   gems?: string
   modulepath: string
   report: string

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Runs a test command with TMPDIR pointed at a directory of its own, removed when the command ends, whatever its result.
-# The tests make their stores and fixtures with mkdtemp under os.tmpdir() and leave them,
-# so one directory per run also covers a test written later and a run killed half-way.
+# runs a test command with TMPDIR pointed at a dedicated directory, removed when the command ends whatever its result.
+# Covers future tests and interrupted runs, because tests create stores and fixtures with mkdtemp under os.tmpdir() and leave them behind.
 #
 # Usage: scripts/with_test_tmpdir.sh <command> [args...]
 set -uo pipefail

@@ -19,18 +19,18 @@ export const SCAN_PARTS = ['packages', 'images', 'updates'] as const
 export type ScanPart = (typeof SCAN_PARTS)[number]
 
 export interface ScanConfig {
-  // Days without a commit, a change or an install after which a repository's installed folders are called unused.
+  // defines days without commits, edits or installs before repository folders count as unused
   unusedDays: number
-  // Parts chade scan leaves out, a machine without Docker for instance.
+  // lists scan parts to skip, such as images on a machine without Docker
   skip: ScanPart[]
 }
 
 export const DEFAULT_SCAN: ScanConfig = { unusedDays: 30, skip: [] }
 
 export interface InventoryConfig {
-  // Repositories that the inventory leaves out, or folders of them.
+  // lists repositories or folders excluded from chade inventory
   skip: string[]
-  // Tools that the catalog of chade does not have.
+  // defines extra tools outside chade's built-in catalog
   tools: { name: string; github: string }[]
 }
 
@@ -40,25 +40,24 @@ export interface ProvisioningConfig {
 }
 
 export interface Config {
-  // Absent when the configuration names no store, which only chade snapshot, diff and provision need.
+  // stays absent when no store is configured, as only snapshot, diff and provision require one
   store?: string
   machine?: string
   linux?: SystemConfig
   windows?: SystemConfig
   redact: string[]
-  // Absent when the configuration leaves the defaults.
+  // stays absent when using default scan settings
   scan?: ScanConfig
   inventory?: InventoryConfig
-  // The scan, the inventory and the report run once a day while the server of the web interface runs, unless false.
+  // enables daily background jobs in the web server unless explicitly set to false
   daily?: boolean
   provisioning?: ProvisioningConfig
 }
 
-// The JSON Schema of the configuration, which an editor and yamlctl read from the first line of the file.
+// points editors and yamlctl to the published JSON Schema via the YAML header comment
 export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
 
-// The keys of the top level, which the schema also lists.
-// accepts cleanup and ignores it, because chade init wrote it in every configuration, and chade config unset cleanup removes it
+// lists allowed top-level config keys matching the schema, keeping cleanup ignored so older configs load until unset
 export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning']
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
@@ -183,7 +182,7 @@ function parseSystem(raw: unknown, kind: Kind): SystemConfig | undefined {
   return { files, inventories, repos: stringList(raw.repos, `${kind}.repos`) }
 }
 
-// A section for each system the run captures, in the order of the systems.
+// generates the initial config YAML with one section per detected system kind in order
 export function initialConfig(store: string | undefined, kinds: Kind[]): string {
   const lines = [`# yaml-language-server: $schema=${SCHEMA_URL}`, '# chade configuration, changed with chade config, documented on the Docs page of chade ui']
   if (store !== undefined) lines.push(`store: ${store}`)

@@ -15,7 +15,7 @@ export interface Logger {
 }
 
 export interface Entry {
-  // Path under the system folder, files/... or inventories/...
+  // holds the relative path under the system folder (files/... or inventories/...)
   path: string
   content: string
 }
@@ -56,7 +56,7 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
     }
   }
 
-  // git -C resolves the machine path from the store folder, and the commit takes only that path, whatever else the repository has staged.
+  // stages and commits only this machine's folder so unrelated store changes stay untouched
   await git(host.run, store, ['add', '--all', '--', host.machine])
   const staged = await host.run('git', ['-C', store, 'diff', '--cached', '--quiet', '--', host.machine])
   if (staged.code === 0) return { entries }
@@ -171,7 +171,7 @@ async function resolveFile(system: System, file: string, host: Host): Promise<Fo
 
 const UNREADABLE: Record<string, string> = { ENOENT: 'does not exist', EACCES: 'is not readable by this user' }
 
-// A folder in the configuration stands for every file under it.
+// walks configured directories recursively because a folder entry represents every file under it
 async function walk(path: string): Promise<string[]> {
   const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
     throw new Error(UNREADABLE[error.code ?? ''] ?? error.message)
@@ -195,7 +195,7 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-// The local date and minute of a snapshot, which tell the commits of one machine apart in a log of subjects.
+// formats local snapshot date and minute so commit subjects distinguish snapshots in git log
 export function timestamp(date: Date): string {
   const two = (value: number) => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`

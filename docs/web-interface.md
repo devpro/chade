@@ -64,7 +64,7 @@ The configuration is read at each read of the repositories, so a folder that `ch
 
 The page the interface opens on.
 Each system of the machine is a tab, with the number of its repositories and of those with something to do.
-A tab lists the git repositories found under `repos`, a Windows repository being read by the git of Windows, on WSL as well.
+A tab lists the git repositories found under `repos`, and the git of Windows reads each Windows repository, on WSL as well.
 
 Column       | Content
 -------------|---------------------------------------------------------------------------------------------------------------------
@@ -199,7 +199,7 @@ chade reads the port and the token of IstarCI from `~/.istarci/config.yml` at ea
 A browser never signed in to IstarCI asks for its token there, which `istarci ui` gives.
 A run of a workflow started by hand is not the run of its commit, and shows no mark.
 When IstarCI does not run, does not answer within a second, or does not watch the repository, no mark shows and nothing else changes.
-A repository is the same whether named from WSL or from Windows, `/mnt/c/Users/<user>/projects/<name>` being `C:\Users\<user>\projects\<name>`.
+A repository is the same whether named from WSL or from Windows: `/mnt/c/Users/<user>/projects/<name>` matches `C:\Users\<user>\projects\<name>`.
 IstarCI runs on Linux and WSL alone, so chade on Windows without WSL shows none of it.
 
 ## Store
@@ -336,7 +336,8 @@ The log is `activity.log`, beside the configuration, which keeps about the last 
 ## Daily runs
 
 While the server runs, it scans the disk, makes the inventory, measures the report and the disk once a day, so the pages open on what the day found.
-It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old, a day the server was stopped being caught up at its next start.
+It looks every hour, the first time a minute after it starts, and runs each one whose last run is a day old,
+and catches up a day the server was stopped at its next start.
 The check of the [alerts](#alerts) runs every hour, and reads the updates of the systems every 6 hours, as the advisories of Microsoft are large.
 The daily scan waits while the [machine is busy](scan.md#busy-machine), an hour at most, and the inventory, the report and the disk come after it.
 A run asked from a page while the daily one goes is that same run.
@@ -345,7 +346,8 @@ The steps of each run show on [Logs](#logs), and its start and its end go to `da
 
 ## Docs
 
-Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md) and the [contributor guide](../CONTRIBUTING.md).
+Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md)
+and the [contributor guide](../CONTRIBUTING.md).
 The pages are bundled with the interface, so they match the version installed and read without a network.
 Each block of code has a button that copies it.
 An image is not shown, as the interface loads nothing from another site.

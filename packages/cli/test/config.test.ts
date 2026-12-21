@@ -9,7 +9,7 @@ const home = '/home/me'
 
 test('a minimal configuration is a store and one system', () => {
   const config = parseConfig('store: ~/snapshots\nlinux:\n  files: [/etc/wsl.conf]\n', home)
-  // An absolute path of the platform, under the current drive on Windows.
+  // resolves against the current drive on Windows so the expected path matches the platform
   assert.equal(config.store, resolve('/home/me/snapshots'))
   assert.deepEqual(config.linux, { files: ['/etc/wsl.conf'], inventories: [], repos: [] })
   assert.equal(config.windows, undefined)

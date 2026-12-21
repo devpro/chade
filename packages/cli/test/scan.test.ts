@@ -38,7 +38,7 @@ test('the output of osv-scanner 2.7.1 gives each advisory once, with its fix, an
   const malicious = all.find((finding) => finding.package === '@zalastax/nolb-_extri')
   assert.equal(malicious?.malicious, true)
   assert.equal(malicious?.ids[0], 'MAL-2025-10000')
-  // event-stream has no MAL record, and is known by its CWE-506.
+  // detects event-stream as malicious via CWE-506 despite lacking a MAL identifier
   assert.equal(all.find((finding) => finding.package === 'event-stream')?.malicious, true)
   const lodash = all.find((finding) => finding.package === 'lodash' && finding.ids[0] === 'GHSA-29mw-wpgm-hmr9')
   assert.equal(lodash?.version, '4.17.15')
@@ -198,7 +198,7 @@ test('PowerShell is given the paths as JSON, quotes doubled', () => {
   assert.match(script, /^\$paths = '\["C:\\\\it''s\\\\node_modules"\]' \| ConvertFrom-Json/)
 })
 
-// A home with nvm, npx and the NuGet cache, and a repository whose install is old, made for one test.
+// builds a temporary home with nvm, npx, NuGet cache and stale/active repositories for scan tests
 async function machine(): Promise<{ home: string; repos: string; stale: string; active: string }> {
   const home = await mkdtemp(join(tmpdir(), 'chade-scan-'))
   for (const version of ['v20.19.0', 'v24.22.1']) await mkdir(join(home, '.nvm', 'versions', 'node', version, 'lib', 'node_modules', 'npm'), { recursive: true })
@@ -228,7 +228,7 @@ async function machine(): Promise<{ home: string; repos: string; stale: string; 
   }
   const stale = await made('stale')
   const active = await made('active')
-  // The install of the stale repository is as old as its commit, and the active one was just installed.
+  // backdates the stale repository install to match its old commit while keeping the active install fresh
   await utimes(join(stale, 'node_modules'), new Date('2026-01-01'), new Date('2026-01-01'))
   await mkdir(join(active, 'src', 'obj'), { recursive: true })
   await writeFile(join(active, 'src', 'obj', 'project.assets.json'), JSON.stringify({ libraries: { 'Newtonsoft.Json/12.0.1': { type: 'package' } } }))
@@ -240,7 +240,7 @@ test('the places of Linux are the folders of nvm, npx, the NuGet cache, the runt
   const side = linuxSide({ kind: 'linux', id: 'linux' }, home, {})
   const targets = await machineTargets(side, 'v20.19.0')
   const byLabel = new Map(targets.map((one) => [one.place.label, one]))
-  // Both versions are kept: the default and the one running.
+  // keeps both the default nvm Node.js and the running Node.js marked as in use
   assert.equal(byLabel.get('~/.nvm/versions/node/v24.22.1/lib/node_modules')?.place.unused, undefined)
   assert.equal(byLabel.get('~/.nvm/versions/node/v20.19.0/lib/node_modules')?.place.unused, undefined)
   const other = await machineTargets(side, 'v26.0.0')
@@ -251,7 +251,7 @@ test('the places of Linux are the folders of nvm, npx, the NuGet cache, the runt
   const root = { system: 'linux', folder: repos, path: repos, separator: '/' as const, git: 'git' }
   const run: Run = async (command, args, options) => (await import('../src/exec.js')).run(command, args, options)
   const found = await repositoryTargets(side, root, [['stale'], ['active']], { unusedDays: 30, now: Date.parse('2026-11-22T00:00:00Z'), run })
-  // The path of a place in a repository is written with the separator of its root.
+  // formats repository place paths with their root's native separator
   const staleModules = found.find((one) => one.place.path === `${repos}/stale/node_modules`)
   assert.match(staleModules?.place.unused?.reason ?? '', /^no commit, no change and no install for \d+ days$/)
   assert.equal(staleModules?.place.unused?.command, removeCommand({ windows: false }, `${repos}/stale/node_modules`))
@@ -261,7 +261,7 @@ test('the places of Linux are the folders of nvm, npx, the NuGet cache, the runt
   assert.deepEqual(found.find((one) => one.place.path.endsWith('project.assets.json'))?.list, [{ ecosystem: 'NuGet', name: 'Newtonsoft.Json', version: '12.0.1' }])
 })
 
-// The scanners and docker as the real ones answer, over the folders and the lists they are given, each one present unless told otherwise.
+// mocks osv-scanner, trivy, grype and docker over test folders and CycloneDX lists
 function fakeTools(options: { osv?: boolean; trivy?: boolean; grype?: boolean; docker?: boolean } = {}): { run: Run; calls: string[][] } {
   const calls: string[][] = []
   const present: Record<string, boolean | undefined> = { 'osv-scanner': options.osv, trivy: options.trivy, grype: options.grype, docker: options.docker }
@@ -274,7 +274,7 @@ function fakeTools(options: { osv?: boolean; trivy?: boolean; grype?: boolean; d
       const results = folders
         .filter((folder) => folder.includes('node_modules'))
         .map((folder) => ({
-          // Under the folder as given, the way osv-scanner of Linux writes it, whatever the platform of the test.
+          // uses forward slashes under the scanned folder to mirror Linux osv-scanner output on all platforms
           source: { path: `${folder}/evil/package.json`, type: 'lockfile' },
           packages: [
             {
@@ -324,11 +324,11 @@ test('a scan reads every place with every scanner, merges what they agree on, an
   const { run } = fakeTools()
   const host: Host = { machine: 'TEST-PC', home, run, systems: [{ kind: 'linux', id: 'linux' }] }
   const result = await scan(config, host, { packages: true, images: true, offline: false, unusedDays: 30, now: Date.parse('2026-11-22T00:00:00Z') })
-  // The node_modules of nvm, of each repository, and npx are read, each with its malicious package, which OSV alone knows.
+  // verifies OSV detects malicious packages across nvm, repository node_modules and npx cache
   assert.ok(countsOf(result).malicious >= 4)
   const evil = result.places.flatMap((place) => place.findings).find((finding) => finding.malicious)
   assert.deepEqual(evil?.tools, ['osv-scanner'])
-  // The GHSA of osv-scanner and grype and the CVE of trivy are one finding of the three.
+  // merges osv-scanner/grype GHSA findings with trivy CVE findings into one combined finding
   const nuget = result.places.find((place) => place.label === '~/.nuget/packages')
   const newtonsoft = nuget?.findings.filter((finding) => finding.package.toLowerCase() === 'newtonsoft.json')
   assert.equal(newtonsoft?.length, 1)
@@ -381,7 +381,7 @@ test('a missing scanner takes its layer away and is named, and grype alone still
       ['grype', undefined],
     ],
   )
-  // The NuGet cache is a list chade wrote, so grype reads it without the others.
+  // verifies grype scans the chade-generated NuGet CycloneDX list even when run alone
   assert.deepEqual(result.places.find((place) => place.label === '~/.nuget/packages')?.findings[0]?.tools, ['grype'])
   assert.match(renderScan(result), /^ {2}linux packages: osv-scanner \(not installed\), trivy \(not installed\), grype 1\.2\.3$/m)
 })
@@ -501,7 +501,7 @@ test('the fix of a package is the first version above the one installed, whateve
   assert.equal(trivy('15.3.2').fixed, '15.3.6')
   assert.equal(trivy('16.0.6').fixed, '16.0.7')
   assert.equal(trivy('17.0.0').fixed, undefined)
-  // A scanner that names the fix of an older branch does not lower the one another scanner gives.
+  // ignores older-branch fixes from another scanner when a higher fix already applies to the installed version
   const older = { ...trivy('16.0.6'), fixed: '15.0.5', tools: ['grype'] }
   assert.equal(mergeFindings([older, trivy('16.0.6')])[0].fixed, '16.0.7')
   assert.equal(mergeFindings([trivy('16.0.6'), older])[0].fixed, '16.0.7')

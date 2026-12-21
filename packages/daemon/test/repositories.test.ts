@@ -86,7 +86,7 @@ test('each repository of a root is listed with its branch, its changes, its last
   assert.equal(repository.path, pushed)
   assert.equal(repository.branch, 'main')
   assert.equal(repository.upstream, 'origin/main')
-  // A remote that is a folder is plain git, with no host.
+  // classifies a local folder remote as plain git with no host
   assert.deepEqual(repository.remote, { name: 'origin', forge: 'git' })
   assert.deepEqual([repository.ahead, repository.behind], [1, 0])
   assert.deepEqual([repository.changed, repository.untracked, repository.conflicts], [1, 1, 0])
@@ -98,7 +98,7 @@ test('each repository of a root is listed with its branch, its changes, its last
 test('a root that is a repository itself is named after its folder, and a folder git refuses is listed with the reason', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'chade-root-'))
   const broken = join(folder, 'broken')
-  // A .git that is no repository, as an interrupted clone leaves.
+  // simulates an interrupted clone leaving an empty .git folder
   await mkdir(join(broken, '.git'), { recursive: true })
   const { repositories } = await listRepositories([rootOf(broken)], run)
   assert.equal(repositories.length, 1)

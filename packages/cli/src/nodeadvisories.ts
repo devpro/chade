@@ -3,9 +3,8 @@ import { mergeFindings } from './merge.js'
 import { compareVersions, severityOf } from './osv.js'
 import type { Fetch } from './registries.js'
 
-// The advisories of Node.js itself, which the scanners do not match, as no package manager lists a Node.js that nvm or an installer put there.
-// Neither source is enough alone: the list of the project is complete and comes days late, and OSV has the urgent ones within hours and few others.
-// Both are downloaded whole, so neither learns which version the machine has.
+// combines Node.js project advisories (complete) and OSV (fast for urgent releases) because scanners miss standalone Node.js installs,
+// downloading both whole so installed versions never leave the machine
 
 const PROJECT = 'https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json'
 const SCHEDULE = 'https://raw.githubusercontent.com/nodejs/Release/main/schedule.json'
@@ -20,16 +19,16 @@ export interface NodeAdvisory {
   summary: string
   severity: Severity
   source: string
-  // The ranges as the project writes them, 22.x || 24.x, and ^22.23.4 || ^24.22.1 for what fixes them.
+  // holds Node.js project version expressions such as 22.x || 24.x and ^22.23.4 || ^24.22.1
   vulnerable?: string
   patched?: string
-  // The ranges as OSV writes them.
+  // holds OSV introduced/fixed version ranges
   ranges?: { introduced: string; fixed?: string }[]
 }
 
 export interface Advisories {
   node: NodeAdvisory[]
-  // The last day of each major version, by its number.
+  // maps each Node.js major version to its end-of-life date
   ends: Record<string, string>
   exploited: string[]
 }
@@ -82,7 +81,7 @@ export function readOsvNode(answer: OsvAnswer): NodeAdvisory[] {
     }))
 }
 
-// Each introduced version with the fixed one that follows it.
+// pairs each OSV introduced event with the fixed event that closes it
 function pairs(events: { introduced?: string; fixed?: string }[]): { introduced: string; fixed?: string }[] {
   const found: { introduced: string; fixed?: string }[] = []
   for (const event of events) {
@@ -97,12 +96,12 @@ function pairs(events: { introduced?: string; fixed?: string }[]): { introduced:
 
 const majorOf = (version: string): number => Number.parseInt(version, 10)
 
-// One condition of the list of the project: 22.x, ^22.23.4, >= 10.9.0 or <= 10, a bare version of a fix read as the start of its major version.
+// evaluates one Node.js advisory range clause (22.x, ^22.23.4, >= 10.9.0, <= 10 or bare major)
 function meets(version: string, condition: string): boolean {
   const match = /^(\^|>=|<=|>|<|=)?\s*v?(\d+(?:\.\d+)*)(?:\.x)*$/.exec(condition.trim())
   if (!match) return false
   const [, operator, bound] = match
-  // <= 10 holds every version of 10.
+  // treats a bare upper bound like <= 10 as matching every version in that major line
   if (!bound.includes('.')) {
     const difference = majorOf(version) - majorOf(bound)
     if (operator === '<=') return difference <= 0
@@ -121,7 +120,7 @@ function meets(version: string, condition: string): boolean {
 
 export const inRange = (version: string, range: string): boolean => range.split('||').some((condition) => meets(version, condition))
 
-// The version of the same major version that fixes it, as moving to another one is a migration.
+// selects the patched version within the same major line so alerts do not suggest a major migration
 function fixOf(version: string, patched: string): string | undefined {
   return patched
     .split('||')
@@ -147,7 +146,7 @@ export function nodeFindings(version: string, advisories: NodeAdvisory[]): Findi
   return mergeFindings(findings)
 }
 
-// A major version past its end is not named by the new advisories, so no finding is no proof.
+// warns when a Node.js major version is past end of life, because new advisories stop naming it
 export function endNote(version: string, ends: Record<string, string>, now: number): string | undefined {
   const end = ends[String(majorOf(version))]
   return end && Date.parse(end) < now ? `${NODE} ${majorOf(version)} is past its end of life since ${end}, so it gets no more fixes and new advisories do not name it` : undefined
@@ -163,7 +162,7 @@ async function ask<T>(fetch: Fetch, url: string, init: RequestInit = {}): Promis
 
 export interface Loaded {
   advisories: Advisories
-  // Why a source could not be read, by its name, what it gave the last time being used instead.
+  // records source fetch errors by name while falling back to previously cached data
   problems: Map<string, string>
 }
 

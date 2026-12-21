@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 import { RepositoryPage } from './RepositoryPage.js'
 
-// The cells of one repository, by what the column says.
+// wraps one repository table row with column-based locators
 export class RepositoryRow {
   constructor(readonly row: Locator) {}
 
@@ -10,12 +10,12 @@ export class RepositoryRow {
     return this.row.locator('.path')
   }
 
-  // The mark of the host of the remote, named by its title.
+  // locates the remote forge icon element named by its title
   get forge(): Locator {
     return this.row.locator('.forge')
   }
 
-  // The drawing of the mark, which a repository without a remote has not.
+  // locates the SVG forge icon, absent when a repository has no remote
   get forgeImage(): Locator {
     return this.row.locator('.forge svg')
   }
@@ -36,7 +36,7 @@ export class RepositoryRow {
     return this.row.locator('.subject')
   }
 
-  // What IstarCI said last about the repository, a link to it.
+  // locates the latest IstarCI status link for the repository
   get check(): Locator {
     return this.row.locator('td.ci a')
   }
@@ -45,23 +45,23 @@ export class RepositoryRow {
     return this.row.locator('td.error')
   }
 
-  // The button of the row that pulls or pushes the branch checked out.
+  // locates the inline Pull or Push button for the checked-out branch
   sync(action: 'Pull' | 'Push'): Locator {
     return this.row.getByRole('button', { name: new RegExp(`^${action} `) })
   }
 }
 
-// The one page of the interface: the systems as tabs, and the repositories of the system chosen.
+// wraps the Repositories page with system tabs and the repository table
 export class RepositoriesPage extends AppPage {
   readonly summary: Locator
   readonly warnings: Locator
   readonly empty: Locator
   readonly names: Locator
   readonly tabs: Locator
-  // The counts of repositories of the tabs, without those with something to do.
+  // locates the total repository counts inside system tabs, excluding attention badges
   readonly counts: Locator
   readonly filterBox: Locator
-  // The button beside the filter that fetches the repositories listed.
+  // locates the Fetch button beside the filter bar
   readonly fetchListed: Locator
 
   constructor(page: Page) {
@@ -76,7 +76,7 @@ export class RepositoriesPage extends AppPage {
     this.fetchListed = page.locator('#fetch-listed')
   }
 
-  // Opens the address chade ui gives, and waits for the repositories it signs in to.
+  // signs in through the token URL and waits for the repository table to load
   async signIn(url: string): Promise<void> {
     await this.page.goto(url)
     await expect(this.names.first()).toBeVisible()
@@ -95,18 +95,18 @@ export class RepositoriesPage extends AppPage {
     await expect(this.tab(system)).toHaveAttribute('aria-selected', 'true')
   }
 
-  // The title of a column of the list.
+  // locates a repository table column header by label
   column(name: string): Locator {
     return this.page.getByRole('columnheader', { name })
   }
 
-  // Opens the page of a repository, through the link of its name.
+  // opens a repository page by clicking its name link
   async openRepository(name: string): Promise<RepositoryPage> {
     await this.page.getByRole('link', { name, exact: true }).click()
     return this.as(RepositoryPage)
   }
 
-  // Opens the page of a repository by a click anywhere else on its row.
+  // opens a repository page by clicking elsewhere on its row
   async openRow(name: string): Promise<RepositoryPage> {
     await this.repository(name).lastCommit.click()
     return this.as(RepositoryPage)
@@ -124,7 +124,7 @@ export class RepositoriesPage extends AppPage {
     await this.page.getByLabel('Only those with something to do').setChecked(only)
   }
 
-  // Reads the repositories again, and waits for the answer.
+  // triggers Refresh and waits for the repository state response
   async refresh(): Promise<void> {
     const answer = this.answer('state')
     await this.refreshButton.click()

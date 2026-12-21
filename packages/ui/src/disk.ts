@@ -8,15 +8,14 @@ type Loaded = Disk & { version: string; scannedAt: string }
 
 let disk: Loaded | undefined
 let measuring = false
-// The system and the folder shown, as the address names them.
+// tracks the system and folder requested by the address fragment
 let asked: { system?: string; at?: string } = {}
 
 function join(parent: string, name: string, separator: string): string {
   return parent.endsWith(separator) ? `${parent}${name}` : `${parent}${separator}${name}`
 }
 
-// The folders from the one measured down to the one asked, which stops at the last one the measure lists.
-// An address of an earlier measure then shows the nearest folder that is still listed.
+// walks from the measured root to the requested folder, stopping at the deepest listed ancestor for stale addresses
 function trail(measure: DiskMeasure, path: string): { path: string; entry: DiskEntry }[] {
   const { tree, separator } = measure
   const found = [{ path: tree.name, entry: tree }]
@@ -48,7 +47,7 @@ function percent(share: number): string {
   return share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`
 }
 
-// A folder that lists entries opens, and one without is only smaller things, which the measure did not keep.
+// renders one disk entry row, making only folders with listed children clickable
 function row(measure: DiskMeasure, entry: DiskEntry, path: string, total: number): HTMLElement {
   const created = node('div', '', entry.unreadable ? 'disk-row closed' : 'disk-row')
   const name = entry.kind === 'folder' ? `${entry.name}${measure.separator}` : entry.name
@@ -75,7 +74,7 @@ function rest(bytesLeft: number, total: number, threshold: number): HTMLElement 
   return created
 }
 
-// One tab for each system measured, or that failed, the address keeping the one shown.
+// renders one tab per measured or failed system and persists the choice in the address
 function tabs(systems: string[], shown: string | undefined): HTMLElement[] {
   if (systems.length < 2) return []
   return systems.map((system) => {
@@ -88,12 +87,12 @@ function tabs(systems: string[], shown: string | undefined): HTMLElement[] {
   })
 }
 
-// names the root of Linux, a slash alone being too small to click, where the drive of Windows reads as such
+// labels the Linux root as Root because a bare slash is too narrow to click, while Windows drive letters read clearly
 function rootName(path: string): string {
   return path === '/' ? '/ (root)' : path
 }
 
-// The path of the folder shown, a chip for each folder above it, the root named as such.
+// builds clickable path chips from the measured root down to the current folder
 function crumbs(measure: DiskMeasure, folders: { path: string; entry: DiskEntry }[]): (HTMLElement | string)[] {
   const created: (HTMLElement | string)[] = []
   folders.forEach((folder, index) => {
@@ -126,7 +125,7 @@ function render(): void {
   const shown = asked.system !== undefined && systems.includes(asked.system) ? asked.system : chosenSystem(systems)
   const shownTabs = tabs(systems, shown)
   element('disk-tabs').replaceChildren(...shownTabs)
-  // A machine of one system has no tab, and no empty line where they would be.
+  // hides the tab bar on single-system machines so no empty strip shows
   element('disk-tabs').parentElement!.hidden = shownTabs.length === 0
   const measure = disk.measures.find((one) => one.system === shown)
   if (!measure) {
@@ -138,7 +137,7 @@ function render(): void {
   }
   const { usage, threshold, separator } = measure
   element('disk-summary').textContent = usage ? `${bytes(usage.used)} used of ${bytes(usage.size)}, ${bytes(usage.available)} free` : ''
-  // The notes are about the whole measure, so they stay the same in every folder.
+  // displays measure-wide notes in every folder because they apply to the whole disk
   element('disk-notes').replaceChildren(...diskNotes(measure, bytes).map((note) => node('p', note, 'disk-missing')))
   const folders = trail(measure, asked.at ?? measure.tree.name)
   const here = folders.at(-1) ?? folders[0]
@@ -148,7 +147,7 @@ function render(): void {
   const refused = entries.filter((entry) => entry.unreadable)
   const left = here.entry.bytes - sized.reduce((sum, entry) => sum + entry.bytes, 0)
   const list = node('div', '', 'disk-list')
-  // what is smaller sits after what is listed and before the folders that are not measured, in the order of the sizes
+  // places the smaller-items remainder after listed entries and before unreadable folders in size order
   list.append(
     ...sized.map((entry) => row(measure, entry, join(here.path, entry.name, separator), here.entry.bytes)),
     ...(left > 0 ? [rest(left, here.entry.bytes, threshold)] : []),
@@ -157,8 +156,7 @@ function render(): void {
   element('disk-entries').replaceChildren(list)
 }
 
-// A measure takes the time du and robocopy take, so it runs behind the page, which stays free to leave.
-// The page that holds the views is told the outcome, to say it as it says any read or any failure.
+// runs a disk measure in the background so the user can leave the page, then notifies the shell of the outcome
 function measure(fresh: boolean): void {
   if (measuring) return
   measuring = true
@@ -179,7 +177,7 @@ function measure(fresh: boolean): void {
 
 element('disk-measure').addEventListener('click', () => measure(true))
 
-// What chade disk measures: what takes the disk of each system, folder by folder, from the whole disk down to what is large.
+// renders the Disk page showing folder-by-folder disk usage from the root down to the size threshold
 export const diskPage = {
   section: element('disk'),
   title: (params: URLSearchParams): string => `Disk ${params.get('at') ?? params.get('system') ?? ''}`.trim(),
@@ -196,7 +194,7 @@ export const diskPage = {
     measure(false)
     return get<{ machine: string; version: string }>('ping')
   },
-  // Read again when asked, as a terminal or the daily run may have saved a new one, and never measured by the page reading itself again.
+  // reloads saved disk data only when requested, never triggering a new measurement during periodic refresh
   async reload(requested = false): Promise<Loaded | void> {
     if (!requested || measuring) return
     disk = await get<Loaded>('disk')

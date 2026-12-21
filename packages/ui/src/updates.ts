@@ -1,5 +1,5 @@
 import type { Change, Dependency, InstalledTool, Inventory, Provisioning, Update } from '@chade/daemon'
-// These modules alone, as the rest of the daemon is for Node and not for the page.
+// imports only browser-safe daemon modules, because the rest of the daemon targets Node.js
 import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, toolRefused, updatesOf } from '@chade/daemon/inventory'
 import { address, get, keepAddress, post, route } from './api.js'
 import { commandLine, element, node } from './dom.js'
@@ -21,7 +21,7 @@ const TABS: { id: Tab; name: string; title: string }[] = [
   { id: 'tools', name: 'Tools', title: 'The tools of the machine, those with a newer version first' },
   { id: 'problems', name: 'Unknown', title: 'The packages and images whose newest version is unknown, and why' },
 ]
-// The chips: what fixes a vulnerability, then each size of change.
+// lists update filter chips: vulnerability fixes first, then semver change sizes
 type Level = 'fixes' | Change
 const LEVELS: Level[] = ['fixes', 'major', 'minor', 'patch', 'rebuilt']
 const TONES: Record<Change, string> = { major: 'warn', minor: 'info', patch: 'quiet', rebuilt: 'quiet' }
@@ -37,12 +37,12 @@ let writing = false
 let checking = false
 let failure: string | undefined
 let tab: Tab = 'packages'
-// No level chosen shows them all.
+// shows all update levels when undefined
 let level: Level | undefined
-// The tools that are up to date show only when asked.
+// hides up-to-date tools until the user toggles them on
 let allTools = false
 let filter = ''
-// The repository that the address names, when one page links to its updates.
+// filters updates to a single repository linked from its repository page
 let only: string | undefined
 const opened = new Set<string>()
 
@@ -95,7 +95,7 @@ function toolsOf(inventory: Inventory, system: string | undefined): InstalledToo
 
 const levelMatches = (update: Update): boolean => level === undefined || (level === 'fixes' ? update.fixes > 0 : update.change === level)
 
-// The updates of the system, with only the places that the filter names, unless it names the package.
+// filters system updates by kind, repository and text, matching either package names or manifest paths
 function updatesIn(inventory: Inventory, system: string | undefined, kind: 'packages' | 'images'): Update[] {
   const uses = inventory.dependencies.filter(
     (one) => one.system === system && (one.kind === 'image') === (kind === 'images') && (only === undefined || one.repository === only) && (has(one.name) || has(one.repositoryName) || has(one.file)),
@@ -132,7 +132,7 @@ function updateItem(update: Update): HTMLElement {
   facts.append(badge(update.change, TONES[update.change]))
   summary.append(main, facts)
   details.append(summary)
-  // The places are drawn when the update is opened, as there can be hundreds of updates.
+  // renders usage details lazily on expand because there can be hundreds of updates
   details.addEventListener('toggle', () => {
     if (!details.open) {
       opened.delete(key)
@@ -343,7 +343,7 @@ function renderToggles(inventory: Inventory, all: string[], system: string | und
   }
   if (tab === 'packages' || tab === 'images') groups.push(levelChips(updatesIn(inventory, system, tab)))
   if (tab === 'tools') groups.push(toggle('Also up to date', allTools, 'chip quiet', () => (allTools = !allTools)))
-  // The one repository shown, which a click lets go.
+  // adds a removable chip for the linked repository filter
   if (only !== undefined && (tab === 'packages' || tab === 'images')) groups.push(toggle(`${only.split(/[\\/]/).findLast(Boolean)} ✕`, true, 'chip quiet', () => (only = undefined)))
   element('updates-toggles').replaceChildren(...groups)
 }
@@ -366,7 +366,7 @@ function render(): void {
   const inventory = read.inventory ?? EMPTY
   const all = systems(inventory)
   const system = chosenSystem(all)
-  // A check that ends after the page was left must not change the address of another page.
+  // avoids overwriting the URL if a background check completes after navigating away
   if (route().get('page') === 'updates') keepAddress({ page: 'updates', system, tab, change: level, repository: only })
   renderTabs(inventory, system)
   renderToggles(inventory, all, system)
@@ -382,7 +382,7 @@ function dated(value: Read): Read {
   return value.inventory ? { ...value, scannedAt: value.inventory.date } : value
 }
 
-// The registries take their time, so the check runs behind the page, which stays free to leave.
+// runs registry checks in the background so the user can navigate away while waiting
 function checkNow(): void {
   if (checking) return
   checking = true
@@ -418,7 +418,7 @@ element<HTMLInputElement>('updates-filter').addEventListener('input', (event) =>
   render()
 })
 
-// What has a newer version: the packages, the images and the tools.
+// renders the Updates page for outdated packages, container images and tools
 export const updatesPage = {
   section: element('updates'),
   title: (): string => 'Updates',
@@ -428,7 +428,7 @@ export const updatesPage = {
   },
   age: (): string | undefined => (checking ? 'Checking…' : undefined),
   async show(params: URLSearchParams): Promise<Read> {
-    // The address gives the tab and the filters: none in the address is none on the page.
+    // resets the repository filter from the URL so leaving and returning clears stale state
     only = params.get('repository') ?? undefined
     const system = params.get('system')
     if (system) chooseSystem(system)
@@ -436,14 +436,14 @@ export const updatesPage = {
     tab = asked ?? 'packages'
     level = LEVELS.find((one) => one === params.get('change'))
     const value = await readAll()
-    // Without a tab in the address, a repository opens on the part that it has updates in.
+    // defaults a linked repository to the tab where it actually has updates when no tab is specified
     if (only !== undefined && asked === undefined && value.inventory && updatesIn(value.inventory, system ?? undefined, 'packages').length === 0) {
       tab = 'images'
       render()
     }
     return value
   },
-  // Read again when asked. The page that reads itself again does not change what is open.
+  // reloads saved inventory only when requested, preserving expanded rows across periodic refreshes
   async reload(asked = false): Promise<Read | void> {
     if (asked) return readAll()
   },

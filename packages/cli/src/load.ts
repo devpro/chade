@@ -4,13 +4,13 @@ import { seconds, type Progress } from './activity.js'
 import { formatBytes } from './report.js'
 import { isNativeWindows, type Host } from './system.js'
 
-// What keeps a scan from slowing the other work of the machine: it waits while the machine is busy, then runs at a low priority.
+// delays scans while the machine is busy and runs scan commands at low CPU priority
 
 export interface Load {
   system: string
-  // The part of the processor in use, from 0 to 1.
+  // holds fractional CPU utilization between 0 and 1
   cpu: number
-  // In bytes.
+  // holds free and total memory in bytes
   free: number
   total: number
 }
@@ -20,10 +20,10 @@ const BUSY_CPU = 0.5
 const FREE_MEMORY = 4e9
 const SAMPLE_MS = 5000
 const LOOK_MS = 60_000
-// A machine that is always busy must still be scanned.
+// caps wait time at one hour so a continuously busy machine still gets scanned
 const LONGEST_MS = 60 * 60_000
 
-// Used percent of the processor, then total and free memory in kB, one on each line.
+// prints Windows CPU usage percent, total memory kB and free memory kB on separate lines
 const WINDOWS_LOAD = '(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average; Get-CimInstance Win32_OperatingSystem | ForEach-Object { $_.TotalVisibleMemorySize; $_.FreePhysicalMemory }'
 
 function processorTimes(): { idle: number; all: number } {
@@ -56,7 +56,7 @@ export async function readLoads(host: Host, sampleMs = SAMPLE_MS): Promise<Load[
   return other ? [...loads, other] : loads
 }
 
-// Why the machine is busy, undefined when it is free.
+// returns the reason any system is busy, or undefined when all systems are free
 export function busyWith(loads: Load[]): string | undefined {
   for (const { system, cpu, free, total } of loads) {
     if (cpu >= BUSY_CPU) return `${system} uses ${Math.round(cpu * 100)}% of its processor`
@@ -86,7 +86,7 @@ export async function waitUntilFree(read: () => Promise<Load[]>, log: Progress, 
   log(busy ? `starting on a busy machine after ${waited}: ${busy}` : `the machine is free after ${waited}`)
 }
 
-// The host whose commands leave the processor to the other work, as that work may also start during a scan.
+// wraps a host so its commands run at background CPU priority in case interactive work starts during a scan
 export function inBackground(host: Host): Host {
   return { ...host, run: (command, args, options) => host.run(command, args, { ...options, background: true }) }
 }

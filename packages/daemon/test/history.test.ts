@@ -72,7 +72,7 @@ test('the page of a remote on the web, at a branch on the forges whose page of a
   assert.equal(webAddress('https://ada:secret@bitbucket.org/ada/work.git/', 'main'), 'https://bitbucket.org/ada/work/src/main')
   assert.equal(webAddress('https://git.example.test:8443/ada/work.git', 'main'), 'https://git.example.test:8443/ada/work')
   assert.equal(webAddress('git@github.com:ada/work.git'), 'https://github.com/ada/work')
-  // A folder, a host of the local network, or a host alone, has no page.
+  // returns no web page for folder remotes, local network hosts or bare hosts
   for (const remote of ['/srv/git/work.git', 'C:\\repos\\work.git', 'file:///srv/git/work.git', 'nas:work.git', 'https://github.com/']) {
     assert.equal(webAddress(remote, 'main'), undefined, remote)
   }
@@ -103,7 +103,7 @@ before(async () => {
   await git(work, 'commit', '--quiet', '-am', 'Change a, and remove a file\n\nWith a body.')
   await git(work, 'merge', '--quiet', '--no-ff', '-m', 'Merge feature', 'feature')
   await git(work, 'tag', 'v1.0')
-  // Staged, changed and untracked, one of each.
+  // prepares one staged, one unstaged and one untracked change
   await rename(join(work, 'b.txt'), join(work, 'c.txt'))
   await git(work, 'add', '--all')
   await writeFile(join(work, 'a.txt'), 'one\n2\nthree\n')
@@ -132,7 +132,7 @@ test('a repository gives its branches, its history from the newest commit, and t
   assert.equal(merge.author, 'Ada')
   assert.equal(detail.commits.at(-1)?.subject, 'Start')
   assert.equal(detail.more, false)
-  // No remote holds the commit checked out, so it can be amended.
+  // marks the commit amendable because no remote holds it yet
   assert.deepEqual(detail.last, { message: 'Merge feature', pushed: false })
   assert.deepEqual(detail.changes, [
     { path: 'a.txt', staged: ' ', unstaged: 'M' },
@@ -149,7 +149,7 @@ test('a repository gives the page of its remote, at the branch checked out once 
   const web = async () => ((await api.repository(query({ system: 'linux', path: forge }))) as Detail).web
   assert.equal(await web(), undefined)
   await git(forge, 'remote', 'add', 'origin', 'git@github.com:ada/forge.git')
-  // Never pushed, so the page of the repository only.
+  // links to the repository root when the branch has never been pushed
   assert.equal(await web(), 'https://github.com/ada/forge')
   await git(forge, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
   await git(forge, 'branch', '--quiet', '--set-upstream-to=origin/main')
@@ -172,7 +172,7 @@ test('a hidden branch leaves out the commits no other branch, tag or HEAD reache
   }
   assert.deepEqual(await subjects(), ['Aside', 'Start'])
   assert.deepEqual(await subjects('aside'), ['Start'])
-  // The branch checked out stays, through HEAD, and a value that is no branch is no pattern either.
+  // keeps HEAD visible and rejects unknown names or wildcard patterns when hiding branches
   assert.deepEqual(await subjects('main', '*', '--all'), ['Aside', 'Start'])
   const detail = (await api.repository(query({ system: 'linux', path: side }))) as Detail
   assert.deepEqual(detail.tags, [{ name: 'v0.1', commit: detail.commits[1].hash }])
@@ -228,7 +228,7 @@ test('the diff of the working tree is what is staged, or what is changed and not
   assert.match((await filePatch(work, 'staged', 'c.txt')).patch, /^rename from b\.txt$/m)
   assert.deepEqual(await files('unstaged'), [{ path: 'a.txt', status: 'M', binary: false, additions: 1, deletions: 0 }])
   assert.match((await filePatch(work, 'unstaged', 'a.txt')).patch, /^\+three$/m)
-  // A file not tracked yet reads as a new file, with its every line added.
+  // reports an untracked file as added with all lines counted
   assert.deepEqual(await files('untracked'), [{ path: 'new.txt', status: 'A', binary: false, additions: 1, deletions: 0 }])
   const untracked = await filePatch(work, 'untracked', 'new.txt')
   assert.match(untracked.patch, /^new file mode/m)
@@ -242,7 +242,7 @@ test('a large commit lists its every file, and gives the changes of each one who
   const content = `${'x'.repeat(3 * 1024 * 1024)}\n`
   await writeFile(join(large, 'a.min.js'), content)
   await writeFile(join(large, 'b.txt'), 'after the large one\n')
-  // A name that is a pattern, which names that file alone.
+  // tests a path containing glob characters to ensure it matches literally
   await writeFile(join(large, '[b].txt'), 'brackets\n')
   await git(large, 'add', '.')
   await git(large, 'commit', '--quiet', '-m', 'Large')
@@ -265,7 +265,7 @@ test('every untracked file is listed, a repository inside of the repository with
   const { files } = (await api.diff(query({ system: 'linux', path: many, target: 'untracked' }))) as Diff
   assert.equal(files.length, 206)
   assert.equal(files[0].additions, 1)
-  // Past the files counted, a file is listed and opens all the same.
+  // omits line counts past the untracked cap while keeping the file listed and readable
   assert.equal(files[204].additions, undefined)
   assert.match((await filePatch(many, 'untracked', 'f304.txt')).patch, /^\+line$/m)
   assert.equal((await filePatch(many, 'untracked', 'nested/')).patch, '')
@@ -296,6 +296,6 @@ test('a request reaches only a repository under the repos folders, and only a co
   ]) {
     assert.equal(await status(api.diff(query({ system: 'linux', path: work, target, file }))), 404, file)
   }
-  // A full hash that names no commit is an error of git, not a refused request.
+  // returns 500 from git rather than 400 for a valid hash that names no commit
   assert.equal(await status(api.diff(query({ system: 'linux', path: work, target: '0'.repeat(40) }))), 500)
 })

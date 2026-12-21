@@ -3,7 +3,7 @@ import { isMap, isScalar, isSeq, parseDocument, Scalar, type Document, type Node
 import { parseConfig } from './config.js'
 import { expandHome } from './paths.js'
 
-// A list of the configuration: what its values are, and what a custom entry carries besides its name.
+// describes a configurable list key, its item validation mode and custom entry option
 interface ListKey {
   values: 'paths' | 'names' | 'patterns'
   entry?: 'command' | 'github'
@@ -13,7 +13,7 @@ interface ListKey {
 
 const SCALARS = ['store', 'machine', 'daily', 'scan.unusedDays'] as const
 
-// The keys that chade config changes, the one place that lists them.
+// lists every configuration key supported by chade config in one authoritative place
 export const CONFIG_KEYS = [
   'store',
   'machine',
@@ -33,7 +33,7 @@ export const CONFIG_KEYS = [
   'provisioning.windows.profiles',
 ]
 
-// The sections that unset also removes whole.
+// lists whole top-level sections that chade config unset can remove
 const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning', 'cleanup'])
 
 function listKey(key: string): ListKey | undefined {
@@ -48,7 +48,7 @@ function listKey(key: string): ListKey | undefined {
 
 export interface EditContext {
   home: string
-  // the folder that a relative path is read from
+  // holds the working directory used to resolve relative paths
   cwd: string
 }
 

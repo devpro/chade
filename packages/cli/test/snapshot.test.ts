@@ -12,10 +12,10 @@ import type { Host } from '../src/system.js'
 import { Windows } from '../src/windows.js'
 import { fakePuppet } from './puppet-fake.js'
 
-// A Linux host stores its files under their Linux path, which a path of Windows is not.
+// skips Linux-path snapshot tests on Windows where POSIX paths do not exist
 const linuxOnly = process.platform === 'win32' && 'a Linux host on Windows'
 
-// The store commits with an identity of its own, whatever the global git configuration of the machine running the tests holds: signing, hooks, a missing name.
+// isolates test git commits from host global git config (signing, hooks or missing identity)
 process.env.GIT_CONFIG_GLOBAL = '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'chade test'
@@ -27,7 +27,7 @@ let drive: string
 const warnings: string[] = []
 const log: Logger = { info: () => {}, warn: (message) => warnings.push(message) }
 
-// Stands in for the tools of a WSL machine, where C:\ is a folder of the test and every other command is the real one, git above all.
+// mocks WSL Windows tools over a temporary drive while delegating git and other commands to real binaries
 const fakeRun: Run = async (command, args, options) => {
   if (command === 'apt-mark') return { code: 0, stdout: 'git\ncurl\n', stderr: '' }
   if (command === 'snap') return { code: NOT_FOUND, stdout: '', stderr: '' }
@@ -80,14 +80,14 @@ test('a snapshot writes the files and inventories of the machine, redacted, in o
   const config: Config = { store, linux: { files: ['~/.app/config.yml'], inventories: ['apt-manual', 'snap'], repos: [] }, redact: [] }
   const result = await snapshot(config, host(), log, { secretScan: false })
   assert.ok(result.commit)
-  // The date and time tell one snapshot from the next in a log of subjects.
+  // includes local date and minute in snapshot commit subjects to tell snapshots apart in git log
   const subject = (await run('git', ['-C', store, 'log', '-1', '--format=%s'])).stdout.trim()
   assert.match(subject, /^TEST-PC: snapshot of linux, \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   assert.equal(timestamp(new Date(2026, 0, 5, 7, 9)), '2026-01-05 07:09')
   const file = join(store, 'TEST-PC', 'linux', 'files', root.slice(1), 'home', '.app', 'config.yml')
   assert.equal(await readFile(file, 'utf8'), 'url: https://example.test\ntoken: xxx\n')
   assert.equal(await readFile(join(store, 'TEST-PC', 'linux', 'inventories', 'apt-manual.txt'), 'utf8'), 'git\ncurl\n')
-  // A tool that is not installed is no inventory at all, rather than an empty one that would read as "nothing installed".
+  // omits inventory files for missing tools so they are not mistaken for empty inventories
   assert.ok(!existsSync(join(store, 'TEST-PC', 'linux', 'inventories', 'snap.txt')))
   assert.deepEqual(warnings, [])
   assert.equal(await commits(), 1)
@@ -161,7 +161,7 @@ test('on WSL, the Windows files and winget land in a windows folder beside the d
   const winget = await readFile(join(store, 'TEST-PC', 'windows', 'inventories', 'winget.json'), 'utf8')
   assert.match(winget, /Git\.Git/)
   assert.doesNotMatch(winget, /CreationDate/)
-  // The export file is temporary, on the Windows side.
+  // removes the temporary winget export file from the Windows side after snapshotting
   assert.ok(!existsSync(join(drive, 'Temp', `chade-winget-${process.pid}.json`)))
   assert.ok(existsSync(join(store, 'TEST-PC', 'wsl-test', 'inventories', 'apt-manual.txt')))
   assert.deepEqual(warnings, [])
@@ -196,7 +196,7 @@ test('a configuration without a store takes no snapshot and compares none, and n
 const gitleaks = (await run('gitleaks', ['version'])).code === 0
 
 test('a secret no redact key masks stops the commit', { skip: !gitleaks && 'gitleaks is not installed' }, async () => {
-  // The key is put together at run time, so the scan of this repository never finds it in the source.
+  // constructs the fake AWS key at runtime so secret scanners never flag this test source
   const key = ['AKIA', 'Z3MZKLQRE6OJBN7X'].join('')
   await writeFile(join(root, 'home', '.app', 'aws'), `[default]\naws_access_key_id = ${key}\n`)
   const config: Config = { store, linux: { files: ['~/.app/aws'], inventories: [], repos: [] }, redact: [] }
@@ -217,7 +217,7 @@ test('a store in a subfolder of a repository commits only its machine folder, an
   assert.ok(result.commit)
   const committed = (await run('git', ['-C', repository, 'show', '--name-only', '--format=', 'HEAD'])).stdout.trim().split('\n')
   assert.ok(committed.every((path) => path.startsWith('systems/TEST-PC/linux/')), committed.join(', '))
-  // The file staged before the snapshot is still staged, and still not committed.
+  // leaves unrelated pre-staged store files staged and uncommitted after a snapshot
   assert.equal((await run('git', ['-C', repository, 'diff', '--cached', '--name-only'])).stdout.trim(), 'todo.md')
   const args = await diffArgs(config, 'TEST-PC', run, undefined, {})
   assert.match((await run('git', args)).stdout, /systems\/TEST-PC\/linux\/files/)

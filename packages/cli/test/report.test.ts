@@ -48,7 +48,7 @@ test('docker system df gives the size and what is reclaimable of each type', () 
   ])
 })
 
-// rows of `docker system df -v --format json` and `docker container inspect` on Docker 29.1, cut down and resized
+// trims real Docker 29.1 system df and container inspect outputs into compact test fixtures
 const NOW = Date.parse('2026-12-06T20:00:00Z')
 const DF_VERBOSE = JSON.stringify({
   Images: [
@@ -93,7 +93,7 @@ test('docker system df -v gives each image, container, volume and build cache en
   assert.deepEqual(disk.containers[1], { name: 'upbeat_goodall', image: 'sha256:0e0e', running: false })
   assert.deepEqual(disk.volumes[0], { name: '738d40258eef', anonymous: true, links: 0, size: 5_500_000_000 })
   assert.deepEqual(disk.cache[1], { size: 6_100_000_000, shared: false, inUse: false, lastUsed: Date.parse('2026-11-21T13:09:42Z') })
-  // a cache entry never used again counts from when it was made
+  // falls back to creation time when a build cache entry was never reused
   assert.equal(disk.cache[2].lastUsed, Date.parse('2026-12-05T13:09:41Z'))
 })
 
@@ -174,7 +174,7 @@ test('a disabled snap revision is the name and the revision', () => {
   ])
 })
 
-// A Linux host reads the files and runs the tools of Linux, which Windows does not have.
+// skips Linux-host tests on Windows where Linux system tools and paths are absent
 const linuxOnly = process.platform === 'win32' && 'a Linux host on Windows'
 
 test('a report of a Linux machine measures every source, and hints where it is worth it', { skip: linuxOnly }, async () => {
@@ -197,14 +197,14 @@ test('a report of a Linux machine measures every source, and hints where it is w
   const text = renderReport(result)
   assert.match(text, /docker image prune -a --filter until=168h -f/)
   assert.match(text, /docker container rm mongodb practical_morse upbeat_goodall/)
-  // the build cache shared with images is counted once, in the images
+  // counts build cache shared with images once under images rather than twice
   assert.match(text, /Build Cache\s+26\.4 GB, 6\.1 GB reclaimable, 8\.5 GB shared with images, 1 of 4 in use/)
   assert.match(text, /on disk\s+27\.9 GB/)
   assert.match(text, /journalctl --vacuum-size=500M/)
   assert.match(text, /sudo microk8s stop/)
   assert.match(text, /~\/\.npm\s+1\.0 kB/)
   assert.match(text, /^ {4}How to: chade ui, Docs, System clean-up, #journal$/m)
-  // A cache under the threshold is measured, and gets no hint.
+  // reports caches below the cleanup threshold without emitting a hint
   assert.doesNotMatch(text, /npm cache clean/)
 })
 
@@ -225,7 +225,7 @@ test('robocopy gives the bytes of a folder, whatever the language of Windows', (
   assert.equal(parseRobocopy('ERROR 2 (0x00000002) Accessing Source Directory'), undefined)
 })
 
-// Stands in for Windows, where C:\ is a folder of the test and every folder has the same size.
+// mocks Windows reporting tools over a temporary drive folder returning fixed byte sizes
 function windowsTools(drive: string, bytes: number): Run {
   const variables: Record<string, string> = { '%USERPROFILE%': String.raw`C:\Users\me`, '%LOCALAPPDATA%': String.raw`C:\Users\me\AppData\Local` }
   return (command, args) => {
@@ -234,7 +234,7 @@ function windowsTools(drive: string, bytes: number): Run {
     if (command === 'wslpath') return answer(join(drive, args[1].slice(3).replaceAll('\\', '/')))
     if (command === 'tasklist.exe') return answer('"Code.exe","4120","Console","1","2 000 K"\r\n')
     if (command === 'powershell.exe') return answer('66540240\r\n15509544\r\n')
-    // A listing that finds files exits with 1.
+    // returns robocopy exit code 1 for a normal listing that found files
     if (command === 'robocopy.exe') return answer(robocopySummary(bytes), 1)
     return answer('', NOT_FOUND)
   }
@@ -281,16 +281,16 @@ test('a report from Windows measures with Windows tools, and leaves the Linux se
   }
   const host: Host = { machine: 'TEST-PC', home, run: fakeRun, windows: new Windows(fakeRun, true), systems: [{ kind: 'windows', id: 'windows' }] }
   const result = await report(undefined, host)
-  // A C: drive exists when the test itself runs on Windows.
+  // accounts for a real C: drive present when running tests natively on Windows
   assert.deepEqual(
     result.sections.map((section) => section.title).filter((title) => title !== 'Windows disk'),
     ['Memory', 'Security'],
   )
-  // No distribution in the registry, so no settings of WSL to suggest.
+  // omits WSL settings hints when the registry lists no WSL distributions
   assert.ok(!result.sections.some((section) => section.title === 'WSL settings'))
   const text = renderReport(result)
   assert.match(text, /RAM\s+.+ used of /)
   assert.match(text, /process Code\.exe\s+2\.0 MB/)
-  // A single system needs no heading of its own.
+  // omits system section dividers when a report covers only one system
   assert.doesNotMatch(text, /===/)
 })

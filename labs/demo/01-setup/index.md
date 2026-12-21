@@ -49,7 +49,9 @@ chade runs on Node.js 24 or later, which the machine already has, and installs w
    cd ~ && \
    wget -q "${NPM_REGISTRY_URL}/npm/-/npm-${NPM_VERSION}.tgz" -O npm.tgz && \
    wget -q "${NPM_REGISTRY_URL}/npm/${NPM_VERSION}" -O npm.json && \
-   python3 -c 'import base64, hashlib, json, sys; want = json.load(open("npm.json"))["dist"]["integrity"]; got = "sha512-" + base64.b64encode(hashlib.sha512(open("npm.tgz", "rb").read()).digest()).decode(); print("integrity", "ok" if got == want else "MISMATCH"); sys.exit(got != want)'
+   want=$(node -p 'JSON.parse(require("node:fs").readFileSync("npm.json", "utf8")).dist.integrity') && \
+   got=$(node -p '"sha512-" + require("node:crypto").createHash("sha512").update(require("node:fs").readFileSync("npm.tgz")).digest("base64")') && \
+   if [ "$got" = "$want" ]; then echo "integrity ok"; else echo "integrity MISMATCH"; false; fi
    ```
 
 3. Unpack it under `/usr/local`, where the global packages of npm go, then check its version:

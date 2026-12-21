@@ -19,7 +19,7 @@ const MAX_ENTRIES = 50
 // gives du and robocopy the time a disk that the cache does not hold yet takes, which is minutes and not hours
 const TIMEOUT_MS = 30 * 60_000
 
-// The last measure of the whole disk, saved beside the configuration, which the interface shows at once.
+// locates the saved whole-disk measure beside config.yml so the interface loads it immediately
 export function diskFile(configFile: string): string {
   return join(dirname(configFile), 'disk.json')
 }
@@ -27,7 +27,7 @@ export function diskFile(configFile: string): string {
 export async function readDisk(file: string): Promise<Disk | undefined> {
   try {
     const saved = JSON.parse(await readFile(file, 'utf8')) as Partial<Disk>
-    // A measure of an earlier version, with one system and no list, is measured again.
+    // discards legacy single-system disk files without a measures array so they are measured again
     return Array.isArray(saved.measures) ? (saved as Disk) : undefined
   } catch {
     return undefined
@@ -62,8 +62,8 @@ export function parseUnreadable(stderr: string): string[] {
   return unreadable
 }
 
-// reads a line of robocopy: a file with its size, or a folder refused, whose message is in the language of Windows while its code is not
-// Splits the line on its tabs rather than matching it, as a pattern that backtracks would slow down on the million lines of a drive.
+// parses a robocopy log line into a file size or unreadable folder (using error code because messages are localized).
+// Splits on tabs instead of regex matching to avoid backtracking across a million drive entries.
 export function parseRobocopyLine(line: string): { file: [string, number] } | { unreadable: string } | undefined {
   if (line.startsWith('\t')) {
     const fields = line.split('\t')
@@ -86,7 +86,7 @@ export function thresholdOf(total: number): number {
   return Math.max(MIB, Math.round(total / 2000))
 }
 
-// gives the folder above a path, the root being above the paths just below it whether its name ends with the separator or not
+// returns the parent folder of path, keeping root as parent of its immediate children regardless of trailing separator
 function parentOf(path: string, root: string, separator: Separator): string {
   const parent = path.slice(0, path.lastIndexOf(separator))
   return parent.length < root.length ? root : parent
@@ -109,7 +109,7 @@ export function addFile(folders: Map<string, number>, root: string, separator: S
   }
 }
 
-// Builds the tree of what is at least the threshold, so that it stops by itself at the level where nothing large is left.
+// builds a size tree pruned at the threshold so recursion stops once nothing large remains
 export function diskTree(root: string, separator: Separator, folders: Map<string, number>, files: [string, number][], unreadable: string[], threshold: number): DiskEntry {
   const closed = new Set(unreadable)
   const prefix = root.endsWith(separator) ? root : `${root}${separator}`
@@ -123,7 +123,7 @@ export function diskTree(root: string, separator: Separator, folders: Map<string
   }
   const nameOf = (path: string): string => path.slice(path.lastIndexOf(separator) + 1)
   for (const [path, bytes] of folders) if (under(path) && !closed.has(path) && bytes >= threshold) add(path, { name: nameOf(path), kind: 'folder', bytes })
-  // A folder that could not be read is listed whatever its size, as its size says nothing of its content.
+  // always includes unreadable folders regardless of measured size, because their real content is unknown
   for (const path of closed) if (under(path)) add(path, { name: nameOf(path), kind: 'folder', bytes: folders.get(path) ?? 0, unreadable: true })
   for (const [path, bytes] of files) if (bytes >= threshold) add(path, { name: nameOf(path), kind: 'file', bytes })
   const build = (path: string, entry: DiskEntry): DiskEntry => {
@@ -138,8 +138,7 @@ export function diskTree(root: string, separator: Separator, folders: Map<string
 
 // ── Measure ────────────────────────────────────────────────────────────────
 
-// Measures a folder of Linux with du and find, which read a disk ten times faster than Node.js does.
-// -x keeps both on the file system of the folder, out of /proc, /mnt/c and the other mounts.
+// measures Linux folders with du and find using -x to stay off /proc, /mnt/c and other mounts, ten times faster than Node.js
 async function measureLinux(host: Host, system: System, folder: string): Promise<DiskMeasure> {
   const root = folder.length > 1 ? trimTrailing(folder, '/') : folder
   const options = { env: { LC_ALL: 'C' }, timeoutMs: TIMEOUT_MS }
@@ -156,9 +155,7 @@ async function measureLinux(host: Host, system: System, folder: string): Promise
   return { system: system.id, separator: '/', usage: await diskUsage(root), threshold, tree, unreadable }
 }
 
-// Measures a folder of Windows with robocopy, which lists the files with their sizes without copying them, faster than Node.js on Windows.
-// Its list goes to a log file, as the same list through the output of a program of Windows started from WSL takes four times as long.
-// /XJ keeps it out of the junctions, which lead to folders that the measure reaches anyway.
+// measures Windows folders with robocopy /L /XJ to a log file, avoiding junctions and 4x slower WSL stdout piping
 async function measureWindows(host: Host, system: System, folder: string): Promise<DiskMeasure> {
   const windows = host.windows
   if (!windows) throw new Error('Windows cannot be reached from this system')
@@ -173,7 +170,7 @@ async function measureWindows(host: Host, system: System, folder: string): Promi
     const args = [root, 'NUL', '/L', '/E', '/FP', '/BYTES', '/NDL', '/NJH', '/NJS', '/NC', '/XJ', '/R:0', '/W:0', `/UNILOG:${log}`]
     const result = await host.run('robocopy.exe', args, { cwd: windows.cwd(), timeoutMs: TIMEOUT_MS })
     if (result.code === NOT_FOUND) throw new Error('robocopy is not found, and chade disk measures Windows with it')
-    // robocopy gives 16 when it could not run at all, and a lower code for each kind of file it listed.
+    // treats robocopy exit codes 16+ as fatal failures, because lower bitmask codes report normal listing results
     if (result.code >= 16) throw new Error(`robocopy could not list ${root}: ${result.stdout.trim()}`)
     const folders = new Map<string, number>()
     const large: [string, number][] = []
@@ -203,7 +200,7 @@ function windowsPath(folder: string): boolean {
   return /^[A-Za-z]:(\\|$)/.test(folder)
 }
 
-// Measures a folder alone, with the tool of the system it belongs to.
+// measures a single folder with the tool matching its platform
 export async function measureFolder(host: Host, folder: string): Promise<DiskMeasure> {
   const kind = windowsPath(folder) ? 'windows' : 'linux'
   const system = host.systems.find((one) => one.kind === kind)
@@ -211,7 +208,7 @@ export async function measureFolder(host: Host, folder: string): Promise<DiskMea
   return kind === 'windows' ? measureWindows(host, system, folder) : measureLinux(host, system, folder)
 }
 
-// Measures the whole disk of each system, / on Linux and the drive of Windows, each apart, so that one that fails leaves the others.
+// measures each system root independently so one failure does not lose the other systems
 export async function measureDisk(host: Host): Promise<Disk> {
   const measures: DiskMeasure[] = []
   const failures: { system: string; error: string }[] = []

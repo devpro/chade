@@ -1,6 +1,6 @@
 import { copyButton, node } from './dom.js'
 
-// Where a link of a page goes: an address, or null when the target is not in the interface, and its text is left unlinked.
+// resolves a Markdown link target to an interface URL, or null to render plain text
 export type Linker = (target: string) => string | null
 
 export const slugify = (heading: string): string =>
@@ -21,8 +21,7 @@ function anchor(href: string, children: (Node | string)[]): HTMLElement {
   return link
 }
 
-// The links, the code, the bold and the italic of a line, as nodes, never as markup.
-// An image is left out, as the page loads nothing from another site.
+// parses inline links, code, bold and italic into DOM nodes, omitting images so the page loads no external site
 function inline(text: string, link: Linker): (Node | string)[] {
   const nodes: (Node | string)[] = []
   const pattern = /\[!\[[^\]]*\]\([^)\s]+\)\]\([^)\s]+\)|!\[[^\]]*\]\([^)\s]+\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/g
@@ -70,7 +69,7 @@ const cells = (line: string): string[] =>
 
 const ITEM = /^(\s*)([-*]|\d+\.) (.*)/
 
-// A block of the page, and the index of the first line after it.
+// pairs a rendered block element with the next line index to parse
 interface Parsed {
   block: HTMLElement
   next: number
@@ -100,7 +99,7 @@ function quote(lines: string[], index: number, link: Linker): Parsed | undefined
   const quoted: string[] = []
   let next = index
   for (; next < lines.length && lines[next].startsWith('>'); next++) quoted.push(lines[next].replace(/^> ?/, ''))
-  // A note of GitHub starts with its kind between brackets, which is shown as its title.
+  // extracts GitHub alert titles such as [!NOTE] from the first blockquote line
   const kind = /^\[!(\w+)\]$/.exec(quoted[0].trim())?.[1]
   const body = markdown(quoted.slice(kind ? 1 : 0).join('\n'), link)
   return { block: wrap('blockquote', kind ? [node('strong', `${kind[0]}${kind.slice(1).toLowerCase()}`), ...body] : body), next }
@@ -120,7 +119,7 @@ function table(lines: string[], index: number, link: Linker): Parsed | undefined
   return { block: wrap('div', [wrap('table', [wrap('thead', [row('th', head)]), wrap('tbody', rows.map((values) => row('td', values)))])], 'table-wrap'), next }
 }
 
-// What is indented under an item belongs to it: the rest of its text, a block of code, a deeper item, and a blank line before more of them.
+// keeps indented continuations, code blocks, nested lists and intervening blank lines inside a list item
 function inList(lines: string[], index: number): boolean {
   const line = lines[index]
   if (ITEM.test(line) || /^\s{2,}\S/.test(line)) return true
@@ -149,7 +148,7 @@ function itemList(lines: string[], index: number, link: Linker): Parsed | undefi
 
 const BLOCKS: BlockParser[] = [fence, heading, quote, table, itemList]
 
-// A sentence starts on its own line in the sources, so a paragraph is the lines up to a blank one or another block.
+// joins consecutive lines into a paragraph, because source docs place each sentence on its own line
 function paragraph(lines: string[], index: number, link: Linker): { nodes: (Node | string)[]; next: number } {
   const nodes: (Node | string)[] = []
   let next = index
@@ -160,7 +159,7 @@ function paragraph(lines: string[], index: number, link: Linker): { nodes: (Node
   return { nodes, next }
 }
 
-// The Markdown the documentation of chade uses: headings, paragraphs, notes, lists with code under an item, tables and fenced code.
+// parses the Markdown subset used by bundled chade docs into safe DOM nodes
 export function markdown(source: string, link: Linker, tight = false): HTMLElement[] {
   const lines = source.split('\n')
   const blocks: HTMLElement[] = []
@@ -177,7 +176,7 @@ export function markdown(source: string, link: Linker, tight = false): HTMLEleme
       continue
     }
     const { nodes, next } = paragraph(lines, index, link)
-    // The one line of a list item needs no paragraph of its own.
+    // uses a span for single-line tight list items to avoid extra paragraph margins
     blocks.push(wrap(tight && blocks.length === 0 ? 'span' : 'p', nodes))
     index = next
   }

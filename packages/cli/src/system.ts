@@ -8,7 +8,7 @@ import { Windows } from './windows.js'
 
 export interface System {
   kind: Kind
-  // Folder of the system under the machine folder of the store.
+  // names the system subfolder under the machine folder in the store
   id: string
 }
 
@@ -20,7 +20,7 @@ export interface Host {
   windows?: Windows
 }
 
-// A run from Windows itself, where the Linux tools are missing and commands go through cmd.exe.
+// detects native Windows execution where Linux tools are absent and commands run via cmd.exe
 export function isNativeWindows(host: Host): boolean {
   return !host.systems.some((system) => system.kind === 'linux')
 }
@@ -48,7 +48,7 @@ export interface DetectOptions {
   platform?: NodeJS.Platform
 }
 
-// The systems one run captures: Windows alone on Windows, the distribution and its Windows host on WSL, Linux alone otherwise.
+// returns the system kinds captured on this platform: windows alone, linux+windows on WSL, or linux alone
 export function systemKinds(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, proc = '/proc'): Kind[] {
   if (platform === 'win32') return ['windows']
   if (platform !== 'linux') throw new Error('chade runs on Linux, on WSL and on Windows')
@@ -61,7 +61,7 @@ export async function detectHost(options: DetectOptions = {}): Promise<Host> {
   const home = env.HOME ?? homedir()
   const kinds = systemKinds(options.platform, env)
   if (!kinds.includes('linux')) {
-    // The computer name is the one WSL gives the same machine, so a run from Windows and a run from WSL share its folder.
+    // uses COMPUTERNAME so runs from native Windows and WSL share the same machine folder
     const machine = options.machine ?? env.COMPUTERNAME ?? hostname()
     return { machine: machineName(machine), home, run, windows: new Windows(run, true), systems: [{ kind: 'windows', id: 'windows' }] }
   }
@@ -69,7 +69,7 @@ export async function detectHost(options: DetectOptions = {}): Promise<Host> {
     return { machine: machineName(options.machine ?? hostname()), home, run, systems: [{ kind: 'linux', id: 'linux' }] }
   }
   const windows = new Windows(run)
-  // The Windows computer name names the physical machine, which a hostname set in wsl.conf would hide.
+  // prefers Windows COMPUTERNAME to identify the physical machine even if wsl.conf overrides hostname
   const machine = options.machine ?? (await windows.env('COMPUTERNAME')) ?? hostname()
   return {
     machine: machineName(machine),

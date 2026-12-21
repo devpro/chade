@@ -1,4 +1,4 @@
-// What chade report measures, as the command gives it with --json and the interface shows it.
+// defines the report model shared by chade report --json and the web interface
 export interface Measure {
   label: string
   bytes?: number
@@ -6,13 +6,13 @@ export interface Measure {
 }
 
 export interface Section {
-  // The system measured, absent from a report an earlier version saved.
+  // names the system measured, absent in reports saved by older versions
   system?: string
   title: string
   measures: Measure[]
-  // What to do about a measure, each the command or setting the machine documentation gives.
+  // lists commands or settings that address the finding
   hints: string[]
-  // Section of docs/cleanup.md that explains the hints.
+  // points to the docs/cleanup.md anchor that explains the hints
   guide?: string
 }
 

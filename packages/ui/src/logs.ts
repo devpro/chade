@@ -9,7 +9,7 @@ interface Read {
   lines: LogLine[]
 }
 
-// A job writes a line every few seconds, so the page reads often while it is looked at.
+// polls every few seconds while visible so active jobs stream live lines
 const FOLLOW_MS = 3000
 
 let read: Read | undefined
@@ -48,7 +48,7 @@ function render(): void {
   if (shown.length === 0) return element('logs-content').replaceChildren(node('p', 'No job ran yet', 'empty'))
   const table = node('table', '', 'log')
   const body = node('tbody')
-  // The newest line is the one to see, so it comes first.
+  // reverses lines so the newest step appears at the top
   body.append(...shown.toReversed().map(row))
   table.append(body)
   element('logs-content').replaceChildren(table)
@@ -59,14 +59,14 @@ async function follow(): Promise<void> {
   const last = read?.lines.at(-1)?.date
   const count = read?.lines.length
   read = await get<Read>('logs')
-  // Nothing is drawn again without a new line, so the page stays still.
+  // skips redrawing when no new line arrived so scrolling and text selection stay steady
   if (read.lines.at(-1)?.date !== last || read.lines.length !== count) render()
 }
 
-// The page that holds the views says when the server does not answer.
+// ignores poll failures here because the shell displays server disconnects
 setInterval(() => void follow().catch(() => undefined), FOLLOW_MS)
 
-// What the scan, the inventory and the report do, from a terminal and from the server.
+// renders the Logs page showing CLI and server job output
 export const logsPage = {
   section: element('logs'),
   title: (): string => 'Logs',

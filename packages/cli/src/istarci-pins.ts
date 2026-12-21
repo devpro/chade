@@ -13,15 +13,15 @@ export interface Reviewed {
 }
 
 export interface IstarciSystem {
-  // the configuration of IstarCI, as its system writes the path
+  // holds the IstarCI config path formatted for its system
   config: string
   // gives the path that chade reads for a path of the system, because WSL reads the files of Windows through /mnt
   read: (path: string) => Promise<string>
   windows: boolean
-  // the folder of the tools of Puppet, as its system writes the path
+  // holds the Puppet tool directory formatted for its system
   bin: string
   reviewed: Map<string, Reviewed>
-  // the tools that the module installs
+  // lists tool names managed by the Puppet module
   managed: Set<string>
 }
 

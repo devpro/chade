@@ -1,4 +1,4 @@
-// A Markdown file is bundled as its text.
+// declares bundled Markdown imports as plain strings
 declare module '*.md' {
   const text: string
   export default text

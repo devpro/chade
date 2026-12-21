@@ -1,24 +1,23 @@
-// The scan, the inventory, the report and the measure of the disk run once a day while the server of the web interface runs, each when its last run is a day old.
-// The server is what stays up in the background, so nothing is installed in the system to schedule them,
-// and a day the server was stopped is caught up at its next start.
+// schedules daily scan, inventory, report and disk runs inside the running web server without system timers,
+// catching up missed days on the next server start
 
 export const DAY_MS = 24 * 3600 * 1000
 const HOUR_MS = 3600 * 1000
-// Less than the hour between two looks, as a run that ended some seconds after a look would miss the next one.
+// uses a 50-minute threshold under the hourly tick so a job finishing slightly late does not skip the next tick
 export const HOURLY_MS = 50 * 60_000
-// The server answers the page first, and the work of the day comes a minute later.
+// delays the first check by one minute so startup serves the page before background work starts
 const FIRST_MS = 60_000
 
 export interface DailyJob {
   name: string
-  // The date of the last run, saved by the job itself, absent before the first.
+  // reads the job's last run timestamp, or undefined before its first run
   last: () => Promise<string | undefined>
   run: () => Promise<unknown>
-  // The age of the last run that makes the next one due, a day when absent.
+  // overrides the recurrence interval in ms, defaulting to one day
   every?: number
 }
 
-// Runs each job whose last run is a day old or more, one after the other, as the scan and the report each take the machine for a while.
+// runs due jobs sequentially so heavy tasks like scan and report do not contend for the machine
 export async function runDue(jobs: DailyJob[], log: (line: string) => void, now = Date.now()): Promise<string[]> {
   const ran: string[] = []
   for (const job of jobs) {
@@ -37,7 +36,7 @@ export async function runDue(jobs: DailyJob[], log: (line: string) => void, now 
   return ran
 }
 
-// Looks every hour, a day being caught up within the hour it falls due, and stops with the function it returns.
+// polls hourly to catch up any overdue job and returns a stop function
 export function startDaily(jobs: DailyJob[], log: (line: string) => void): () => void {
   let running = false
   const look = (): void => {
@@ -57,7 +56,7 @@ export function startDaily(jobs: DailyJob[], log: (line: string) => void): () =>
   }
 }
 
-// One run at a time of the work it wraps: a call while it runs gets that run, as the page and the day may ask at once.
+// deduplicates concurrent calls so page triggers and scheduled runs share one in-flight execution
 export function single<T>(work: () => Promise<T>): () => Promise<T> {
   let going: Promise<T> | undefined
   return () => {

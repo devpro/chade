@@ -184,7 +184,7 @@ test('Puppet gives its own folders, and a gem of the user that no terminal finds
   assert.deepEqual(found?.desired, { trivy: '0.76.2', cosign: '3.1.6' })
   assert.deepEqual([found?.profiles, found?.wanted, found?.run?.changed], [[], ['base'], 3])
   assert.equal(found?.unread, undefined)
-  // a data written by hand, without the configuration of Hiera that chade writes beside it
+  // creates hand-written puppet.yaml without hiera.yaml to test unread-data detection
   const files = puppetFiles(join(root, 'store'), 'm', 'linux')
   await mkdir(dirname(files.data), { recursive: true })
   await writeFile(files.data, 'workstation::versions:\n  trivy: "0.76.1"\n')

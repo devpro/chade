@@ -4,8 +4,7 @@ import { shot } from '../shot.js'
 
 export type PageName = 'Repositories' | 'Store' | 'Report' | 'Disk' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
 
-// What every page of the interface has, and the tab of the browser that shows it.
-// The tab stays protected, so that a spec reaches the page only through a page object.
+// wraps shared navigation and helpers over a protected Playwright Page so specs access the DOM only through page objects
 export class AppPage {
   readonly machineName: Locator
   readonly message: Locator
@@ -13,7 +12,7 @@ export class AppPage {
   readonly home: Locator
   readonly icon: Locator
   readonly refreshButton: Locator
-  // The count in the header for what needs an action now, and the panel it opens.
+  // locates the header alert counter button and its dropdown panel
   readonly alertsButton: Locator
   readonly alertsPanel: Locator
   readonly alertItems: Locator
@@ -39,7 +38,7 @@ export class AppPage {
     return new kind(this.page)
   }
 
-  // A link of the top of the page, which every page shows.
+  // locates a top-level navigation link present on every page
   menu(name: PageName): Locator {
     return this.page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true })
   }
@@ -48,7 +47,7 @@ export class AppPage {
     await this.page.goto(address)
   }
 
-  // Opens the page without the address that signs in.
+  // opens the app root without passing the sign-in token fragment
   async openWithoutSignIn(): Promise<void> {
     await this.visit('/')
   }

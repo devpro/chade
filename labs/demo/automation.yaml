@@ -1,11 +1,11 @@
 version: 1
 
 defaults:
-  # ms per step primitive, the report takes a few seconds to measure
+  # allows a few seconds per step primitive in ms, because the report takes time to measure
   timeout: 20000
 
 pages:
-  # One tab for the whole lab: the web interface of the laptop, which forward: brings to the lab's own 127.0.0.1:7843.
+  # shares one tab for the whole lab, because forward maps the laptop web interface to 127.0.0.1:7843
   chade:
     url: "http://127.0.0.1:7843/"
     selectors:
@@ -35,7 +35,7 @@ pages:
       technology: '#inventory-content .technology-name'
 
 actions:
-  # The token is the one chade ui printed, captured from the terminal, and the tab keeps it for the next actions.
+  # signs in with the token captured from chade ui in the terminal, which the tab keeps for later actions
   ui.sign-in:
     page: chade
     steps:

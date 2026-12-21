@@ -9,19 +9,19 @@ import type { Latest, Registries } from './registries.js'
 import type { Host, System } from './system.js'
 import { versionOf } from './tools.js'
 
-// The tools installed on a system, with their source and their newest version.
+// discovers tools installed on a system with their source, version and newest available release
 
 interface Known {
-  // The repository of GitHub that releases the tool.
+  // names the GitHub repository publishing tool releases
   github?: string
-  // What comes before the version in the tag of a release.
+  // strips this tag prefix before comparing release versions
   prefix?: string
-  // The arguments that print the version, for a file that does not hold it.
+  // supplies version-printing arguments for binaries that do not embed build info
   version?: string[]
   note?: string
 }
 
-// chade runs only the commands that this list names.
+// restricts version command execution strictly to known catalog binaries
 const CATALOG: Record<string, Known> = {
   argocd: { github: 'argoproj/argo-cd' },
   aztfexport: { github: 'Azure/aztfexport', version: ['--version'] },
@@ -69,7 +69,7 @@ export interface ToolResult {
 
 export interface Environment {
   path: string
-  // The folders where a file is put by hand, so each one is read in full.
+  // lists user-managed bin directories scanned in full rather than filtered by catalog
   direct: string[]
 }
 
@@ -96,9 +96,9 @@ async function executable(path: string): Promise<string | undefined> {
   }
 }
 
-// Each file of the direct folders, and the commands of the catalog in the other folders of the PATH.
+// scans every binary in direct folders plus catalog binaries across the rest of PATH
 async function findTools(environment: Environment): Promise<Found[]> {
-  // The folders of Windows are on the PATH of WSL, and a snap is a link to the snap command.
+  // skips Windows /mnt/ mounts and /snap/bin symlinks on WSL PATH
   const onPath = environment.path.split(':').filter((folder) => folder.startsWith('/') && !folder.startsWith('/mnt/') && !folder.startsWith('/snap/'))
   const found: Found[] = []
   const first = new Map<string, string>()
@@ -110,7 +110,7 @@ async function findTools(environment: Environment): Promise<Found[]> {
       if (real === undefined) continue
       const runs = first.get(name)
       if (runs === undefined) first.set(name, real)
-      // /bin and /usr/bin are one folder, and a link can repeat a file.
+      // deduplicates aliases such as /bin and /usr/bin or symlinks resolving to the same binary
       if (found.some((other) => other.name === name && other.real === real)) continue
       found.push({ name, path, real, shadowed: runs !== undefined && runs !== real })
     }
@@ -118,14 +118,14 @@ async function findTools(environment: Environment): Promise<Found[]> {
   return found.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-// A file under a git repository comes from that repository.
+// detects binaries located inside a git repository so they report the repository as their source
 function inRepository(real: string, home: string): boolean {
   for (let folder = dirname(real); folder !== '/' && folder !== home; folder = dirname(folder)) if (existsSync(posix.join(folder, '.git'))) return true
   return false
 }
 
 async function owner(host: Host, real: string): Promise<string | undefined> {
-  // dpkg can know a file of /usr/bin by its path in /bin.
+  // checks both /usr/bin and /bin paths because dpkg may record pre-usrmerge paths
   for (const path of [real, real.replace(/^\/usr(?=\/s?bin\/)/, '')]) {
     const result = await host.run('dpkg', ['-S', path])
     if (result.code === NOT_FOUND) return undefined
@@ -135,7 +135,7 @@ async function owner(host: Host, real: string): Promise<string | undefined> {
   return undefined
 }
 
-// The installed version and the candidate of each package.
+// parses installed and candidate package versions from apt-cache policy output
 export function parsePolicy(text: string): Map<string, { installed: string; candidate: string }> {
   const found = new Map<string, { installed: string; candidate: string }>()
   for (const block of text.split(/^(?=\S[^\n]*:$)/m)) {
@@ -160,7 +160,7 @@ async function installedVersion(host: Host, path: string, known: Known | undefin
   if (!known?.version) return undefined
   // disables the check of terraform for a newer version, because the registries give it
   const result = await host.run(path, known.version, { cwd: host.home, timeoutMs: 20_000, env: { CHECKPOINT_DISABLE: '1' } })
-  // A tool writes its version with a prefix of its own, go1.27.3 or jq-1.8.1 for instance.
+  // strips tool-specific version prefixes such as go1.27.3 or jq-1.8.1 before parsing
   const text = `${result.stdout}\n${result.stderr}`.replace(/\b(?:go|jq-)(?=\d)/g, '').replace(/\((?=v?\d)/g, ' ')
   const version = versionOf(text)
   return version === 'unknown' ? undefined : version
@@ -170,7 +170,7 @@ async function newest(name: string, version: string | undefined, known: Known | 
   if (name === 'node' && version) return registries.node(version.split('.')[0])
   if (name === 'go') return registries.go()
   if (known?.github) return registries.github(known.github, known.prefix)
-  // A module of a company stays on the machine: only the public hosts are asked.
+  // queries only public hosts so private corporate Go module paths never leave the machine
   const repository = module?.split('/').slice(1, 3).join('/')
   if (module?.startsWith('github.com/') && repository) return registries.github(repository)
   if (module?.startsWith('golang.org/x/')) return registries.goModule(module)
@@ -178,7 +178,7 @@ async function newest(name: string, version: string | undefined, known: Known | 
 }
 
 async function readTool(host: Host, system: System, one: Found, extra: Record<string, Known>, registries: Registries): Promise<InstalledTool> {
-  // A name of the file system can be one that each object inherits, constructor for instance.
+  // checks own properties so binary names like constructor never match Object prototype keys
   const known = [extra, CATALOG].find((entries) => Object.hasOwn(entries, one.name))?.[one.name]
   const tool: InstalledTool = { system: system.id, name: one.name, source: 'direct', path: one.path, ...(one.shadowed ? { shadowed: true } : {}) }
   if (inRepository(one.real, host.home)) return { ...tool, source: 'repository' }
@@ -214,7 +214,7 @@ async function readApt(host: Host, tools: InstalledTool[]): Promise<void> {
   }
 }
 
-// The global packages of npm. A linked package comes from a repository.
+// parses global npm packages while skipping symlinked packages coming from local repositories
 export function parseNpmGlobal(text: string): { name: string; version: string }[] {
   const { dependencies = {} } = JSON.parse(text) as { dependencies?: Record<string, { version?: string; resolved?: string; link?: boolean }> }
   return Object.entries(dependencies).flatMap(([name, { version, resolved, link }]) => (version && !link && !resolved?.startsWith('file:') ? [{ name, version }] : []))
@@ -246,13 +246,12 @@ export async function linuxTools(host: Host, system: System, environment: Enviro
   return { tools, problems: [], ...(apt ? { apt } : {}) }
 }
 
-// winget prints a table, and its titles depend on the language of Windows.
-// The columns keep their order: the name, the ID, the version, the available version.
+// parses winget upgrade tables by fixed column order (name, ID, version, available) because headers are localized
 export function parseWinget(text: string): { name: string; id: string; version: string; latest: string }[] {
   const lines = text.split(/\r?\n|\r/)
   const rule = lines.findIndex((line) => /^-{10,}\s*$/.test(line))
   if (rule < 1) return []
-  // An empty line can come between the titles and the rule.
+  // skips blank lines that winget may emit between headers and the horizontal rule
   const titles = lines.slice(0, rule).findLast((line) => line.trim() !== '') ?? ''
   const starts = [...titles.matchAll(/\S+/g)].map((match) => match.index)
   if (starts.length < 4) return []
@@ -260,7 +259,7 @@ export function parseWinget(text: string): { name: string; id: string; version: 
   for (const line of lines.slice(rule + 1)) {
     if (line.trim() === '') continue
     const cell = (index: number): string => line.slice(starts[index], starts[index + 1]).trim()
-    // The line after the table counts its rows, and is not a row.
+    // ignores trailing summary count lines that do not match a package row
     if (!/^[\w.+-]+$/.test(cell(1)) || !/\d/.test(cell(3)) || /\s/.test(cell(3))) continue
     found.push({ name: cell(0), id: cell(1), version: cell(2), latest: cell(3) })
   }

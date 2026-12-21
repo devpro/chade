@@ -32,7 +32,7 @@ test('Linux lists what its file system holds, largest first, and what is not mea
   await disk.showSystem('wsl-ubuntu')
   await expect(disk.summary).toHaveText('281.5 GB used of 1.1 TB, 744.6 GB free')
   await expect(disk.crumbs).toHaveText(['/ (root)'])
-  // What is smaller than the threshold comes after what is listed, and a folder only root reads comes last, without a size.
+  // orders smaller-remainder after listed entries and unreadable folders last without a size
   await expect(disk.names).toHaveText(['home/', 'usr/', 'var/', 'Smaller than 52.0 MB', 'root/'])
   await expect(disk.row('usr/')).toContainText('7.0 GB')
   await expect(disk.row('Smaller than 52.0 MB')).toContainText('2.0 GB')
@@ -55,11 +55,11 @@ test('a folder opens on what it holds, under the same notes, and the path at the
   await expect(disk.names).toHaveText(['.cache/', '.npm/', 'repos/', 'ubuntu-24.04.iso', '.nuget/', '.vscode-server/', '.config/', 'Smaller than 52.0 MB'])
   await expect(disk.row('.cache/')).toContainText('18.9 GB')
   await expect(disk.row('.cache/')).toContainText('21%')
-  // A file, and a folder of small things only, have nothing to open.
+  // renders files and empty-children folders as plain text without drill-down links
   await expect(disk.link('ubuntu-24.04.iso')).toHaveCount(0)
   await expect(disk.link('.config/')).toHaveCount(0)
   await expect(disk.row('.config/')).toHaveAttribute('title', 'Everything in it is smaller than 52.0 MB')
-  // The notes are about the whole measure, so the page keeps them from one folder to the next.
+  // keeps measure-wide notes visible when navigating into subfolders
   await expect(disk.notes).toHaveText(notes)
   await disk.shot(testInfo, 'disk-folder')
   await disk.goBack()

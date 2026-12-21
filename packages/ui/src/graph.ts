@@ -1,22 +1,21 @@
-// Where a commit and the lines around it are drawn, in a history listed from the newest commit.
-// A lane is a column a line of history runs down, from a commit to its parent.
+// computes lane geometry for each commit row in newest-first history, where each lane tracks a line to a parent
 export interface GraphRow {
-  // Lane of the commit.
+  // identifies the commit's lane column
   column: number
-  // Lanes that run from the top of the row into the commit, one for each child listed above.
+  // lists lanes entering the commit from child rows above
   into: number[]
-  // Lanes that run from the commit to the bottom of the row, one for each parent.
+  // lists lanes leaving the commit toward parent rows below
   out: number[]
-  // Lanes that pass the row on their way to a commit further down.
+  // lists lanes passing straight through this row to older commits
   through: number[]
-  // Lanes that pass the row and change column on the way, from one to another.
+  // lists lanes shifting column as they pass through this row
   moved: [number, number][]
-  // Number of lanes the row uses.
+  // holds the total lane count needed for this row
   width: number
 }
 
 export function layout(commits: { hash: string; parents: string[] }[]): GraphRow[] {
-  // Each lane holds the hash of the commit its line is running to.
+  // tracks the target parent commit hash currently expected on each lane
   const lanes: (string | null)[] = []
   const free = (): number => {
     const index = lanes.indexOf(null)
@@ -25,18 +24,18 @@ export function layout(commits: { hash: string; parents: string[] }[]): GraphRow
   return commits.map((commit) => {
     const before = lanes.slice()
     const into = before.flatMap((hash, index) => (hash === commit.hash ? [index] : []))
-    // A commit no line runs to is the tip of a branch, and opens a lane.
+    // opens a new lane for a branch tip that no child lane targets
     const column = into.length > 0 ? into[0] : free()
     for (const index of into) lanes[index] = null
     const moved: [number, number][] = []
     const out = commit.parents.map((parent, position) => {
       let index = lanes.indexOf(parent)
       if (index < 0) {
-        // The first parent keeps the lane of the commit, so a branch reads as one straight line.
+        // keeps the first parent on the commit's lane so mainlines stay straight
         index = position === 0 ? column : free()
         lanes[index] = parent
       } else if (position === 0 && index > column) {
-        // Another line already runs to the first parent, further right: it comes over, rather than the branch drifting right at each merge.
+        // shifts an existing lane for the first parent leftward so merges do not drift branches right
         lanes[index] = null
         lanes[column] = parent
         moved.push([index, column])

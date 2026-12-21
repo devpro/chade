@@ -5,7 +5,7 @@ import { expect, test } from './fixtures.js'
 test('each system is a tab, with its repositories and how many have something to do @layout', async ({ repositories }, testInfo) => {
   await expect(repositories.machineName).toHaveText('E2E-PC')
   await expect(repositories.tabs).toHaveText(['windows21', 'wsl-ubuntu97', /^sandbox2/])
-  // The first system is shown until another is chosen.
+  // selects the first system tab by default until the user chooses another
   await expect(repositories.tab('windows')).toHaveAttribute('aria-selected', 'true')
   await expect(repositories.names).toHaveText(['local-only', 'portal'])
   await expect(repositories.summary).toHaveText('2 repositories, 1 without upstream')
@@ -27,7 +27,7 @@ test('a repository shows its branch, what there is to push and pull, and the sta
   await expect(clean.lastCommit).toHaveText('Start clean')
   await expect(clean.path).toHaveText(/wsl-ubuntu.clean$/)
   await expect(clean.row).toHaveClass('quiet')
-  // The host of the remote shows by its mark, a folder as git itself, and a repository without a remote by nothing.
+  // displays the host forge mark, a git mark for folder remotes, and no icon without a remote
   await expect(clean.forge).toHaveClass('forge git')
   await expect(clean.forgeImage).toHaveCount(1)
   await expect(repositories.repository('dirty').forge).toHaveAttribute('title', 'origin on Azure DevOps')
@@ -37,7 +37,7 @@ test('a repository shows its branch, what there is to push and pull, and the sta
   const ahead = repositories.repository('ahead')
   await expect(ahead.upstream).toHaveText('↑ 2Push')
   await expect(ahead.row).toHaveClass('info')
-  // A commit subject is text, whatever it holds.
+  // renders HTML-like commit subjects strictly as plain text
   await expect(ahead.lastCommit).toHaveText('Change the file, which <b>is not</b> markup')
 
   await expect(repositories.repository('behind').upstream).toHaveText('↓ 1Pull')
@@ -71,7 +71,7 @@ test('the filter keeps the repositories holding every word, and the checkbox tho
   await repositories.filter('nothing like this')
   await expect(repositories.names).toHaveCount(0)
   await expect(repositories.empty).toHaveText('No repository matches.')
-  // The filter narrows the list, and the summary stays the one of the system.
+  // keeps the system summary count intact while the text filter narrows visible rows
   await expect(repositories.summary).toContainText('9 repositories')
 })
 

@@ -2,18 +2,18 @@ import type { ChangedFile, FilePatch } from '@chade/daemon'
 import { parseDiff } from './diff.js'
 import { element, node } from './dom.js'
 
-// What is longer than this is shown in steps, on demand, as a page with all of it at once is slow to draw and to scroll.
+// limits initial rendering and expands on demand so huge diffs stay fast to render and scroll
 const FILES_SHOWN = 500
 const LINES_SHOWN = 10_000
-// A minified file has lines of megabytes.
+// caps line length initially because minified files can contain multi-megabyte lines
 const CHARACTERS_SHOWN = 2000
 
 const STATUS: Record<string, string> = { A: 'added', C: 'added', D: 'deleted', R: 'renamed' }
 
-// The lists of files asked in full, which stay so when the page draws them again.
+// remembers expanded file lists across re-renders
 const expanded = new Set<string>()
 
-// The files in a list, the first ones, then all of them on demand.
+// renders the first slice of a file list with an on-demand button for the rest
 export function fileItems<T>(id: string, files: T[], item: (file: T) => HTMLElement): HTMLElement[] {
   const list = node('ul', '', 'files index')
   const first = expanded.has(id) ? files.length : FILES_SHOWN
@@ -44,7 +44,7 @@ export function counts(file: ChangedFile): HTMLElement[] {
   return created
 }
 
-// The title of the file shown in place of a history, with the button that brings the history back.
+// renders the file viewer header with a close button back to history
 export function fileHead(close: () => void, ...content: HTMLElement[]): HTMLElement {
   const button = node('button', 'Close', 'close')
   button.title = 'Back to the history (Escape)'
@@ -61,7 +61,7 @@ interface NumberedLine {
   after?: number
 }
 
-// The text of a line, its start only when it is very long, then the rest on demand.
+// renders a line truncated when overly long, expanding the rest on demand
 function lineText(text: string): HTMLElement {
   const created = node('span', text.slice(0, CHARACTERS_SHOWN), 'text')
   const left = text.length - CHARACTERS_SHOWN
@@ -74,7 +74,7 @@ function lineText(text: string): HTMLElement {
 
 function lineOf(line: NumberedLine): HTMLElement {
   const created = node('div', '', `line ${line.kind}`)
-  // A file read as it is has one number per line, and a comparison the number before and the one after.
+  // omits the old line number column when rendering raw file content rather than a diff
   if (line.kind !== 'content') created.append(node('span', line.before === undefined ? '' : String(line.before), 'number'))
   created.append(node('span', line.after === undefined ? '' : String(line.after), 'number'))
   created.append(lineText(line.kind === 'note' ? String.raw`\ ${line.text}` : line.text))
@@ -97,19 +97,18 @@ function numbered(lines: NumberedLine[]): HTMLElement[] {
   return shown < lines.length ? [block, more] : [block]
 }
 
-// The changes of one file, line by line, or the reason there is no line to show.
+// renders a file's unified patch lines or explains why no lines are shown
 export function diffLines({ file, patch }: FilePatch): HTMLElement[] {
   if (file.binary) return [node('p', 'Binary file, not shown.', 'empty')]
   const parsed = parseDiff(patch)
-  // A folder that takes the place of a file brings its own files under the path, and a file that becomes a link comes in two parts.
-  // Git quotes a path that holds special characters, and then no path reads as the one asked.
+  // filters to matching paths when a file becomes a directory or symlink, falling back if git quoted special characters
   const own = parsed.filter((candidate) => candidate.path === file.path)
   const lines = (own.length > 0 ? own : parsed).flatMap((part) => part.lines)
   if (lines.length === 0) return [node('p', file.status === 'R' ? 'Renamed, with no change of content.' : 'No change of content.', 'empty')]
   return numbered(lines)
 }
 
-// The content of one file, each line with its number.
+// renders raw file content with line numbers
 export function contentLines(content: string): HTMLElement[] {
   if (content === '') return [node('p', 'Empty file.', 'empty')]
   const lines = content.replace(/\n$/, '').split('\n')
@@ -122,8 +121,7 @@ const MIN_SIDE = 120
 const MIN_HISTORY = 240
 const MIN_CHANGES = 320
 
-// A bar dragged, or moved with the arrow keys, sets the width of a column, kept for the next visit, and a double click or Home resets it.
-// The pages share the widths, as they share the layout.
+// wires pointer and keyboard resizing for a shared column width persisted across visits, resetting on double click or Home
 function draggable(bar: HTMLElement, variable: string, key: string, measured: () => HTMLElement, clamp: (width: number) => number): void {
   const workspace = bar.parentElement as HTMLElement
   const apply = (width: number | undefined): void => {
@@ -136,7 +134,7 @@ function draggable(bar: HTMLElement, variable: string, key: string, measured: ()
     workspace.style.setProperty(variable, `${clamped}px`)
     localStorage.setItem(key, String(clamped))
   }
-  // Read when the page is shown, so a width chosen on another page applies here as well.
+  // restores persisted width on view entry so widths set on another page apply immediately
   const restore = (): void => {
     const kept = Number(localStorage.getItem(key))
     if (kept > 0) workspace.style.setProperty(variable, `${kept}px`)
@@ -171,22 +169,22 @@ function draggable(bar: HTMLElement, variable: string, key: string, measured: ()
   bar.addEventListener('dblclick', () => apply(undefined))
 }
 
-// The bar between a history and the changes gives one the room of the other.
+// wires the splitter between history (or open file) and the changes panel
 export function resizable(barId: string, historyId: string, fileId: string): void {
   const bar = element(barId)
   const workspace = bar.parentElement as HTMLElement
-  // The file shown in place of the history has its place and its width.
+  // measures whichever pane currently occupies the history slot
   const shown = (): HTMLElement => (element(historyId).hidden ? element(fileId) : element(historyId))
-  // Both sides keep a width they can be read at.
+  // clamps width so both panes stay readable
   draggable(bar, '--history-width', WIDTH_KEY, shown, (width) => Math.max(MIN_HISTORY, Math.min(width, workspace.clientWidth - shown().offsetLeft - bar.offsetWidth - MIN_CHANGES)))
 }
 
-// The bar between the list on the side and the history gives the side the room a long name needs.
+// wires the splitter between the side list and history to give long names more room
 export function resizableSide(barId: string, sideId: string, historyId: string, fileId: string, detailId: string): void {
   const bar = element(barId)
   const side = element(sideId)
   const shown = (): HTMLElement => (element(historyId).hidden ? element(fileId) : element(historyId))
-  // The side takes from the changes, and from the history too while its width is not set, so neither goes under its least.
+  // borrows width from changes, and from history when unlocked, without shrinking either below its minimum
   const room = (): number => {
     const history = (bar.parentElement as HTMLElement).style.getPropertyValue('--history-width') ? 0 : shown().offsetWidth - MIN_HISTORY
     return Math.max(0, history) + Math.max(0, element(detailId).offsetWidth - MIN_CHANGES)

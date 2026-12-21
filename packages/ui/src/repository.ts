@@ -10,7 +10,7 @@ import { CHANGED_EVENT, notify, reason, refused, RUNNING } from './notice.js'
 
 type Loaded = Detail & { machine: string; version: string; scannedAt: string }
 
-// What the changes panel shows: the working tree, or a commit by its hash.
+// identifies what the changes panel shows: the working tree or a commit hash
 const WORKING_TREE = 'working-tree'
 const PAGE = 300
 const LANE = 14
@@ -20,16 +20,16 @@ let detail: Loaded | undefined
 let key = ''
 let limit = PAGE
 let target: string | undefined
-// The file whose changes take the place of the history, and the commit or the part of the working tree they are read from.
+// tracks the file currently displayed in place of history and its commit or working-tree source
 let shownFile: { path: string; from: string } | undefined
-// The file the view holds, or waits for.
+// tracks the key of the file patch already rendered or in flight
 let renderedFile: string | undefined
-// The files of a commit never change, so they are asked once.
+// caches immutable commit file lists so each commit is fetched once
 const diffs = new Map<string, Diff>()
 const rows = new Map<string, HTMLElement>()
-// What IstarCI did with each commit, read after the history so the history never waits for it.
+// maps commit hashes to IstarCI checks loaded asynchronously after history renders
 let checks: Record<string, Check> = {}
-// The branches whose commits the history leaves out, kept in the browser for each repository.
+// holds branches excluded from the graph, persisted per repository in localStorage
 let hidden = new Set<string>()
 const HIDDEN_KEY = 'chade-hidden'
 
@@ -49,11 +49,11 @@ function saveHidden(): void {
     else delete all[key]
     localStorage.setItem(HIDDEN_KEY, JSON.stringify(all))
   } catch {
-    // A browser that keeps nothing hides the branches until the page is left.
+    // ignores storage errors and keeps hidden branches in memory for this visit
   }
 }
 
-// Hiding asks for the history again, without the commits the branch is alone to reach.
+// toggles a branch's visibility and reloads history without its exclusive commits
 function toggleHidden(name: string, button: HTMLElement): void {
   if (hidden.has(name)) hidden.delete(name)
   else hidden.add(name)
@@ -65,7 +65,7 @@ function toggleHidden(name: string, button: HTMLElement): void {
     .finally(() => button.classList.remove('running'))
 }
 
-// An action is running: the next one waits for its answer, as git changes one thing at a time in a repository.
+// serializes repository actions because git mutates one thing at a time per repository
 let acting = false
 
 function setBusy(busy: boolean): void {
@@ -74,8 +74,7 @@ function setBusy(busy: boolean): void {
   for (const button of repository.section.querySelectorAll<HTMLButtonElement>('.action')) button.disabled = busy || button.dataset.off === 'true'
 }
 
-// Asks the server for one change in the repository shown, then reads the repository again.
-// The button that asked turns until the answer, and the notice says what is running, so the page never looks stopped.
+// sends one mutating repository action and reloads the repository while showing progress on the button and notice
 async function act(request: Record<string, unknown>, done: string, button?: HTMLElement): Promise<boolean> {
   if (!detail || acting) return false
   const { system, path } = detail.repository
@@ -97,7 +96,7 @@ async function act(request: Record<string, unknown>, done: string, button?: HTML
   }
   button?.classList.remove('running')
   setBusy(false)
-  // The list of the repositories shows this one as it was before, until it reads again.
+  // invalidates the cached repository list so navigating back fetches updated status
   list.clear()
   return succeeded
 }
@@ -114,7 +113,7 @@ function actionButton(text: string, title: string, run: (button: HTMLButtonEleme
   return button
 }
 
-// The message being written, kept while the page reads the repository again around it.
+// preserves the draft commit message while repository refreshes re-render around it
 const message = node('textarea') as HTMLTextAreaElement
 message.id = 'commit-message'
 message.placeholder = 'Commit message'
@@ -122,7 +121,7 @@ message.rows = 3
 message.setAttribute('aria-label', 'Commit message')
 const commitButton = node('button', 'Commit', 'action') as HTMLButtonElement
 commitButton.type = 'button'
-// Amend puts what is staged into the last commit, under the message in the box, which starts as the message of that commit.
+// configures the amend toggle, which updates the last commit with staged changes and its message
 const amend = node('input') as HTMLInputElement
 amend.type = 'checkbox'
 amend.id = 'amend'
@@ -140,7 +139,7 @@ function amendTitle(): string {
   return last.pushed ? 'The last commit is already pushed, so it is not amended' : 'Put what is staged into the last commit, and change its message'
 }
 
-// What the button would do, or what is missing for it to do anything.
+// explains what the Commit button will do or why it is disabled
 function commitTitle(empty: boolean): string {
   const staged = `${stagedCount} staged file${stagedCount === 1 ? '' : 's'}`
   if (amend.checked) {
@@ -152,7 +151,7 @@ function commitTitle(empty: boolean): string {
 }
 
 function updateCommit(): void {
-  // A commit pushed meanwhile, from a terminal, is no longer amended.
+  // clears Amend when the last commit was pushed from another terminal
   if (!last || last.pushed) amend.checked = false
   amend.disabled = !last || last.pushed
   amendLabel.title = amendTitle()
@@ -167,7 +166,7 @@ function updateCommit(): void {
 message.addEventListener('input', updateCommit)
 amend.addEventListener('change', () => {
   if (amend.checked && last && message.value.trim() === '') message.value = last.message
-  // The message of the last commit, left as it was, is not the start of a new one.
+  // clears the prefilled previous commit message when unchecking Amend untouched
   if (!amend.checked && message.value === last?.message) message.value = ''
   updateCommit()
 })
@@ -210,7 +209,7 @@ function refBadges(commit: Commit, branches: Branch[]): HTMLElement[] {
     })
 }
 
-// The mark of a line of the history, empty for a commit IstarCI has no word on.
+// paints the IstarCI status mark on a history row, leaving unknown commits blank
 function paintMark(mark: HTMLElement, hash: string): void {
   const check = checks[hash]
   if (!check) {
@@ -225,7 +224,7 @@ function paintMark(mark: HTMLElement, hash: string): void {
   mark.title = text
 }
 
-// The line of the changes of a commit that links to what IstarCI did with it, on the page of IstarCI.
+// paints the IstarCI link in commit details when a check exists for the commit
 function paintFact(fact: HTMLElement, hash: string): void {
   const check = checks[hash]
   fact.replaceChildren()
@@ -251,28 +250,27 @@ function paintChecks(): void {
 
 async function loadChecks(system: string, path: string): Promise<void> {
   const answer = await get<{ checks: Record<string, Check> }>('checks', { system, path }).catch(() => undefined)
-  // The answer for a repository left meanwhile is dropped, and a failed read keeps the marks of the one before.
+  // drops responses for a repository left meanwhile and keeps previous marks on failure
   if (!answer || `${system}\n${path}` !== key) return
   checks = answer.checks
   paintChecks()
 }
 
-// The commit of a branch or a tag chosen in the side list, which the history scrolls to once it is drawn.
+// tracks a branch or tag target commit to scroll into view after history renders
 let reveal: string | undefined
-// The history is read up to this many commits to find a commit to reveal, as many as the server gives.
+// caps history paging when searching for an older branch or tag target to match the server limit
 const MAX_REVEAL = 5000
 
 function choose(chosen: string, scroll = false): void {
   if (!detail) return
   reveal = scroll ? chosen : undefined
   const hash = address({ system: detail.repository.system, path: detail.repository.path, commit: chosen })
-  // The commit already chosen, after a scroll of the history away from it, changes no address, and is revealed again here.
+  // re-scrolls to the commit when re-selected after scrolling away without changing the URL hash
   if (location.hash === hash) revealTarget(detail)
   else location.hash = hash
 }
 
-// The head of a branch can be older than the commits read, so the history is read further until it shows,
-// and a commit it never reaches, of a hidden branch for instance, is still shown in the changes panel.
+// loads older commits until the target commit appears in history, still showing it in changes if unreachable
 function revealTarget(current: Loaded): void {
   if (reveal === undefined) return
   if (reveal !== target) {
@@ -301,7 +299,7 @@ function renderHistory(current: Loaded): void {
   const graph = layout(current.commits)
   const width = Math.min(Math.max(1, ...graph.map((row) => row.width)), LANES_SHOWN) * LANE + 6
   if (current.changes.length > 0) {
-    // A line of the history like the commits, as the commit to come: a hollow dot, tied to the commit checked out when that one is the next line.
+    // renders the working tree as a synthetic top row connected to HEAD when HEAD follows immediately
     const working = node('button', '', 'commit-row working-tree')
     const onHead = current.commits[0]?.refs.some((ref) => ref === 'HEAD' || ref.startsWith('HEAD -> ')) ?? false
     const drawing = svg('svg', { width, height: ROW, class: 'graph', 'aria-hidden': 'true' })
@@ -345,7 +343,7 @@ function renderBranches(current: Loaded): void {
   const group = (title: string, branches: Branch[]): HTMLElement[] => {
     if (branches.length === 0) return []
     const items = branches.map((branch) => {
-      // The branch checked out is never hidden, as HEAD keeps its commits in the history.
+      // keeps the checked-out branch visible because HEAD always holds its commits in history
       const isHidden = !branch.head && hidden.has(branch.name)
       const item = node('button', '', `branch-item${branch.head ? ' head' : ''}${isHidden ? ' hidden-branch' : ''}`)
       item.append(node('span', branch.name, 'branch-name'))
@@ -354,13 +352,13 @@ function renderBranches(current: Loaded): void {
       if (branch.ahead) item.append(node('span', `↑${branch.ahead}`, 'track info'))
       if (branch.behind) item.append(node('span', `↓${branch.behind}`, 'track warn'))
       item.title = branch.upstream ? `${branch.name}, tracking ${branch.upstream}` : branch.name
-      // A hidden branch leaves its commits out of the history, so there is no line to scroll to.
+      // skips scrolling history for hidden branches whose commits are excluded from the graph
       item.addEventListener('click', () => choose(branch.commit, !isHidden))
       if (branch.head) return item
-      // The name shows the commit of the branch, and the buttons beside it change the branch.
+      // pairs the selectable branch name with its inline action buttons
       const line = node('div', '', 'branch-line')
       const { name } = branch
-      // Signs, as the + and − of a file are, so the name keeps its room in a narrow list, and each says what it does when pointed at.
+      // uses compact symbols like + and - so branch names keep room in the narrow sidebar, with tooltips explaining each action
       const add = (text: string, label: string, title: string, run: (button: HTMLButtonElement) => void): void => {
         const button = actionButton(text, title, run)
         button.setAttribute('aria-label', label)
@@ -396,7 +394,7 @@ function renderBranches(current: Loaded): void {
 
 const TAGS_OPEN_KEY = 'chade-tags-open'
 const TAGS_SHOWN = 20
-// A repository can have hundreds of tags, so the list starts closed, and once opened shows the newest ones until asked for all.
+// starts the tag section collapsed and shows only the newest tags first because repositories can have hundreds
 let allTags = false
 
 function tagsOpen(): boolean {
@@ -407,7 +405,7 @@ function tagsOpen(): boolean {
   }
 }
 
-// The tags, from the newest, each choosing the commit it points at, under a heading that opens and closes them.
+// renders tags newest first under a collapsible heading that remembers open state
 function tagGroup(tags: Tag[]): HTMLElement[] {
   if (tags.length === 0) return []
   const open = tagsOpen()
@@ -417,7 +415,7 @@ function tagGroup(tags: Tag[]): HTMLElement[] {
     try {
       localStorage.setItem(TAGS_OPEN_KEY, String(!open))
     } catch {
-      // A browser that keeps nothing opens the tags until the page is drawn again.
+      // ignores storage errors when persisting whether the tag list is expanded
     }
     if (detail) renderBranches(detail)
   })
@@ -443,21 +441,21 @@ function tagGroup(tags: Tag[]): HTMLElement[] {
   return [heading, ...items]
 }
 
-// Where the changes of one file are asked from: a commit, or what is staged or not in the working tree.
+// opens a file's diff from a commit or working-tree section in place of history
 function open(from: string, path: string | undefined): void {
   if (!detail) return
   const group = from === 'staged' || from === 'unstaged' || from === 'untracked' ? from : undefined
   location.hash = address({ system: detail.repository.system, path: detail.repository.path, commit: group ? WORKING_TREE : from, group, file: path })
 }
 
-// What a file of the working tree can be asked: to be staged, or to leave the index.
+// configures per-file stage or unstage buttons in the working-tree panel
 interface FileAction {
   text: string
   title: string
   action: 'stage' | 'unstage'
 }
 
-// The files changed by name, each one opening its changes in place of the history.
+// renders the changed file list where each file opens its patch in place of history
 function fileIndex(diff: Diff, from: string, change?: FileAction): HTMLElement[] {
   return fileItems(`${key}\n${from}`, diff.files, (file) => {
     const entry = node('button', '', 'file-link')
@@ -491,12 +489,12 @@ async function filesOf(current: Loaded, of: string): Promise<Diff> {
   const cached = diffs.get(of)
   if (cached) return cached
   const diff = await get<Diff>('diff', { system: current.repository.system, path: current.repository.path, target: of })
-  // What is staged changes with the working tree, and is asked again at each read.
+  // caches only commit diffs because working-tree groups change on every refresh
   if (diff.commit) diffs.set(of, diff)
   return diff
 }
 
-// The parts of the working tree a file is in, as the panel lists them, a file in conflict being among the files not staged.
+// classifies working-tree files into staged, unstaged (including conflicts) and untracked groups
 const inStaged = (file: FileChange): boolean => file.staged !== ' ' && file.staged !== 'U'
 const inConflict = (file: FileChange): boolean => file.staged === 'U' || file.unstaged === 'U'
 const inUnstaged = (file: FileChange): boolean => file.unstaged !== ' ' && file.unstaged !== '?' && file.unstaged !== 'U' && file.staged !== 'U'
@@ -507,7 +505,7 @@ const GROUPS: [string, (file: FileChange) => boolean][] = [
   ['untracked', inUntracked],
 ]
 
-// Where a file of the working tree is now, after it was staged, unstaged, committed or reverted: another part, or none.
+// locates a working-tree file's current group after staging, unstaging, committing or reverting
 function groupOf(current: Loaded, path: string, from: string): string | undefined {
   const change = current.changes.find((file) => file.path === path)
   if (!change) return undefined
@@ -516,7 +514,7 @@ function groupOf(current: Loaded, path: string, from: string): string | undefine
 
 const fileId = (): string | undefined => shownFile && `${key}\n${shownFile.from}\n${shownFile.path}`
 
-// The changes of the file chosen, in place of the history, until closed.
+// loads and renders the selected file's patch in place of history until closed
 async function renderFile(current: Loaded): Promise<void> {
   const view = element('diff')
   const shown = shownFile
@@ -527,13 +525,13 @@ async function renderFile(current: Loaded): Promise<void> {
     renderedFile = undefined
     return view.replaceChildren()
   }
-  // A change of the working tree that is no longer there is followed where the file went, or closed, as an empty view tells nothing.
+  // follows a working-tree file to its new group or closes the viewer when no change remains
   if (!/^[0-9a-f]{40}$/.test(shown.from)) {
     const group = groupOf(current, shown.path, shown.from)
     if (group !== shown.from) return location.replace(address({ system: current.repository.system, path: current.repository.path, commit: WORKING_TREE, group, file: group && shown.path }))
   }
   const same = renderedFile === id
-  // The changes of a commit stay as they are, with the lines asked and the place scrolled to.
+  // skips re-rendering an already open commit file patch to preserve expanded lines and scroll position
   if (same && /^[0-9a-f]{40}$/.test(shown.from)) return
   renderedFile = id
   const close = (): void => open(shown.from, undefined)
@@ -542,12 +540,12 @@ async function renderFile(current: Loaded): Promise<void> {
   try {
     const { system, path } = current.repository
     const answer = await get<FilePatch>('diff', { system, path, target: shown.from, file: shown.path })
-    // The answer for a file left meanwhile is dropped.
+    // drops stale responses if the user switched files before the patch arrived
     if (id !== fileId()) return
     const { file } = answer
     const scrolled = same ? view.scrollTop : 0
     view.replaceChildren(fileHead(close, statusOf(file.status), node('span', label(file), 'file-path'), ...counts(file)), ...diffLines(answer))
-    // A file read again keeps its scroll position.
+    // restores scroll position after refreshing an open working-tree file patch
     view.scrollTop = scrolled
   } catch (error) {
     if (id !== fileId()) return
@@ -565,7 +563,7 @@ async function workingTreeBlocks(current: Loaded): Promise<HTMLElement[]> {
   created.push(node('h2', 'Uncommitted changes'))
   if (current.changes.length === 0) created.push(node('p', 'The working tree is clean.', 'empty'))
   created.push(...fileList('In conflict', conflicts, 'U'))
-  // A title of a part of the working tree, with the button that stages or unstages all of it.
+  // renders a working-tree group header beside its bulk stage or unstage button
   const title = (text: string, button?: HTMLButtonElement): HTMLElement => {
     const heading = node('h3', text, 'with-action')
     if (button) heading.append(button)
@@ -583,7 +581,7 @@ async function workingTreeBlocks(current: Loaded): Promise<HTMLElement[]> {
   }
   if (unstaged.length + conflicts.length > 0) {
     const all = unstaged.length > 0 ? actionButton('Stage all', 'Stage every changed file', (button) => void act({ action: 'stage', files: paths(unstaged) }, 'Staged the changed files', button)) : undefined
-    // The two Stage all buttons of the panel are told apart by what they stage.
+    // distinguishes the two Stage all buttons by accessible label for unstaged versus untracked files
     all?.setAttribute('aria-label', 'Stage all changed files')
     created.push(title(`Not staged (${unstaged.length + conflicts.length})`, all), ...fileIndex(await filesOf(current, 'unstaged'), 'unstaged', stage))
   }
@@ -626,11 +624,11 @@ async function renderDetail(current: Loaded): Promise<void> {
   const shown = target
   try {
     const created = shown === WORKING_TREE ? await workingTreeBlocks(current) : await commitBlocks(current, shown)
-    // The answer of a commit left for another one meanwhile is dropped.
+    // drops stale responses if the user selected another commit meanwhile
     if (shown !== target) return
-    // A message being written keeps its place and its caret, which taking the box out of the page and back would lose.
+    // preserves focus and caret position in the commit message textarea across panel re-renders
     const writing = document.activeElement === message ? [message.selectionStart, message.selectionEnd] : undefined
-    // The commit form moves from the old content to the new one, and the browser then changes the scroll position.
+    // saves scroll position because moving the commit form into a rebuilt container resets scrollTop
     const scrolled = panel.scrollTop
     panel.replaceChildren(...created)
     panel.scrollTop = scrolled
@@ -643,7 +641,7 @@ async function renderDetail(current: Loaded): Promise<void> {
   }
 }
 
-// The page of the remote, which opens in a tab of its own, and only on the web, as a link to anything else would leave the interface for the machine.
+// links to the remote's web page only for http/https URLs so links never navigate to local paths
 function showWeb(web: string | undefined): void {
   const link = element<HTMLAnchorElement>('repository-web')
   const url = web ? new URL(web) : undefined
@@ -681,7 +679,7 @@ function actionButtons(): HTMLButtonElement[] {
   return [...document.querySelectorAll<HTMLButtonElement>('#actions [data-action]')]
 }
 
-// The name of a new branch is asked in a line of its own, which Create and Enter send, and Cancel and Escape close.
+// wires the inline new-branch form supporting Create/Enter to submit and Cancel/Escape to close
 {
   const form = element<HTMLFormElement>('branch-form')
   const name = element<HTMLInputElement>('branch-name')
@@ -710,7 +708,7 @@ function actionButtons(): HTMLButtonElement[] {
   })
 }
 
-// The branch a deletion is asked for, and whether commits go with it.
+// tracks the branch pending deletion and how many unique commits would be lost
 let doomed: { name: string; lost: number } | undefined
 
 function closeDelete(): void {
@@ -724,21 +722,21 @@ function deleteQuestion(name: string, lost: number): string {
   return `Delete ${name}? ${lost} commits are in no other branch or tag, and are lost with it.`
 }
 
-// A deletion is asked twice: the button of the branch opens a line that says what is lost, and that line deletes.
+// requires a two-step confirmation for branch deletion after querying how many commits would be lost
 async function askDelete(name: string, button: HTMLElement): Promise<void> {
   if (!detail || acting) return
   const { system, path } = detail.repository
   button.classList.add('running')
   try {
     const { lost } = await get<{ lost: number }>('branch', { system, path, name })
-    // The answer for a repository left meanwhile is dropped.
+    // drops stale responses if the user left this repository meanwhile
     if (`${system}\n${path}` !== key) return
     doomed = { name, lost }
     const form = element('delete-form')
     form.classList.toggle('loss', lost > 0)
     element('delete-text').textContent = deleteQuestion(name, lost)
     form.hidden = false
-    // Enter on a question that loses commits cancels it.
+    // focuses Cancel by default when deletion would lose commits so pressing Enter aborts safely
     element(lost > 0 ? 'delete-cancel' : 'delete-submit').focus()
   } catch (error) {
     notify('Delete did not go through', error instanceof Error ? error.message : String(error), 'failed')
@@ -760,12 +758,12 @@ async function askDelete(name: string, button: HTMLElement): Promise<void> {
     event.preventDefault()
     if (!doomed) return
     const { name, lost } = doomed
-    // A refusal is said by the notice, and the question is asked again from the branch, with the count of that moment.
+    // closes the inline confirmation even on refusal, because the notice explains the error and a retry re-queries lost commits
     void act({ action: 'delete', branch: name, force: lost > 0 }, `Deleted ${name}`, element('delete-submit')).then(closeDelete)
   })
 }
 
-// A pull or a push from the list makes what was read of that repository old, so the next visit reads it again.
+// invalidates cached repository state when the list page pulls or pushes it
 document.addEventListener(CHANGED_EVENT, (event) => {
   if ((event as CustomEvent<string>).detail === key) detail = undefined
 })
@@ -774,10 +772,10 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && shownFile && !repository.section.hidden) open(shownFile.from, undefined)
 })
 
-// One repository: its branches, its history as a graph, and the changes of the commit chosen.
+// renders the single-repository page with branches, commit graph and file diffs
 export const repository = {
   section: element('repository'),
-  // The last folder names a repository, whichever separator its system uses.
+  // uses the final path segment as the tab title regardless of platform path separator
   title: (params: URLSearchParams): string => (params.get('path') ?? '').split(/[\\/]/).findLast(Boolean) ?? 'Repository',
   loaded: (): boolean => detail !== undefined,
   clear: (): void => {
@@ -791,7 +789,7 @@ export const repository = {
     const from = target === WORKING_TREE ? params.get('group') : target
     shownFile = file && from ? { path: file, from } : undefined
     if (detail && asked === key) return void renderDetail(detail)
-    // Another repository starts from its newest commits, with nothing of the one before on the page.
+    // resets view state when switching repositories so nothing from the previous repository leaks over
     key = asked
     limit = PAGE
     detail = undefined
@@ -812,10 +810,10 @@ export const repository = {
   async reload(): Promise<{ machine: string; version: string; scannedAt: string }> {
     const [system, path] = key.split('\n')
     const loaded = await get<Loaded>('repository', { system, path, limit: String(limit), hide: [...hidden] })
-    // The answer for a repository left meanwhile is dropped.
+    // drops stale responses if the user left this repository meanwhile
     if (`${system}\n${path}` !== key) return loaded
     detail = loaded
-    // A branch deleted meanwhile is forgotten, so one made again with its name shows.
+    // drops hidden branch names that no longer exist so a recreated branch of the same name stays visible
     const names = new Set(loaded.branches.map((branch) => branch.name))
     if ([...hidden].some((name) => !names.has(name))) {
       hidden = new Set([...hidden].filter((name) => names.has(name)))

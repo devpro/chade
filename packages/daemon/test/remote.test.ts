@@ -11,7 +11,7 @@ test('the forge of a remote is told by its host, over https as over ssh', () => 
   assert.deepEqual(forgeOf('git@ssh.dev.azure.com:v3/ada/system/work'), { forge: 'azure', host: 'ssh.dev.azure.com' })
   assert.deepEqual(forgeOf('https://ada.visualstudio.com/system/_git/work'), { forge: 'azure', host: 'ada.visualstudio.com' })
   assert.deepEqual(forgeOf('https://bitbucket.org/ada/work.git'), { forge: 'git', host: 'bitbucket.org' })
-  // A name only holding the name of a forge is no instance of it.
+  // classifies a hostname merely containing a forge substring as plain git
   assert.deepEqual(forgeOf('https://mygithubmirror.example.test/ada/work.git'), { forge: 'git', host: 'mygithubmirror.example.test' })
   for (const remote of ['/srv/git/work.git', 'C:\\repos\\work.git', 'nas:work.git']) assert.deepEqual(forgeOf(remote), { forge: 'git' }, remote)
 })

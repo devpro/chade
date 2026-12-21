@@ -37,18 +37,18 @@ export interface ScanOptions {
   log?: (line: string) => void
 }
 
-// A command line of Windows holds 32,767 characters, so the folders go to osv-scanner a few dozen at a time.
+// batches osv-scanner folder arguments so Windows stays within its 32,767-character command line limit
 const FOLDERS_PER_CALL = 40
 const TOOL_TIMEOUT_MS = 30 * 60_000
-// trivy reads one place per call, a few at a time.
+// limits concurrent per-place trivy runs
 const CONCURRENCY = 4
 
-// The last scan, saved beside the configuration, as a scan takes minutes and the report and the interface read it.
+// locates scan.json beside config.yml so chade report and the web interface reuse the last multi-minute scan
 export function scanFile(configFile: string): string {
   return join(dirname(configFile), 'scan.json')
 }
 
-// The lists of the packages of the images, beside the scan.
+// locates the image package list cache folder beside scan.json
 export function imageListsFolder(configFile: string): string {
   return join(dirname(configFile), 'image-lists')
 }
@@ -65,7 +65,7 @@ export async function readScan(file: string): Promise<Scan | undefined> {
   } catch {
     return undefined
   }
-  // A scan saved before the scanners were recorded reads as one that names none.
+  // defaults missing tools arrays in scans saved by older versions
   value.tools ??= []
   for (const place of value.places) {
     place.tools ??= []
@@ -78,7 +78,7 @@ export async function saveScan(file: string, value: Scan): Promise<void> {
   await writeFile(file, `${JSON.stringify(value, null, 2)}\n`)
 }
 
-// The scanners of a system for a part, each said as found with its version or not installed.
+// locates available scanners for one system and scan part, recording versions or missing entries
 async function scannersOf(host: Host, side: Side, part: ToolUse['part'], uses: ToolUse[]): Promise<Tool[]> {
   const found: Tool[] = []
   for (const name of SCANNERS) {
@@ -93,7 +93,7 @@ function noScanner(side: Side, part: string): Skipped {
   return { system: side.system.id, part, reason: `none of ${SCANNERS.join(', ')} is installed on ${side.windows ? 'Windows' : 'Linux'}`, guide: 'installing-the-scanners' }
 }
 
-// Each part of the scan adds its results here.
+// aggregates places, skips and tool records across scan parts
 type Gathered = Pick<Scan, 'places' | 'skipped' | 'tools'>
 
 export async function sidesOf(host: Host, gathered: Gathered): Promise<Side[]> {
@@ -161,8 +161,7 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
     const roots = config ? await repositoryRoots(config, host) : []
     for (const side of sides) await scanPackages(host, side, roots, options, now, gathered)
   }
-  // Windows and WSL use the same Docker Desktop engine.
-  // Thus, only one system reads the images: Linux if it is available.
+  // scans Docker images from Linux when present because WSL and Windows share one Docker Desktop engine
   const docker = sides.find((one) => !one.windows) ?? sides[0]
   if (options.images && docker) await scanDocker(host, docker, options, gathered)
   if (options.updates) for (const side of sides) await (side.windows ? scanWindowsUpdate(host, side, options, gathered) : scanApt(host, side, now, gathered))
@@ -173,7 +172,7 @@ export async function scan(config: Config | undefined, host: Host, options: Scan
 
 // ─── Places read again ──────────────────────────────────────────────────────
 
-// What is to be read of a place of an earlier scan, undefined when the place is gone.
+// resolves a previously scanned place back to a fresh target, returning undefined if removed
 async function targetAgain(side: Side, place: Place, machine: () => Promise<Target[]>): Promise<Target | undefined> {
   const local = await side.local(place.path)
   if (!existsSync(local)) return undefined
@@ -184,13 +183,13 @@ async function targetAgain(side: Side, place: Place, machine: () => Promise<Targ
   return { ...known, place: fresh }
 }
 
-// An image never changes under its ID, so only its removal ends what it raises.
+// checks whether an image ID is gone from Docker, because an existing immutable ID cannot change findings
 async function imageGone(run: Run, id: string): Promise<boolean> {
   const result = await run('docker', ['image', 'inspect', '--format', '{{.Id}}', id])
   return result.code !== 0 && /no such image/i.test(result.stderr)
 }
 
-// Why the new reading of a place cannot replace the old one, as a scanner that did not read would end the alerts it had raised.
+// refuses replacing an alerting place when any scanner that previously read it is missing or failed, preventing false clears
 function notReadBy(old: Place, fresh: Place, tools: Tool[], problems: Map<Scanner, string>): string | undefined {
   for (const name of old.tools as Scanner[]) {
     if (!tools.some((tool) => tool.name === name)) return `${name} is not installed`
@@ -200,7 +199,7 @@ function notReadBy(old: Place, fresh: Place, tools: Tool[], problems: Map<Scanne
   return undefined
 }
 
-// The places still there to be read again, the others given to gone, or to skip with the reason.
+// partitions alerting places into existing targets to reread, deleted places, and skipped places
 async function targetsAgain(host: Host, side: Side, places: Place[], gone: (place: Place) => void, skip: (place: Place, reason: string) => void): Promise<Map<Place, Target>> {
   let known: Promise<Target[]> | undefined
   const machine = (): Promise<Target[]> => (known ??= machineTargets(side, process.version))
@@ -242,7 +241,7 @@ async function rereadSide(host: Host, side: Side, places: Place[], now: number, 
   return done
 }
 
-// Reads again a few places of a scan, in seconds where the whole scan takes minutes.
+// rescans only alerting places in seconds so fixes clear alerts without a full multi-minute scan
 export async function rereadPlaces(host: Host, sides: Side[], places: Place[], now: number, log: Progress, skipped: Skipped[]): Promise<Reread[]> {
   const done: Reread[] = []
   for (const side of sides) {
@@ -301,14 +300,14 @@ async function scanApt(host: Host, side: Side, now: number, gathered: Gathered):
 
 // ─── Reading the places ────────────────────────────────────────────────────
 
-// What the scanners found in one place, before the findings of one advisory are merged.
+// accumulates raw scanner findings per place prior to cross-scanner deduplication
 interface Reading {
   packages: Set<string>
   findings: Finding[]
   tools: Set<Scanner>
 }
 
-// A path as a key, the case of Windows aside.
+// normalizes a path for lookup, lower-casing Windows paths
 function keyOf(side: Side, path: string): string {
   return side.windows ? path.replaceAll('\\', '/').toLowerCase() : path
 }
@@ -327,12 +326,12 @@ const lastLine = (text: string): string =>
     .split('\n')
     .findLast((line) => !/^(Scanned|Scanning|Starting|End status|Loaded)/.test(line)) ?? ''
 
-// Every place read by each scanner of the system, the problems of a scanner returned by its name.
+// runs every available scanner across all targets on a system and returns per-scanner problems
 async function readTargets(run: Run, tools: Tool[], side: Side, targets: Target[], offline: boolean, log: Progress): Promise<Map<Scanner, string>> {
   const problems = new Map<Scanner, string>()
-  // The packages of a list are known before any scanner reads them, so grype matches them even alone.
+  // seeds pre-listed packages before scanning so grype can match them even when run alone
   const readings = new Map<Target, Reading>(targets.map((one) => [one, { packages: new Set((one.list ?? []).map((pkg) => packageKey(purlOf(pkg), '', '', ''))), findings: [], tools: new Set() }]))
-  // The lists are written once, where the tools of the system read them, and named by the index of their place.
+  // writes shared CycloneDX lists once in the system's temp folder indexed by target position
   const temp = tools[0].temp
   const folder = await mkdtemp(join(temp.local, 'chade-scan-'))
   const systemPath = (name: string) => (side.windows ? win32 : posix).join(temp.system, basename(folder), name)
@@ -349,7 +348,7 @@ async function readTargets(run: Run, tools: Tool[], side: Side, targets: Target[
       log(`packages, ${tool.name} ${problem ?? 'done'}, ${seconds(start)}`)
       if (problem) problems.set(tool.name, problem)
     }
-    // grype matches what the others read against a database of its own, all the packages of the system in one list.
+    // feeds grype one combined CycloneDX list of all packages found by earlier scanners to match against Anchore's DB
     const grype = tools.find((one) => one.name === 'grype')
     if (grype) {
       const start = Date.now()
@@ -389,7 +388,7 @@ async function readWithOsv(run: Run, tool: Tool, side: Side, targets: Target[], 
   return undefined
 }
 
-// The folder a file osv-scanner read lies under, the deepest when two hold it.
+// attributes an osv-scanner source file to its deepest enclosing target folder
 function ownerOf(side: Side, source: OsvSource, folders: Target[]): Target | undefined {
   const key = keyOf(side, source.path)
   return folders
@@ -406,7 +405,7 @@ function trivyArgs(one: Target, list: string | undefined, offline: boolean): str
 }
 
 async function readWithTrivy(run: Run, tool: Tool, targets: Target[], lists: Map<string, Target>, readings: Map<Target, Reading>, offline: boolean): Promise<string | undefined> {
-  // A database that cannot be updated still reads, as it was.
+  // proceeds with the cached database if trivy DB update fails
   if (!offline) await run(tool.command, trivyDatabaseArgs(), { cwd: tool.cwd, timeoutMs: 90_000 })
   const listOf = new Map([...lists].map(([path, one]) => [one, path]))
   const failures: string[] = []
@@ -429,7 +428,7 @@ async function readWithTrivy(run: Run, tool: Tool, targets: Target[], lists: Map
 }
 
 async function matchWithGrype(run: Run, tool: Tool, readings: Map<Target, Reading>, local: string, system: string, offline: boolean): Promise<string | undefined> {
-  // A package lies in every place that holds it, and a list holds it once.
+  // maps each package purl to every place containing it so one grype pass updates all holders
   const holders = new Map<string, Reading[]>()
   for (const reading of readings.values()) {
     for (const pkg of reading.packages) holders.set(pkg, [...(holders.get(pkg) ?? []), reading])
@@ -448,7 +447,7 @@ async function matchWithGrype(run: Run, tool: Tool, readings: Map<Target, Readin
 
 // ─── Sizes ─────────────────────────────────────────────────────────────────
 
-// PowerShell measures a folder of Windows where du through /mnt/c would take minutes, and is given the paths as JSON so that no quoting is needed.
+// builds a PowerShell folder-sizing script using JSON input to avoid quoting issues and slow WSL /mnt/c du runs
 export function sizeScript(paths: string[]): string {
   const json = JSON.stringify(paths).replaceAll("'", "''")
   return [
@@ -481,7 +480,7 @@ async function measureUnused(host: Host, sides: Side[], places: Place[]): Promis
 
 // ─── Reading ───────────────────────────────────────────────────────────────
 
-// The terminal gives the gist, and --json and the Security page of chade ui list every finding.
+// caps terminal summary output because --json and the Security page display the full list
 const PLACES_SHOWN = 10
 
 function levelsOf(findings: Finding[]): string {
@@ -492,7 +491,7 @@ function levelsOf(findings: Finding[]): string {
     .join(', ')
 }
 
-// The places with the most severe findings first, then the most of them.
+// orders places by highest finding severity, then by finding count
 function exposure(a: Place, b: Place): number {
   for (const level of SEVERITIES) {
     const difference = b.findings.filter((one) => one.severity === level).length - a.findings.filter((one) => one.severity === level).length
@@ -501,7 +500,7 @@ function exposure(a: Place, b: Place): number {
   return 0
 }
 
-// A section without lines does not show its title.
+// omits a section heading when it has no lines to show
 function section(title: string, lines: string[]): string[] {
   return lines.length > 0 ? ['', title, ...lines] : []
 }
@@ -558,8 +557,7 @@ function useText(use: ToolUse): string {
   return use.problem ? `${name} (${use.problem})` : name
 }
 
-// The scanners find different problems.
-// Thus, the user must know which scanners ran, and which are not installed or failed.
+// reports every scanner's status because missing or failed scanners remove distinct vulnerability layers
 function scannerLines(uses: ToolUse[]): string[] {
   const keyOfUse = (use: ToolUse): string => `${use.system} ${use.part}`
   const keys = [...new Set(uses.map(keyOfUse))]

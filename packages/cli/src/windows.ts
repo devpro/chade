@@ -1,13 +1,13 @@
 import { existsSync } from 'node:fs'
 import { NOT_FOUND, type Result, type Run, type RunOptions } from './exec.js'
 
-// cmd.exe refuses a Linux working directory and falls back to C:\Windows with a warning on every call.
+// uses /mnt/c as cwd because cmd.exe rejects Linux paths and falls back to C:\Windows with a warning on every call
 const WINDOWS_CWD = '/mnt/c'
 
-// cmd.exe reports a command it cannot find with 9009, where a Linux shell says 127.
+// matches cmd.exe exit code 9009 for missing commands, equivalent to shell exit code 127
 const CMD_NOT_FOUND = 9009
 
-// Reaches Windows through cmd.exe, from WSL through the interop that runs .exe files from Linux, or directly when chade runs on Windows.
+// runs Windows commands via cmd.exe, either through WSL interop or directly on native Windows
 export class Windows {
   private readonly variables = new Map<string, string | undefined>()
 
@@ -29,7 +29,7 @@ export class Windows {
     if (!this.variables.has(name)) {
       const result = await this.exec(['echo', `%${name}%`])
       const value = result.stdout.trim()
-      // cmd.exe echoes an undefined variable back as written.
+      // treats echoed %VAR% literally as unset because cmd.exe prints undefined variables unchanged
       this.variables.set(name, result.code === 0 && value !== '' && value !== `%${name}%` ? value : undefined)
     }
     return this.variables.get(name)
@@ -53,7 +53,7 @@ export class Windows {
     return result.stdout.trim()
   }
 
-  // The path the files are read through, the Windows path itself when chade runs on Windows.
+  // translates a Windows path to a local readable path, returning it unchanged on native Windows
   async linuxPath(windowsPath: string): Promise<string> {
     if (this.native) return windowsPath
     const result = await this.run('wslpath', ['-u', windowsPath])

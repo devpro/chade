@@ -1,5 +1,5 @@
 import type { FindingCount, Repository, UpdateCount } from '@chade/daemon'
-// This module alone, as the rest of the daemon is for Node and not for the page.
+// imports only browser-safe daemon modules, because the rest of the daemon targets Node.js
 import { TECHNOLOGIES } from '@chade/daemon/technologies'
 import { address, get } from './api.js'
 import { node } from './dom.js'

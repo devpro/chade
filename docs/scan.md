@@ -14,13 +14,13 @@ chade scan
 
 Each system of the machine is read by its own tools, Windows and the distribution both on WSL.
 
-Place                     | What is read                                                                                                                              | Unused when
---------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------
-Installed for the user    | Global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, those of `/usr/local/bin` and `~/.local/bin` included | A Node.js of nvm on Linux is neither the default nor the one running chade
-.NET runtime              | Each runtime of each dotnet folder, `~/.dotnet`, those of Microsoft and of the distribution, `/usr/lib/dotnet` for example                | Never
-Installed in a repository | `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project, under the `repos` of each system         | Nothing happened in the repository for 30 days, see below
-Cache                     | The npx cache, the NuGet cache, the Terraform plugin cache                                                                                | Always for npx and NuGet, which their tool fills again
-Container image           | Every image Docker holds                                                                                                                  | No container, running or stopped, was created from it
+Place                     | What is read                                                                                                                      | Unused when
+--------------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------
+Installed for the user    | Global npm and pnpm packages, each Node.js of nvm, pipx, dotnet tools, Go binaries, including `/usr/local/bin` and `~/.local/bin` | A Node.js of nvm on Linux is neither the default nor the one running chade
+.NET runtime              | Each runtime of each dotnet folder, `~/.dotnet`, those of Microsoft and of the distribution, `/usr/lib/dotnet` for example        | Never
+Installed in a repository | `node_modules`, `.terraform`, `.venv`, and `obj/project.assets.json` of a restored .NET project, under the `repos` of each system | Nothing happened in the repository for 30 days, see below
+Cache                     | The npx cache, the NuGet cache, the Terraform plugin cache                                                                        | Always for npx and NuGet, which their tool fills again
+Container image           | Every image Docker holds                                                                                                          | No container, running or stopped, was created from it
 
 Every place is read by each scanner installed on its system, as each one misses what another finds, and a missing one only takes its layer away.
 What several scanners report of one advisory is one finding, which names them all, as [Scanners](#scanners) says.
@@ -79,7 +79,7 @@ The merged finding keeps every identifier and every scanner, the most severe lev
 A finding one scanner alone reports is no less real: it is often an advisory the others do not know yet.
 
 A scanner that is not installed or fails is named under the scanners of its system, and the others still run.
-A part is skipped only when none of the three is installed on its system, the images then being listed for what nothing uses, without their vulnerabilities.
+A part is skipped only when none of the three is installed on its system, and chade still lists the images for what nothing uses, without their vulnerabilities.
 docker lists the images and the containers created from them.
 
 ## Installing the scanners

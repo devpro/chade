@@ -19,7 +19,7 @@ test('t opens a search over the repositories of every system, and Enter opens th
 test('the arrows select a repository, and a click opens another from the page of the first', async ({ history }) => {
   const finder = history.as(Finder)
   await finder.open()
-  // The page of a repository has not read the list, so the search reads it.
+  // loads the repository list on demand when the finder opens from a single repository page
   await expect(finder.names.first()).toBeVisible()
   const second = await finder.names.nth(1).textContent()
   await finder.press('ArrowDown')

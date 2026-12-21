@@ -6,7 +6,7 @@ export function expandHome(path: string, home: string): string {
   return path
 }
 
-// A folder or file name chade creates in the store, which must never climb out of it.
+// validates single path segments written into the store so nothing traverses outside it
 export function isSegment(name: string): boolean {
   return /^[\w.-]+$/.test(name) && name !== '.' && name !== '..'
 }

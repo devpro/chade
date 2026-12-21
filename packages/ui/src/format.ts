@@ -20,7 +20,7 @@ export function ago(date: string, now: number): string {
   return ''
 }
 
-// A short label of the page, quiet when there is nothing to do about it.
+// represents a status badge, using quiet tone when nothing needs action
 export interface Badge {
   text: string
   tone: 'quiet' | 'info' | 'warn' | 'bad'
@@ -30,7 +30,7 @@ export interface Badge {
 export function sync(repository: Repository): Badge[] {
   if (!repository.branch) return []
   if (!repository.upstream) return [{ text: 'no upstream', tone: 'warn', title: 'The branch was never pushed' }]
-  // An upstream without counts is a branch deleted on the remote.
+  // treats an upstream without ahead/behind counts as a branch deleted on the remote
   if (repository.ahead === undefined || repository.behind === undefined) {
     return [{ text: 'upstream gone', tone: 'warn', title: `${repository.upstream} no longer exists` }]
   }
@@ -48,7 +48,7 @@ export function changes(repository: Repository): Badge[] {
   return badges.length > 0 ? badges : [{ text: 'clean', tone: 'quiet', title: 'Nothing to commit' }]
 }
 
-// The most pressing thing about a repository: bad to fix, warn to commit or pull, info to push, quiet when there is nothing to do.
+// picks the highest-priority row tone: bad for errors/conflicts, warn for commit/pull, info for push, else quiet
 export function tone(repository: Repository): Badge['tone'] {
   if (repository.error !== undefined) return 'bad'
   const tones = new Set([...sync(repository), ...changes(repository)].map((badge) => badge.tone))
@@ -65,11 +65,11 @@ export function matches(repository: Repository, filter: string): boolean {
   return words.every((word) => text.includes(word))
 }
 
-// How well a name answers the words typed: 0 is the same name, 4 is a word found in the path only.
+// scores how closely a repository matches typed words (0 exact name match, 4 path-only match)
 function rank(repository: Repository, words: string[]): number {
   const name = repository.name.toLowerCase()
   const text = words.join(' ')
-  // A repository in a folder of its system is named after both, as group/feature.
+  // extracts the leaf name because nested repositories include their parent folder such as group/feature
   const last = name.slice(name.lastIndexOf('/') + 1)
   if (name === text || last === text) return 0
   if (name.startsWith(text) || last.startsWith(text)) return 1
@@ -77,8 +77,7 @@ function rank(repository: Repository, words: string[]): number {
   return words.every((word) => name.includes(word)) ? 3 : 4
 }
 
-// The repositories whose name or path holds every word, the best match first.
-// The system chosen goes first when two repositories match as well.
+// filters repositories matching all words, sorting best matches first and preferring the active system on ties
 export function find(repositories: Repository[], text: string, system?: string): Repository[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
   return repositories
@@ -102,7 +101,7 @@ export function summary(repositories: Repository[]): string {
   return parts.join(', ')
 }
 
-// A size as chade report prints it, in powers of 1000.
+// formats byte counts in decimal powers of 1000 to match chade report
 export function bytes(value: number): string {
   const units = ['B', 'kB', 'MB', 'GB', 'TB']
   let size = value
@@ -114,7 +113,7 @@ export function bytes(value: number): string {
   return `${unit === 0 ? size : size.toFixed(1)} ${units[unit]}`
 }
 
-// A duration as a run is read: in seconds under a minute, in minutes and seconds under an hour.
+// formats a run duration in seconds under a minute, or minutes and seconds under an hour
 export function duration(ms: number): string {
   const seconds = Math.round(ms / 1000)
   if (seconds < 60) return `${seconds} s`
@@ -123,7 +122,7 @@ export function duration(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
-// What IstarCI did with a commit: the mark of its line in the history, and the sentence that tells it.
+// maps an IstarCI commit check to its history symbol, tone and tooltip text
 export function checkOf(check: Check): { mark: string; tone: 'good' | 'bad' | 'info' | 'quiet'; text: string } {
   const took = check.durationMs === undefined ? '' : ` in ${duration(check.durationMs)}`
   const after = check.durationMs === undefined ? '' : ` after ${duration(check.durationMs)}`

@@ -86,7 +86,7 @@ test('each pin of IstarCI is compared with the file and with the sha256 of the m
     'warning: ~/.local/bin/zizmor is not an absolute path, so IstarCI refuses it',
   ])
 
-  // a pin that matches the file, but that no reviewed release gives
+  // creates an unreviewed binary matching its pin to trigger the unknown-release warning
   await writeFile(join(bin, 'zizmor'), 'built by hand')
   await writeFile(system.config, 'pins:\n' + pin(join(bin, 'zizmor'), sha256('built by hand')))
   assert.deepEqual((await checkIstarci(system))?.notes.map((note) => note.text), [`${join(bin, 'zizmor')} matches no version that the module knows: its pin comes from no reviewed release`])

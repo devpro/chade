@@ -6,9 +6,9 @@ test('the documentation shows the pages of the repository, with tables, code and
   await expect(docs.title).toHaveText('Chade')
   await expect(docs.machineName).toHaveText('E2E-PC')
   await expect(docs.headings.first()).toHaveText('Requirements')
-  // A step of a list keeps the block of code under it, and a table its cells.
+  // verifies numbered list steps keep nested code blocks and tables render their cells
   await expect(docs.stepCode(0)).toHaveText('npm install --global @devprofr/chade')
-  // An image comes from another site, which the page loads nothing from.
+  // omits remote images so bundled docs load nothing from external sites
   await expect(docs.images).toHaveCount(0)
   await docs.shot(testInfo, 'docs')
   await docs.headings.filter({ hasText: 'Documentation' }).click()
@@ -31,14 +31,14 @@ test('a link to another page of the documentation opens it in the interface, at 
   await docs.open('Contributor guide')
   await expect(docs.title).toHaveText('Contributor guide')
   await docs.expectTitle('Contributor guide · Chade')
-  // A note of GitHub shows its kind as a title.
+  // renders GitHub alert syntax as a titled note block
   await expect(docs.noteTitles.first()).toHaveText('Note')
   await docs.goBack()
   await expect(docs.title).toHaveText('System clean-up')
 })
 
 test('what the report advises links to its step in the documentation', async ({ report }) => {
-  // A slow server shows the page late, and the heading is reached once it is shown.
+  // delays ping so scrolling to the heading happens only after the section becomes visible
   await report.slowDown('ping', 100)
   await report.card('Windows disk').guide.click()
   const docs = report.as(DocsPage)

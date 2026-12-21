@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// One package or image with a newer version, opened on the repositories that use it.
+// wraps one expandable outdated package or image row on the Updates page
 export class Update {
   readonly badges: Locator
   readonly users: Locator
@@ -18,7 +18,7 @@ export class Update {
   }
 }
 
-// One tool of the table of the tools, by what the column says.
+// wraps one row in the Updates page Tools table
 export class ToolRow {
   constructor(readonly row: Locator) {}
 
@@ -30,18 +30,18 @@ export class ToolRow {
     return this.row.locator('td').nth(4)
   }
 
-  // The link of a version to its release.
+  // locates the release link for a specific version string
   release(version: string): Locator {
     return this.row.getByRole('link', { name: version })
   }
 
-  // The button that copies a command of the row, by its name or by the start of it.
+  // locates the copy button for an update command matching a string or pattern
   copy(command: string | RegExp): Locator {
     return this.row.getByRole('button', { name: typeof command === 'string' ? `Copy ${command}` : command })
   }
 }
 
-// What Puppet does with the tools: its version, its data and the commands that apply it.
+// wraps the Puppet provisioning panel above the Tools table
 export class ProvisioningPanel {
   readonly line: Locator
   readonly commands: Locator
@@ -58,7 +58,7 @@ export class ProvisioningPanel {
   }
 }
 
-// The page of the updates: the packages, the images and the tools.
+// wraps the Updates page covering packages, container images and tools
 export class UpdatesPage extends AppPage {
   readonly state: Locator
   readonly tabs: Locator
@@ -104,7 +104,7 @@ export class UpdatesPage extends AppPage {
     return this.page.getByRole('group', { name: 'Change' }).getByRole('button', { name })
   }
 
-  // The chip of the repository the updates are narrowed to, which ends the narrowing.
+  // locates the removable repository filter chip
   repositoryChip(name: string): Locator {
     return this.page.getByRole('button', { name: `${name} ✕` })
   }

@@ -37,7 +37,7 @@ chade ui
 
 ---
 
-## Thank you
+## Source and license
 
 Source and documentation: [github.com/devpro/chade](https://github.com/devpro/chade)
 

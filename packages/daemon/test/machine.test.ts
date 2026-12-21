@@ -20,7 +20,7 @@ test('each inventory chade collects has its title and its group, and one it does
   assert.deepEqual(titles('inventories/scheduled-tasks.txt'), ['scheduled-tasks', 'Scheduled tasks', 'services'])
   assert.deepEqual(titles('inventories/git-repos.txt'), ['git-repos', 'Git repositories', 'git'])
   assert.deepEqual(titles('inventories/docker-contexts.txt'), ['docker-contexts', 'docker-contexts', 'other'])
-  // The data chade keeps for Puppet and the files of the system are no inventory.
+  // ignores Puppet metadata files and system files that are not inventories
   assert.equal(readList('inventories/puppet-facts.json', '{}'), undefined)
   assert.equal(readList('files/etc/hosts', 'a\n'), undefined)
 })
@@ -31,7 +31,7 @@ test('packages and extensions give their versions apart from their names', () =>
     { name: 'core22', detail: '20260101' },
     { name: 'chromium', detail: '156.0' },
   ])
-  // A list written without its header keeps every line.
+  // keeps every line when a list has no header row
   assert.deepEqual(entries('inventories/snap.txt', 'core22 20260101\n'), [{ name: 'core22', detail: '20260101' }])
   assert.deepEqual(entries('inventories/npm-global.txt', '@devprofr/chade@0.1.15\nnpm@11.19.1\n'), [
     { name: '@devprofr/chade', detail: '0.1.15' },
@@ -97,7 +97,7 @@ test('two versions of a list give what was added, removed and updated, by name',
     { kind: 'updated', where: 'npm, global', name: 'npm', from: '10.0.0', to: '11.0.0' },
     { kind: 'removed', where: 'npm, global', name: 'typescript', from: '5.0.0' },
   ])
-  // A list that appears adds every entry, and one that goes away removes them.
+  // records all entries as added when a list appears and removed when it disappears
   assert.deepEqual(compareLists(undefined, list('npm@11.0.0\n')), [{ kind: 'added', where: 'npm, global', name: 'npm', to: '11.0.0' }])
   assert.deepEqual(compareLists(list('npm@11.0.0\n'), undefined), [{ kind: 'removed', where: 'npm, global', name: 'npm', from: '11.0.0' }])
 })

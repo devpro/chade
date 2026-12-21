@@ -29,7 +29,7 @@ async function git(folder: string, ...args: string[]): Promise<string> {
   return result.stdout.trim()
 }
 
-// The status of the working tree, without the trim that would take the space of an unstaged change.
+// reads git status without trimming leading spaces that distinguish unstaged changes
 async function porcelain(): Promise<string> {
   const result = await run('git', ['-C', work, 'status', '--porcelain', '--untracked-files=all'])
   assert.equal(result.code, 0, result.stderr)
@@ -40,10 +40,10 @@ let folder: string
 let work: string
 let other: string
 let action: (request: Record<string, unknown>) => Promise<{ output: string }>
-// The commits deleting a branch would lose, as the interface asks before it deletes.
+// queries how many commits deleting a branch would lose, as the interface does before deleting
 let lost: (name: string) => Promise<number>
 
-// The status a request is refused with, 200 when it is not.
+// returns the HTTP rejection status code, or 200 when the request succeeds
 async function status(request: Record<string, unknown>): Promise<number> {
   try {
     await action(request)
@@ -95,7 +95,7 @@ test('a pull of a branch that diverged merges it, and a conflict aborts the merg
   await writeFile(join(work, 'c.txt'), 'local\n')
   await git(work, 'add', '.')
   await git(work, 'commit', '--quiet', '-m', 'Add c')
-  // A setting that would otherwise refuse, or rebase, is overridden.
+  // overrides a pull.ff setting that would otherwise refuse a merge commit
   await git(work, 'config', 'pull.ff', 'only')
   await action({ action: 'pull' })
   assert.equal(await git(work, 'log', '-1', '--format=%p'), `${await git(work, 'rev-parse', '--short', 'HEAD^1')} ${await git(work, 'rev-parse', '--short', 'origin/main')}`)
@@ -145,7 +145,7 @@ test('a renamed file changed after its rename is staged takes its changes, and l
   assert.equal(await porcelain(), 'R  a.txt -> renamed.txt')
   assert.equal(await git(work, 'show', ':renamed.txt'), `${lines}two`)
 
-  // A new file at the old path is a change of its own, staged only when chosen.
+  // leaves a newly created file at the old path unstaged until explicitly selected
   await writeFile(join(work, 'a.txt'), 'other\n')
   await writeFile(join(work, 'renamed.txt'), `${lines}two\nthree\n`)
   await action({ action: 'stage', files: ['renamed.txt'] })
@@ -156,14 +156,14 @@ test('a renamed file changed after its rename is staged takes its changes, and l
   await git(work, 'checkout', '--quiet', '--', 'a.txt')
   await git(work, 'clean', '--quiet', '--force')
 
-  // Unstaging the edited rename takes both paths out of the index, and keeps the file as it is.
+  // unstages both paths of an edited rename while keeping the working tree file intact
   await git(work, 'mv', 'a.txt', 'renamed.txt')
   await writeFile(join(work, 'renamed.txt'), `${lines}two\n`)
   await action({ action: 'unstage', files: ['renamed.txt'] })
   assert.equal(await porcelain(), ' D a.txt\n?? renamed.txt')
   assert.equal(await git(work, 'diff', '--cached', '--name-only'), '')
 
-  // A renamed file deleted after its rename is staged leaves the deletion of the old path.
+  // leaves the deletion of the old path when a renamed file is deleted after staging its rename
   await git(work, 'checkout', '--quiet', '--', 'a.txt')
   await git(work, 'mv', '--force', 'a.txt', 'renamed.txt')
   await rm(join(work, 'renamed.txt'))
@@ -209,7 +209,7 @@ test('an amend rewrites the last commit with what is staged and a new message, u
   assert.equal(await git(work, 'rev-list', '--count', 'origin/main..HEAD'), '1')
   assert.equal(await git(work, 'log', '-1', '--format=%s'), 'Change a, and add b')
   assert.equal(await git(work, 'show', '--format=', '--name-only', 'HEAD'), 'a.txt\nb.txt')
-  // Nothing staged: the message alone changes.
+  // rewords only the commit message when nothing is staged
   await action({ action: 'amend', message: 'Reworded' })
   assert.equal(await git(work, 'log', '-1', '--format=%s'), 'Reworded')
   assert.equal(await status({ action: 'amend', message: '  ' }), 400)
@@ -241,7 +241,7 @@ test('a branch is checked out by its name, a remote one as the local branch that
   assert.equal(await git(work, 'rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/remote-only')
   await action({ action: 'checkout', branch: 'main' })
   assert.equal(await git(work, 'branch', '--show-current'), 'main')
-  // The local branch exists now, and is the one checked out again.
+  // switches back to the existing local branch matching the remote branch name
   await action({ action: 'checkout', branch: 'origin/remote-only' })
   assert.equal(await git(work, 'branch', '--show-current'), 'remote-only')
 })
@@ -256,7 +256,7 @@ test('a branch that is not checked out is pulled by a fast forward, and refused 
   await action({ action: 'pull', branch: 'main' })
   assert.equal(await git(work, 'log', '-1', '--format=%s', 'main'), 'Add b')
   assert.equal(await git(work, 'rev-parse', 'origin/main'), await git(work, 'rev-parse', 'main'))
-  // The branch checked out and its working tree are as they were.
+  // verifies the checked-out branch and working tree remain unchanged
   assert.equal(await git(work, 'branch', '--show-current'), 'feature')
   assert.equal(await git(work, 'log', '-1', '--format=%s'), 'Start')
   assert.equal(await git(work, 'status', '--porcelain'), '?? local.txt')
@@ -269,7 +269,7 @@ test('a branch that is not checked out is pulled by a fast forward, and refused 
   const before = await git(work, 'rev-parse', 'main')
   await assert.rejects(action({ action: 'pull', branch: 'main' }), (error: RequestError) => error.status === 409 && /once checked out/.test(error.message))
   assert.equal(await git(work, 'rev-parse', 'main'), before)
-  // A branch that tracks nothing, a remote one and one git does not list have nothing to pull.
+  // verifies untracked, remote and unknown branches cannot be pulled
   await git(work, 'branch', 'untracked')
   assert.equal(await status({ action: 'pull', branch: 'untracked' }), 400)
   assert.equal(await status({ action: 'pull', branch: 'origin/main' }), 400)
@@ -287,7 +287,7 @@ test('a pull that names the branch checked out is the pull of the working tree',
 })
 
 test('a branch is deleted, its own commits lost only when the request says so', async () => {
-  // Squash merged on the remote: the branch holds commits that main never will.
+  // creates a branch simulating a remote squash merge whose commits main never contains
   await action({ action: 'branch', branch: 'squashed' })
   await git(work, 'commit', '--quiet', '--allow-empty', '-m', 'One')
   await git(work, 'commit', '--quiet', '--allow-empty', '-m', 'Two')
@@ -298,7 +298,7 @@ test('a branch is deleted, its own commits lost only when the request says so', 
   assert.equal(await lost('merged'), 0)
   assert.equal(await lost('squashed'), 0)
   await action({ action: 'delete', branch: 'merged' })
-  // The remote branch holds the commits, so nothing is lost, where git branch --delete would refuse.
+  // deletes a branch whose commits exist on its remote, where git branch --delete would refuse
   await action({ action: 'delete', branch: 'pushed' })
   await git(work, 'push', '--quiet', 'origin', '--delete', 'pushed')
   assert.equal(await lost('squashed'), 2)
@@ -306,7 +306,7 @@ test('a branch is deleted, its own commits lost only when the request says so', 
   assert.equal(await git(work, 'branch', '--format=%(refname:short)'), 'main\nsquashed')
   await action({ action: 'delete', branch: 'squashed', force: true })
   assert.equal(await git(work, 'branch', '--format=%(refname:short)'), 'main')
-  // The branch checked out stays, as a remote branch, an option and a name git does not list.
+  // rejects deleting the checked-out branch, remote branches, options and unknown names
   for (const branch of ['main', 'origin/main', '--all', 'nowhere', undefined]) {
     assert.equal(await status({ action: 'delete', branch, force: true }), 400, branch)
   }

@@ -14,11 +14,11 @@ test('a system is busy with half of its processor used, or with little free memo
   assert.equal(busyWith([FREE]), undefined)
   assert.equal(busyWith([FREE, { ...BUSY, system: 'windows' }]), 'windows uses 90% of its processor')
   assert.equal(busyWith([{ ...FREE, free: 3 * GB }]), 'linux has 3.0 GB of free memory')
-  // a small machine never has 4 GB free, and must still be scanned at once when it is idle
+  // allows an idle 8 GB machine to scan immediately despite having less than 4 GB free
   assert.equal(busyWith([{ ...FREE, free: 3 * GB, total: 8 * GB }]), undefined)
 })
 
-// A clock that the waits move.
+// fakes a monotonic clock advanced by sleep calls
 function clock(): { now: () => number; sleep: (ms: number) => Promise<void> } {
   let time = 0
   return {

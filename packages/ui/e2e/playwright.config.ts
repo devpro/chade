@@ -4,30 +4,28 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
-// A port the system hands out unless one is given, so a run never meets another on the same machine, a chade ui of the developer among them.
-// It is set in the environment, which the workers inherit when they load this file again, so they all read the same one.
+// picks an ephemeral port unless E2E_PORT is set so runs never collide with a developer's chade ui,
+// storing it in env so Playwright workers read the same server
 if (!process.env.E2E_PORT) {
   const script = "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close() })"
   process.env.E2E_PORT = execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' }).trim()
 }
 const port = process.env.E2E_PORT
 const baseURL = `http://127.0.0.1:${port}`
-// The server writes there the address that signs in and the folder of its repositories, which the tests read.
+// points to the temp JSON file where serve.ts writes its sign-in URL and fixture paths for tests to read
 process.env.E2E_STATE ??= join(tmpdir(), `chade-e2e-${port}.json`)
 
-// The two screens the interface is designed for: 1920x1200 and 2560x1440, both scaled at 125% by Windows.
-// A browser sees them in CSS pixels, 1536x960 and 2048x1152, and draws 1.25 pixel of the screen for each.
+// models the two target displays (1920x1200 and 2560x1440 at 125% Windows scaling, giving 1536x960 and 2048x1152 CSS pixels)
 const screen1536 = { ...devices['Desktop Chrome'], viewport: { width: 1536, height: 960 }, deviceScaleFactor: 1.25 }
 const screen2048 = { ...devices['Desktop Chrome'], viewport: { width: 2048, height: 1152 }, deviceScaleFactor: 1.25 }
 
-// Screenshots are taken for review only when asked, and then on the larger screen and in the dark theme as well.
-// The width and the theme change the styles alone, so there only the tests tagged @layout run, those that capture a page.
+// adds wide-screen and dark-theme @layout runs only when capturing review screenshots, because width and theme change styles alone
 const screenshots = process.env.SCREENSHOTS === '1'
 
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
-  // The tests change the repositories the one server reads.
+  // disables full parallelism because tests mutate repositories served by the single server instance
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
@@ -42,9 +40,9 @@ export default defineConfig({
     command: 'node --import tsx e2e/serve.ts',
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     url: baseURL,
-    // A server left from an earlier run would read repositories this one did not make.
+    // refuses any pre-existing server because it would not serve this run's fixture repositories
     reuseExistingServer: false,
-    // Playwright kills the server otherwise, which leaves its repositories in the temporary folder.
+    // shuts down gracefully with SIGTERM so serve.ts removes its temporary fixture repositories
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
   },
   projects: [

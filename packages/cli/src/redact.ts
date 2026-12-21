@@ -1,14 +1,14 @@
-// Key names whose value is a secret in the files chade usually meets: YAML, JSON, INI, .npmrc, docker config.json, kubeconfig.
+// matches common secret key names across YAML, JSON, INI, .npmrc, docker config.json and kubeconfig
 export const DEFAULT_KEYS = ['token', 'password', 'passwd', 'secret', 'api[_-]?key', 'credential', 'private[_-]?key', '^auth$', 'key-data']
 
-// Letters, as asterisks are an alias in YAML and emphasis in Markdown, which a linter of the repository holding the store would refuse.
+// uses letters as the mask because asterisks act as YAML aliases and Markdown emphasis that store linters reject
 export const MASK = 'xxx'
 
-// A key is read from the start of its word only, so a long word is scanned once rather than again from each of its letters.
+// anchors key matches at word boundaries so long tokens are scanned once instead of from every character
 const KEY = /(?<![\w.-])([\w.-]+)(["']?\s*[:=]\s*)/g
-// A scheme is a few letters long, and the bound keeps a long word from being read again from each of its letters.
+// bounds URL scheme length to prevent backtracking across long words
 const URL_CREDENTIALS = /([a-z][\w+.-]{0,30}:\/\/)([^\s/@:]+):([^\s/@]+)@/gi
-// A boolean, a number or an empty value says whether a secret is set, never what it is, and it is worth keeping in the snapshot.
+// keeps booleans, numbers and empty values unmasked because they show whether a setting is enabled without leaking secrets
 const HARMLESS = /^(true|false|null|yes|no|~|-?\d+)?$/i
 
 export function redact(text: string, extraKeys: string[] = []): { text: string; count: number } {
@@ -28,7 +28,7 @@ export function redactUrl(url: string): string {
 
 function redactLine(line: string, keys: RegExp): string {
   for (const match of line.matchAll(KEY)) {
-    // A dotted key names its setting last, as git config does, and its sections, credential for instance, hold settings that are no secret.
+    // inspects only the final segment of dotted keys like credential.helper so section names do not mask harmless values
     if (!keys.test(match[1].slice(match[1].lastIndexOf('.') + 1))) continue
     const start = (match.index ?? 0) + match[0].length
     return line.slice(0, start) + redactValue(line.slice(start))
@@ -37,7 +37,7 @@ function redactLine(line: string, keys: RegExp): string {
 }
 
 function redactValue(value: string): string {
-  // A nested block holds the secrets on its own lines, which their own key redacts.
+  // skips nested block openers so inner keys redact their own lines individually
   if (/^[{[|>&*]/.test(value)) return value
   const quote = value[0]
   if (quote === '"' || quote === "'") {
@@ -45,7 +45,7 @@ function redactValue(value: string): string {
     if (end < 0) return value
     return HARMLESS.test(value.slice(1, end)) ? value : quote + MASK + value.slice(end)
   }
-  // The comma and the spaces that end the value are kept, a comma ending a line of JSON for instance.
+  // preserves trailing delimiters and spaces such as JSON commas after masking the value
   const trimmed = value.trimEnd()
   const content = trimmed.endsWith(',') ? trimmed.slice(0, -1) : trimmed
   const trailer = value.slice(content.length)

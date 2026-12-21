@@ -5,12 +5,12 @@ import { NOT_FOUND } from './exec.js'
 import type { Side } from './places.js'
 import { isNativeWindows, type Host } from './system.js'
 
-// The scanners chade runs, each one a layer: what one misses, another may find, and a missing one only takes its layer away.
+// lists layered vulnerability scanners where missing tools simply drop their layer
 export const SCANNERS = ['osv-scanner', 'trivy', 'grype'] as const
 
 export type Scanner = (typeof SCANNERS)[number]
 
-// The folder winget installs each one in, under %LOCALAPPDATA%\Microsoft\WinGet\Packages.
+// maps each scanner to its winget package folder prefix under %LOCALAPPDATA%\Microsoft\WinGet\Packages
 const WINGET: Record<Scanner, string> = { 'osv-scanner': 'Google.OSVScanner_', trivy: 'AquaSecurity.Trivy_', grype: 'Anchore.Grype_' }
 
 export interface Tool {
@@ -18,18 +18,18 @@ export interface Tool {
   command: string
   version: string
   cwd?: string
-  // Where the files given to the tool are written, as this process reads the folder and as the system of the tool writes it.
+  // pairs local and target-system paths for temporary scanner input files
   temp: { local: string; system: string }
 }
 
-// The first version number a --version prints, each tool printing it its own way.
+// extracts the first semver version token from differing scanner --version outputs
 export function versionOf(output: string): string {
-  // Word by word, so the expression is anchored and reads each word once.
+  // splits into words first so the regex stays anchored and avoids scanning whole lines repeatedly
   const words = output.split(/\s+/).map((word) => /^v?(\d+\.\d+\.\d+)/.exec(word)?.[1])
   return words.find((version) => version !== undefined) ?? 'unknown'
 }
 
-// The tool of the system, on the PATH or where winget put it, whose links a WSL started before the install does not see.
+// locates a scanner on PATH or in the winget folder, which WSL sessions started before install do not see on PATH
 export async function findTool(host: Host, side: Side, name: Scanner): Promise<Tool | undefined> {
   const versionArgs = name === 'grype' ? ['version'] : ['--version']
   if (!side.windows) {

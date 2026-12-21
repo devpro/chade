@@ -22,7 +22,7 @@ test('the token of a server that is gone ends the session, and says how to open 
   await repositories.visit(server.url.replace(/token=.*/, 'token=from-an-earlier-start'))
   await expect(repositories.message).toHaveText('The session ended with the server it came from. The chade ui command opens a new one.')
   await expect(repositories.tabs).toHaveCount(0)
-  // The token is forgotten, so loading the page again asks to sign in rather than failing the same way.
+  // verifies reloading after an expired token prompts for sign-in instead of repeating the failure
   await repositories.reload()
   await expect(repositories.message).toContainText('Not signed in.')
 })

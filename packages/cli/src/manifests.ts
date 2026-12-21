@@ -2,25 +2,24 @@ import { posix } from 'node:path'
 import { isCompose, isDockerfile, type DependencyKind } from '@chade/daemon'
 import { parse } from 'yaml'
 
-// The direct dependencies that the files of a repository name.
-// The files are parsed as text: no tool of the repository runs.
+// parses direct dependencies from git-tracked manifests as plain text without running repository tools
 
 export interface Declared {
   kind: DependencyKind
   file: string
   name: string
-  // The exact version in use, or the lowest one that the range accepts.
+  // holds the exact locked version or the lowest version allowed by the range
   current: string
-  // The range, when no lock file gives the version that is in use.
+  // holds the declared range when no lock file gives an exact version
   range?: string
   command?: (latest: string) => string | undefined
   replace?: (latest: string) => string
 }
 
-// The text of a tracked file, absent when it cannot be read.
+// reads a git-tracked file as UTF-8 text, returning undefined when unreadable
 export type ReadText = (file: string) => Promise<string | undefined>
 
-// A text that a shell reads as one word, so a copied command holds no other command.
+// matches shell-safe single tokens so copyable update commands never allow injection
 const PLAIN = /^(?!-)[\w./@-]+$/
 const EXACT = /^v?\d+\.\d+(?:\.\d+)*(?:-[\w.]+)?$/
 const RANGE = /^[\^~]?v?(\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)$/
@@ -52,7 +51,7 @@ function field(value: Record<string, unknown>, name: string): Record<string, unk
 
 const GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies']
 
-// The folders from the one of a file to the root, '' for the root.
+// lists ancestor folder prefixes from a file's folder up to the root ''
 function ancestors(folder: string): string[] {
   const found = [folder]
   for (let at = folder; at !== ''; ) {
@@ -90,10 +89,10 @@ async function lockOf(folder: string, tracked: Set<string>, read: ReadText, know
   return undefined
 }
 
-// A folder as the lock file above it writes it.
+// relativizes a folder path beneath its enclosing lock file directory
 const underLock = (lock: Lock, folder: string): string => (lock.folder === '' ? folder : folder.slice(lock.folder.length + 1))
 
-// npm puts a package in the folder that needs it, or in a folder above.
+// walks up hoisted node_modules entries in package-lock.json from the owning folder
 function npmLocked(lock: Lock, own: string, name: string): unknown {
   const packages = field(lock.content, 'packages')
   const entry = ancestors(own)
@@ -105,11 +104,11 @@ function npmLocked(lock: Lock, own: string, name: string): unknown {
 function pnpmLocked(lock: Lock, own: string, name: string): unknown {
   const importer = field(field(lock.content, 'importers'), own === '' ? '.' : own)
   const version = GROUPS.map((group) => field(field(importer, group), name).version).find((one) => one !== undefined)
-  // The peers of the package follow its version, between parentheses.
+  // strips pnpm peer dependency suffixes appended in parentheses after the version
   return typeof version === 'string' ? version.split('(')[0] : undefined
 }
 
-// The version that the lock file gives to a dependency of a folder.
+// resolves the installed version of a dependency from the nearest enclosing lock file
 function lockedVersion(lock: Lock, folder: string, name: string): string | undefined {
   if (lock.kind === 'yarn') return undefined
   const own = underLock(lock, folder)
@@ -125,11 +124,11 @@ function npmCommand(lock: Lock | undefined, folder: string, name: string): Decla
   return (latest) => `npm install ${name}@${latest}${workspace}`
 }
 
-// One dependency of a package.json, absent when it is not a version of a registry.
+// extracts one registry-backed npm dependency, returning undefined for non-registry specs
 function npmDependency(file: string, name: string, range: unknown, lock: Lock | undefined): Declared | undefined {
   if (typeof range !== 'string') return undefined
   const folder = folderOf(file)
-  // workspace:, file:, git and an address are not a version of a registry.
+  // skips workspace:, file:, git and URL specs that do not come from an npm registry
   const locked = lock && !/[:/]/.test(range) ? lockedVersion(lock, folder, name) : undefined
   const current = locked ?? RANGE.exec(range)?.[1]
   if (current === undefined) return undefined
@@ -139,7 +138,7 @@ function npmDependency(file: string, name: string, range: unknown, lock: Lock | 
 async function npmDependencies(files: string[], tracked: Set<string>, read: ReadText): Promise<Declared[]> {
   const manifests = new Map<string, Record<string, unknown>>()
   for (const file of files.filter((one) => posix.basename(one) === 'package.json')) manifests.set(file, parsed(await read(file), json))
-  // A package of the repository is not one of a registry.
+  // skips workspace packages defined within the same repository
   const own = new Set([...manifests.values()].map((manifest) => manifest.name))
   const locks = new Map<string, Lock>()
   const found: Declared[] = []
@@ -151,17 +150,17 @@ async function npmDependencies(files: string[], tracked: Set<string>, read: Read
   return found
 }
 
-// True when a range of npm already accepts a version, so an install takes it.
+// returns true when an npm range already permits installing version
 export function accepts(range: string, version: string): boolean {
   const lowest = RANGE.exec(range)?.[1]
   if (lowest === undefined || !/^[\^~]/.test(range)) return false
   const [left, right] = [lowest.split('.'), version.split('.')]
-  // ^ keeps the first number that is not 0, and ~ keeps the first two.
+  // locks the first non-zero segment for ^ ranges and major.minor for ~ ranges
   const kept = range.startsWith('~') ? 2 : left.slice(0, 2).findIndex((part) => part !== '0') + 1 || 3
   return left.slice(0, kept).every((part, index) => part === right[index])
 }
 
-// The registries that a .npmrc gives, by the name of their setting.
+// parses registry entries from .npmrc keyed by setting name
 export function npmRegistries(text: string): Map<string, string> {
   const found = new Map<string, string>()
   for (const line of text.split(/\r?\n/)) {
@@ -177,7 +176,7 @@ function attribute(tag: string, name: string): string | undefined {
   return new RegExp(String.raw`\s${name}\s*=\s*["']([^"']*)["']`, 'i').exec(tag)?.[1]
 }
 
-// A package element with its version, as an attribute or as a child.
+// extracts NuGet PackageReference/PackageVersion entries whether version is an attribute or child element
 export function nugetReferences(text: string): { name: string; version: string }[] {
   const found: { name: string; version: string }[] = []
   const content = text.replace(/<!--[\s\S]*?-->/g, '')
@@ -189,13 +188,13 @@ export function nugetReferences(text: string): { name: string; version: string }
       const end = content.indexOf(`</${match[1]}>`, match.index)
       version = end < 0 ? undefined : /<Version>\s*([^<\s]+)\s*<\/Version>/.exec(content.slice(match.index, end))?.[1]
     }
-    // A property of MSBuild and a floating version need MSBuild to be read.
+    // skips MSBuild properties and floating versions that require MSBuild evaluation
     if (name !== undefined && version !== undefined && EXACT.test(version)) found.push({ name, version })
   }
   return found
 }
 
-// True when a nuget.config keeps nuget.org as the source of all packages.
+// returns true when nuget.config leaves nuget.org as the unmapped default package source
 export function usesNugetOrg(text: string): boolean {
   if (/<packageSourceMapping[\s>]/i.test(text)) return false
   return !/<clear\s*\/>/i.test(text) || /api\.nuget\.org/i.test(text)
@@ -222,7 +221,7 @@ async function nugetDependencies(files: string[], read: ReadText): Promise<Decla
 
 // ─── Images ────────────────────────────────────────────────────────────────
 
-// The images that a Dockerfile starts from. The name of a stage is not an image.
+// extracts base image references from a Dockerfile while excluding earlier build stage aliases
 export function dockerfileImages(text: string): string[] {
   const stages = new Set<string>()
   const found: string[] = []
@@ -236,7 +235,7 @@ export function dockerfileImages(text: string): string[] {
   return found
 }
 
-// The images of a compose file. A service with a build makes its image itself.
+// extracts image references from a compose file while skipping services built locally
 export function composeImages(text: string): string[] {
   const services = field(parsed(text, (value) => parse(value) as unknown), 'services')
   return Object.values(services).flatMap((service) => (isObject(service) && service.build === undefined && typeof service.image === 'string' ? [service.image] : []))
@@ -256,7 +255,7 @@ async function imageDependencies(files: string[], read: ReadText): Promise<Decla
 
 // ─── Terraform ─────────────────────────────────────────────────────────────
 
-// The providers of the public registry that a lock file holds.
+// extracts public Terraform registry providers from .terraform.lock.hcl
 export function terraformProviders(text: string): { name: string; version: string }[] {
   return [...text.matchAll(/^provider "registry\.terraform\.io\/([^"]+)" \{\s*version\s*=\s*"([^"]+)"/gm)].map((match) => ({ name: match[1], version: match[2] }))
 }
@@ -274,7 +273,7 @@ async function terraformDependencies(files: string[], read: ReadText): Promise<D
 export async function dependenciesOf(tracked: string[], read: ReadText): Promise<Declared[]> {
   const files = tracked.filter((file) => !file.split('/').some((part) => IGNORED.has(part)))
   const found = [...(await npmDependencies(files, new Set(tracked), read)), ...(await nugetDependencies(files, read)), ...(await imageDependencies(files, read)), ...(await terraformDependencies(files, read))]
-  // A name in two groups of one file is one dependency.
+  // deduplicates dependencies listed in multiple sections of the same manifest
   const unique = new Map(found.map((one) => [`${one.kind}\n${one.file}\n${one.name}\n${one.current}`, one]))
   return [...unique.values()]
 }

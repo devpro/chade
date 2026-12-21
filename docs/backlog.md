@@ -11,7 +11,7 @@ What is left to do, in the order agreed.
 
 ## IstarCI
 
-- chade started from Windows reads no IstarCI running in WSL, its configuration being in the home of WSL.
+- chade started from Windows reads no IstarCI running in WSL, because its configuration lives in the home of WSL.
   It could be read through `\\wsl.localhost\<distro>\home\<user>\.istarci\config.yml`, once the distribution to read is chosen.
 
 ## Packages and images

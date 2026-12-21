@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { expect, test } from './fixtures.js'
 import { RepositoryPage } from './pages/RepositoryPage.js'
 
-// The tests change one repository, each from the state the one before left it in, as a session at the interface does.
-// They run once, on the first screen, as a second run would start from what the first one left.
+// runs serially on a shared mutable repository because each test starts from the state left by the previous one,
+// running only on the primary screen so a second screen does not see mutated state
 test.describe.configure({ mode: 'serial' })
 
 let work: RepositoryPage
@@ -38,14 +38,14 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await work.workingTree.click()
   await expect(work.part('Not staged')).toHaveText(['README.md'])
   await expect(work.part('Untracked')).toHaveText(['draft.txt'])
-  // Nothing staged and no message: nothing to commit.
+  // disables commit when nothing is staged and the message is empty
   await expect(work.commitButton).toBeDisabled()
   await work.stage('draft.txt')
   await expect(work.part('Staged')).toHaveText(['draft.txt'])
   await expect(work.parts).toHaveText([/^Staged \(1\)/, /^Not staged \(1\)/])
   await work.unstage('draft.txt')
   await expect(work.part('Untracked')).toHaveText(['draft.txt'])
-  // The changes of a file being read follow it into the index.
+  // verifies an open file diff follows the file as it moves into the index
   await work.openFile('README.md')
   await work.stage('README.md')
   await expect(work.part('Staged')).toHaveText(['README.md'])
@@ -59,10 +59,10 @@ test('files are staged and unstaged one by one or all at once, and committed wit
   await work.shot(testInfo, 'ready-to-commit')
   await work.commitButton.click()
   await expect(work.notice).toHaveText('Committed')
-  // The file has no change left, so its view closes, with no empty view and no error.
+  // closes the file diff once no change remains instead of showing an empty view or error
   await expect(work.comparison.view).toBeHidden()
   await expect(work.history).toBeVisible()
-  // The commit is the newest line of the history, the working tree is clean, and the message box is empty for the next one.
+  // verifies the new commit sits at the top, the working tree clears, and the message box resets
   await expect(work.subjects.first()).toHaveText('mainDescribe the work')
   await expect(work.workingTree).toHaveCount(0)
   await expect(work.state).toHaveText('main↑ 1clean')
@@ -76,7 +76,7 @@ test('a message being written stays, with its caret, while the page reads the re
   await work.refresh()
   await work.workingTree.click()
   await work.commitMessage.fill('Half a mess')
-  // A commit made in a terminal meanwhile, which the next read of the page shows, as its read every 30 seconds would.
+  // creates a commit outside the browser to verify periodic or manual refresh picks it up
   git('-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'An empty commit')
   await work.comeBack()
   await expect(work.subjects.first()).toContainText('An empty commit')
@@ -101,7 +101,7 @@ test('an amend puts what is staged into the last commit, under the message it st
   await expect(work.commitMessage).toHaveValue('')
   await expect(work.amend).not.toBeChecked()
   expect(git('show', '--format=%s', '--name-only', 'HEAD')).toBe('Add the forgotten file\n\nforgotten.txt')
-  // Unchecked again, the message of the last commit leaves the box.
+  // verifies unchecking Amend clears the prefilled previous commit message
   await work.amend.check()
   await work.amend.uncheck()
   await expect(work.commitMessage).toHaveValue('')
@@ -138,7 +138,7 @@ test('a branch is checked out from the list, a remote one as the local branch th
 })
 
 test('a branch that is not checked out is pulled where it is, the working tree untouched', async ({ server }, testInfo) => {
-  // The remote gets a commit on review, from the clone that made the branch.
+  // pushes a remote commit on review from another clone so pulling advances it
   const elsewhere = join(server.root, 'elsewhere')
   execFileSync('git', ['-C', elsewhere, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Answer the review'])
   execFileSync('git', ['-C', elsewhere, 'push', '--quiet'])
@@ -154,12 +154,12 @@ test('a branch that is not checked out is pulled where it is, the working tree u
 })
 
 test('a branch is deleted after a question, which says the commits that would be lost with it', async ({}, testInfo) => {
-  // Pushed: the remote branch holds its commits.
+  // deletes a pushed branch whose commits exist on its remote
   await work.askDelete('feature/new')
   await expect(work.deleteQuestion).toHaveText('Delete feature/new? Its commits stay, in another branch or under a tag.')
   await work.confirmDelete('feature/new')
   await expect(work.branches).toHaveText(['main', 'review', 'origin/feature/new', 'origin/main', 'origin/review'])
-  // Squash merged on the remote, as a branch whose commits no other branch holds.
+  // simulates a squash-merged branch whose commits no other branch holds
   git('branch', 'squashed')
   git('switch', '--quiet', 'squashed')
   git('-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', 'commit', '--quiet', '--allow-empty', '--message', 'Work that was squashed')
@@ -175,7 +175,7 @@ test('a branch is deleted after a question, which says the commits that would be
   await work.confirmDelete('squashed')
   await expect(work.branch('squashed')).toHaveCount(0)
   expect(git('branch', '--list', 'squashed')).toBe('')
-  // The branch checked out has no button to delete it.
+  // verifies the checked-out branch exposes no delete button
   await expect(work.deleteButton('main')).toHaveCount(0)
 })
 
@@ -184,7 +184,7 @@ test('what git refuses is said in its own words, and stays until dismissed', asy
   await expect(work.notice).toHaveText('Branch did not go through')
   await expect(work.noticeText).toHaveText('two words is not a valid branch name')
   await work.shot(testInfo, 'refused')
-  // The name stays in its box, to be corrected.
+  // preserves the invalid branch name in the input so the user can edit it
   await expect(work.newBranchName).toHaveValue('two words')
   await work.dismiss.click()
   await expect(work.notice).toBeHidden()
@@ -194,7 +194,7 @@ test('what git refuses is said in its own words, and stays until dismissed', asy
 })
 
 test('while git works, the button that asked turns and the notice says what is running', async () => {
-  // A remote that takes its time, as a push over the network does.
+  // slows the action endpoint to simulate network latency during push or pull
   await work.slowDown('action', 600)
   const fetch = work.action('Fetch')
   await fetch.click()
@@ -223,7 +223,7 @@ test('the list pushes and pulls a repository in one click, the button turning un
   const row = repositories.repository('work')
   await expect(row.upstream).toHaveText('↑ 1Push')
   await expect(row.sync('Pull')).toHaveCount(0)
-  // A remote that takes its time, as a push over the network does.
+  // slows the action endpoint to simulate network latency during push or pull
   await work.slowDown('action', 600)
   await row.sync('Push').click()
   await expect(work.notice).toHaveText('Pushing work…')
@@ -232,7 +232,7 @@ test('the list pushes and pulls a repository in one click, the button turning un
   await expect(work.notice).toHaveText('Pushed work')
   await expect(row.upstream).toHaveText('in sync')
   expect(git('rev-list', '--count', 'origin/main..main')).toBe('0')
-  // A commit pushed from another clone, which a fetch in a terminal brings.
+  // pushes a commit from another clone and fetches it in the terminal so the row shows Pull
   const elsewhere = join(server.root, 'elsewhere')
   const there = (...args: string[]): string => execFileSync('git', ['-C', elsewhere, '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.test', ...args], { encoding: 'utf8' })
   there('switch', '--quiet', 'main')
@@ -246,7 +246,7 @@ test('the list pushes and pulls a repository in one click, the button turning un
   await expect(work.notice).toHaveText('Pulled work')
   await expect(row.upstream).toHaveText('in sync')
   expect(git('log', '-1', '--format=%s')).toBe('One more from elsewhere')
-  // The page of the repository, read before the pull, reads it again.
+  // verifies the repository page refreshes after a pull from the list page
   await repositories.openRow('work')
   await expect(work.subjects.first()).toContainText('One more from elsewhere')
 })

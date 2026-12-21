@@ -16,7 +16,7 @@ test('a straight history runs down one lane', () => {
 })
 
 test('a merge opens a lane for its second parent, which closes where the branch started', () => {
-  // m merges f into main: m -> (b, f), f -> a, b -> a.
+  // models m merging f into main: m -> (b, f), f -> a, b -> a
   const rows = layout([
     { hash: 'm', parents: ['b', 'f'] },
     { hash: 'f', parents: ['a'] },
@@ -24,9 +24,9 @@ test('a merge opens a lane for its second parent, which closes where the branch 
     { hash: 'a', parents: [] },
   ])
   assert.deepEqual(rows[0], { column: 0, into: [], out: [0, 1], through: [], moved: [], width: 2 })
-  // The branch commit sits on the second lane, while the line of main passes on the first.
+  // verifies the branch commit uses lane 1 while main passes through lane 0
   assert.deepEqual(rows[1], { column: 1, into: [1], out: [1], through: [0], moved: [], width: 2 })
-  // The line of the branch comes over to the first lane, where main goes on straight.
+  // verifies the branch lane merges back into lane 0 while main continues straight
   assert.deepEqual(rows[2], { column: 0, into: [0], out: [0], through: [], moved: [[1, 0]], width: 2 })
   assert.deepEqual(rows[3], { column: 0, into: [0], out: [], through: [], moved: [], width: 1 })
 })

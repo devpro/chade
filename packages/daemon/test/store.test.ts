@@ -52,7 +52,7 @@ const hashes: Record<string, string> = {}
 
 let measured = 0
 let release: () => void = () => undefined
-// A report that takes until it is released, as the real one takes the time of its commands.
+// blocks until released to simulate a slow report command for deduplication testing
 const report = async (): Promise<Report> => {
   const count = ++measured
   await new Promise<void>((resolve) => (release = resolve))
@@ -61,7 +61,7 @@ const report = async (): Promise<Report> => {
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'chade-store-'))
-  // The store is a subfolder of a repository that holds other things, the harder of the two layouts.
+  // places the store in a subfolder of a shared repository to exercise the harder layout
   notes = join(folder, 'repos', 'notes')
   store = join(notes, 'systems')
   configured = store
@@ -76,7 +76,7 @@ before(async () => {
   await write('PC-B/linux/files/etc/hostname', 'pc-b\n')
   await write('PC-B/linux/files/icon.bin', Buffer.from([0x89, 0x50, 0x00, 0x01, 0x02]))
   hashes.other = await snapshot('PC-B: snapshot of linux, 2026-11-09 11:00')
-  // A commit of the repository that is no snapshot, as it changes no machine.
+  // commits a non-snapshot change outside machine folders to test filtering
   await writeFile(join(notes, 'README.md'), '# notes\n\nMore.\n')
   await snapshot('Write the notes')
   await write('PC-A/linux/inventories/apt-manual.txt', 'git\nvim\ncurl\n')
@@ -122,7 +122,7 @@ test('a machine reads as its last snapshot holds it, each system with its lists 
   const view = (await api['store-machine'](query({ machine: 'PC-A' }))) as MachineView
   assert.equal(view.name, 'PC-A')
   assert.equal(view.snapshot?.hash, hashes.third)
-  // The commits in between, of another machine and of the notes, are not what it is compared with.
+  // skips intervening commits from other machines and notes when choosing the comparison snapshot
   assert.equal(view.previous?.hash, hashes.second)
   assert.deepEqual(
     view.systems.map((system) => system.name),
@@ -182,12 +182,12 @@ test('a request reaches a machine, a snapshot and a file only among those git li
   await refused('snapshot-file', { machine: '..', commit: hashes.first, path: '../README.md' }, 404)
   await refused('snapshot-file', { machine: 'PC-A', commit: 'HEAD', path: 'PC-A/linux/files/etc/wsl.conf' }, 400)
   await refused('snapshot-file', { machine: 'PC-A', commit: '--all', path: 'PC-A/linux/files/etc/wsl.conf' }, 400)
-  // A commit of the repository, and of the store, that is not one of that machine.
+  // rejects reading a commit belonging to another machine in the store
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.other, path: 'PC-A/linux/files/etc/wsl.conf' }, 404)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third }, 400)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third, path: '../README.md' }, 404)
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third, path: 'PC-B/linux/files/etc/hostname' }, 404)
-  // A file the machine no longer had at that snapshot.
+  // rejects reading a file that no longer existed in that snapshot
   await refused('snapshot-file', { machine: 'PC-A', commit: hashes.third, path: 'PC-A/windows/files/C/Users/ada/.wslconfig' }, 404)
 })
 
@@ -197,7 +197,7 @@ test('a store that is missing, in no repository, or without a snapshot yet, says
     const missing = (await api.store(query({}))) as Store
     assert.deepEqual(missing.machines, [])
     assert.match(missing.error ?? '', /does not exist/)
-    // The folder of the test is in no repository, unless the temporary folder itself is in one.
+    // tests a folder outside any git repository
     configured = join(folder, 'empty')
     await mkdir(configured)
     await git(configured, 'init', '--quiet', '--initial-branch=main')

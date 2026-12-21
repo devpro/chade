@@ -25,14 +25,14 @@ after(async () => {
   for (const folder of folders) await rm(folder, { recursive: true, force: true })
 })
 
-// The scanners and docker over a few images, with the vulnerable packages by their name.
+// simulates docker and vulnerability scanners over test images with named vulnerable packages
 class Machine {
   images: FakeImage[] = []
   vulnerable = new Map<string, string>()
   calls: string[][] = []
   version = '2.7.1'
   scanners: Scanner[] = ['osv-scanner', 'trivy', 'grype']
-  // Answers in place of the fake when it returns a result.
+  // overrides default fake command behavior when returning a non-undefined result
   answer: (command: string, args: string[]) => Result | undefined = () => undefined
   running = 0
   most = 0
@@ -91,7 +91,7 @@ class Machine {
     return scanImages(this.run, { system: 'linux', offline: false, tools, lists: this.lists, parallel: 4, log: (line) => this.log.push(line), ...options })
   }
 
-  // The images that osv-scanner read, to list their packages or in full.
+  // returns image names osv-scanner scanned either via package listing or full image scan
   read(kind: 'list' | 'full'): string[] {
     return this.calls.filter((call) => call[0] === 'osv-scanner' && call[2] === 'image' && call.includes('vulnmatch/osvlocal') === (kind === 'list')).map((call) => call.at(-1) ?? '')
   }
@@ -118,7 +118,7 @@ test('a kept list is matched again, and a new CVE is found on an image that did 
   assert.deepEqual([finding.package, finding.version, finding.ecosystem, finding.ids, finding.severity], ['zlib', '1.0+b1', 'Debian:12', ['CVE-2026-1'], 'high'])
   assert.deepEqual(second.places[0].notes, ['debian 10 is past its end of life, so its packages get no more fixes'])
   assert.deepEqual(second.places[0].tools, ['osv-scanner', 'trivy', 'grype'])
-  // trivy and grype match each image at each scan, and each database is updated once.
+  // verifies trivy and grype scan each image on every run while updating databases once
   for (const name of ['trivy', 'grype']) assert.equal(pc.calls.filter((call) => call[0] === name && /aa11/.test(call.join(' '))).length, 1)
   assert.equal(pc.calls.filter((call) => call.includes('--download-db-only')).length, 1)
   assert.equal(pc.calls.filter((call) => call[0] === 'grype' && call[2] === 'update').length, 1)
@@ -156,7 +156,7 @@ test('a new version of the scanner, and a list that cannot be read, make the ima
   }
   await pc.scan()
   assert.deepEqual(pc.read('list'), [])
-  // A version that cannot be read is not known to be the same.
+  // forces re-extraction when scanner version is unknown because cache identity cannot be verified
   pc.version = 'unknown'
   await pc.scan()
   assert.equal(await readKept(pc.lists, A.id, 'osv-scanner', 'unknown'), undefined)
@@ -180,7 +180,7 @@ test('an image that a list cannot replace is read in full at each scan', async (
   pc.vulnerable.set('glibc', 'RHSA-2026:1')
   for (const round of [1, 2]) {
     const result = await pc.scan()
-    // The list gives Debian:12 for the third image, which is not what the image says.
+    // falls back to full scan for the third image because list matching returns Debian:12 instead of the image ecosystem
     assert.deepEqual(pc.read('full').toSorted(), ['b:1', 'c:1'], `scan ${round}`)
     assert.deepEqual(result.places[1].findings[0].ids, ['RHSA-2026:1'])
     assert.deepEqual(
@@ -252,7 +252,7 @@ test('a file that osv-scanner cannot read leaves the list of the others, which i
   assert.equal((await pc.scan()).places[0].findings.length, 1)
   assert.deepEqual(pc.read('list'), ['a:1'])
   assert.deepEqual(pc.read('full'), [])
-  // Any other failure of the list reads the image in full.
+  // falls back to a full image scan on unexpected list-matching errors
   pc.answer = (_command, args) => (args.includes('vulnmatch/osvlocal') ? { code: 2, stdout: '', stderr: 'unknown plugin' } : undefined)
   assert.equal((await pc.scan()).places[0].findings.length, 1)
   assert.deepEqual(pc.read('full'), ['a:1'])
@@ -266,7 +266,7 @@ test('an image without a package is read, without a note, and its empty list is 
   assert.ok(!result.places[0].notes.some((note) => note.includes('osv-scanner')))
   await pc.scan()
   assert.deepEqual([...pc.read('list'), ...pc.read('full')], [])
-  // The same code with another reason is a failure.
+  // treats exit code 128 without the no-packages message as a real scanner error
   pc.answer = (_command, args) => (args[1] === 'image' && args[0] === 'scan' ? { code: 128, stdout: '', stderr: 'broken' } : undefined)
   pc.version = '2.8.0'
   assert.ok((await pc.scan()).places[0].notes.includes('osv-scanner could not read it: broken'))

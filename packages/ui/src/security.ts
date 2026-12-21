@@ -1,4 +1,4 @@
-// The scan module alone, as the rest of the daemon is for Node and not for the page.
+// imports only the scan module, because the rest of the daemon targets Node.js
 import { packagesOf, SEVERITIES, WINDOWS_UPDATE, type Finding, type PackageFindings, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from '@chade/daemon/scan'
 import { get, keepAddress, post, route } from './api.js'
 import { docsAddress } from './docs.js'
@@ -9,17 +9,17 @@ interface Read {
   version: string
   machine: string
   scan?: Scan
-  // The date of the scan, which the top of the page tells the age of.
+  // holds the scan timestamp formatted as age in the page header
   scannedAt?: string
 }
 
-// A malicious package is a level of its own, above critical, as no update fixes it.
+// puts malicious packages in a dedicated level above critical, because no update fixes them
 type Level = 'malicious' | Severity
 type Tab = PlaceKind | 'scanners'
 
 const LEVELS: Level[] = ['malicious', ...SEVERITIES]
 const TONES: Record<Level, string> = { malicious: 'bad', critical: 'bad', high: 'warn', medium: 'info', low: 'quiet', unknown: 'quiet' }
-// The kind of a place is its tab, so a place never repeats it.
+// defines one tab per place kind so individual rows do not repeat their kind
 const KINDS: { kind: PlaceKind; name: string; title: string }[] = [
   { kind: 'system', name: 'System', title: 'The security updates that the systems have not installed: Windows Update, apt' },
   { kind: 'runtime', name: 'Runtimes', title: 'Each Node.js of the machine, those that a tool brings and those of the images included' },
@@ -39,7 +39,7 @@ let unusedOnly = false
 let filter = ''
 // names the one repository shown, which the page of a repository links to, and a click lets go
 let only: string | undefined
-// The places left open stay open as the filters change.
+// keeps expanded places open while filters change
 const opened = new Set<string>()
 
 const levelOf = (finding: Finding): Level => (finding.malicious ? 'malicious' : finding.severity)
@@ -81,7 +81,7 @@ function toggle(text: string, pressed: boolean, title: string, onClick: () => vo
   return button
 }
 
-// The system is said only when the places of several systems are listed together.
+// shows the system column only when multiple systems appear together
 function showsSystem(scan: Scan): boolean {
   return system === undefined && new Set(scan.places.map((place) => place.system)).size > 1
 }
@@ -95,7 +95,7 @@ function findingMatches(finding: Finding): boolean {
   return finding.package.toLowerCase().includes(text) || finding.ids.some((id) => id.toLowerCase().includes(text))
 }
 
-// The findings of a place the filters keep: those of the chosen levels, all of them when the filter names the place, else those it names.
+// returns a place's findings matching active level filters and text search (all findings when the search matches the place itself)
 function textFindings(place: Place): Finding[] {
   return labelMatches(place) ? place.findings : place.findings.filter(findingMatches)
 }
@@ -111,7 +111,7 @@ function inScope(scan: Scan, kind: PlaceKind): Place[] {
   )
 }
 
-// A place shows with a finding of the chosen levels, or, every level chosen, with a note such as an operating system past its end of life.
+// includes places with matching findings, or places with notes such as end-of-life systems when all levels are shown
 function shownPlaces(scan: Scan, kind: PlaceKind): Place[] {
   return inScope(scan, kind).filter((place) => shownFindings(place).length > 0 || (allLevels() && place.notes.length > 0 && labelMatches(place)))
 }
@@ -135,14 +135,14 @@ function fixText(group: PackageFindings): string {
   return group.unfixed > 0 ? `update to ${group.fixed}, ${group.unfixed} without fix` : `update to ${group.fixed}`
 }
 
-// One row for each version of a package, as one update fixes all its advisories.
+// renders one row per package version, because a single update addresses all of its advisories
 function packageRow(group: PackageFindings, place: Place): HTMLElement {
   const row = node('tr')
   const level = node('td', '', 'level')
   level.append(badge(levelOf(group.findings[0]), TONES[levelOf(group.findings[0])]))
   const fix = node('td', fixText(group), group.fixed && !group.findings[0].malicious ? 'fix' : 'fix none')
   const advisories = node('td', '', 'advisories')
-  // The level of each advisory says something only beside advisories of other levels.
+  // displays per-advisory severity only when a package mixes multiple severity levels
   const mixed = new Set(group.findings.map(levelOf)).size > 1
   for (const finding of group.findings) {
     const line = node('div', '', 'advisory-line')
@@ -152,7 +152,7 @@ function packageRow(group: PackageFindings, place: Place): HTMLElement {
     // apt names no advisory, only the pocket of the update
     if (finding.ids.length > 0) line.append(advisory(finding.ids[0], finding))
     line.append(summary)
-    // A finding some scanners missed is named with those that saw it, as one alone is often an advisory the others do not know yet.
+    // names detecting scanners beside an advisory only when other scanners on that place missed it
     if (place.tools.some((tool) => !finding.tools.includes(tool))) {
       const tools = node('span', `only ${finding.tools.join(', ')}`, 'tools')
       tools.title = `Found by ${finding.tools.join(', ')}, of the scanners that read the place: ${place.tools.join(', ')}`
@@ -176,7 +176,7 @@ function findingsTable(place: Place): HTMLElement {
   return table
 }
 
-// A place nothing uses is removed rather than updated, which ends every finding in it at once.
+// renders removal advice for unused places, because deleting the place clears every finding inside it
 function cleanBox(place: Place, unused: NonNullable<Place['unused']>): HTMLElement {
   const box = node('div', '', 'clean')
   const size = place.bytes === undefined ? '' : `, ${bytes(place.bytes)}`
@@ -195,7 +195,7 @@ function placeItem(place: Place, scan: Scan): HTMLElement {
   if (place.version) meta.push(place.version)
   if (place.packages > 0) meta.push(`${place.packages} packages`)
   if (meta.length > 0) main.append(node('span', meta.join(' · '), 'place-meta'))
-  // A note, such as a system past its end of life, says more than any one finding, so it shows with the place closed.
+  // shows place-level notes such as end-of-life systems on the summary row before expanding
   main.append(...place.notes.map((note) => node('span', note, 'note')))
   const facts = node('span', '', 'place-facts')
   facts.append(...levelBadges(shownFindings(place)))
@@ -203,7 +203,7 @@ function placeItem(place: Place, scan: Scan): HTMLElement {
   if (place.unused) facts.append(badge(place.bytes === undefined ? 'unused' : `unused · ${bytes(place.bytes)}`, 'unused', `Nothing uses it: ${place.unused.reason}`))
   summary.append(main, facts)
   details.append(summary)
-  // The findings are drawn when the place is opened, as an image alone can have thousands.
+  // renders findings lazily on expand because a single container image can hold thousands
   details.addEventListener('toggle', () => {
     if (!details.open) {
       opened.delete(key)
@@ -220,7 +220,7 @@ function placeItem(place: Place, scan: Scan): HTMLElement {
   return details
 }
 
-// The places with the most severe findings first, then the most of them.
+// orders places by highest finding severity, then by finding count
 function bySeverity(a: Place, b: Place): number {
   const left = levelCounts(shownFindings(a))
   const right = levelCounts(shownFindings(b))
@@ -228,7 +228,7 @@ function bySeverity(a: Place, b: Place): number {
   return a.label.localeCompare(b.label)
 }
 
-// A malicious package may have run at its install, so each shows above every tab, with where it lies, the place to remove it from.
+// pins malicious packages above all tabs because they may have run on install and need immediate removal
 function maliciousAlert(scan: Scan): HTMLElement[] {
   const found = scan.places
     .filter((place) => system === undefined || place.system === system)
@@ -271,14 +271,14 @@ function tabs(scan: Scan, selected: Tab): HTMLElement[] {
   ]
 }
 
-// The first tab with something to show, until one is chosen.
+// picks the first non-empty tab until the user selects one explicitly
 function chosenTab(scan: Scan): Tab {
   if (tab !== undefined) return tab
   const kinds = KINDS.map(({ kind }) => kind).filter((kind) => scan.places.some((place) => place.kind === kind))
   return kinds.find((kind) => shownPlaces(scan, kind).length > 0) ?? kinds[0] ?? 'scanners'
 }
 
-// The first level clicked with every level shown shows that level alone, the way a level is looked at, and the others then add to it.
+// narrows to one level on the first click from all-levels mode, then toggles levels additively
 function chooseLevel(level: Level): void {
   if (allLevels()) levels = new Set([level])
   else if (levels.has(level)) levels.delete(level)
@@ -323,7 +323,7 @@ function toggles(scan: Scan, kind: Tab): HTMLElement[] {
   return groups
 }
 
-// Each scanner is a layer, so the page says which ran on each system with its version, and which is missing or failed.
+// lists scanner versions and failures per system because each scanner covers a distinct layer
 function scannerList(uses: ToolUse[]): HTMLElement {
   const list = node('ul', '', 'scanners')
   for (const key of new Set(uses.map((use) => `${use.system} ${use.part}`))) {
@@ -395,13 +395,13 @@ function render(): void {
   element('security-content').replaceChildren(...content)
 }
 
-// A scan takes minutes, so it runs behind the page, which stays free to leave, and says when it is done.
+// runs a disk scan in the background so the user can leave the page, notifying the shell when done
 function scanNow(): void {
   if (scanning) return
   scanning = true
   failure = undefined
   render()
-  // The page that holds the views is told the outcome, to say it as it says any read or any failure.
+  // notifies the page shell of scan completion or failure so the header updates consistently
   const done = (detail: { read?: Read; error?: unknown }): void => {
     scanning = false
     render()
@@ -429,7 +429,7 @@ element<HTMLInputElement>('security-filter').addEventListener('input', (event) =
   render()
 })
 
-// What chade scan found on the disk: vulnerable and malicious packages, by the kind of place they lie in.
+// renders the Security page grouping scan findings by place kind
 export const securityPage = {
   section: element('security'),
   title: (): string => 'Security',
@@ -445,7 +445,7 @@ export const securityPage = {
       system = params.get('system') ?? undefined
       tab = 'repository'
     }
-    // An alert names its tab and its advisory, which the filters left from before must not hide.
+    // resets filters when following an alert link so stale filters never hide the target advisory
     const wanted = KINDS.find(({ kind }) => kind === params.get('tab'))
     if (wanted) {
       tab = wanted.kind
@@ -455,12 +455,12 @@ export const securityPage = {
       unusedOnly = false
       levels = new Set(LEVELS)
     }
-    // An alert can come from a check later than the scan this page has read.
+    // reloads scan data when following an alert link, because an hourly check may be newer than the cached view
     if (wanted || !read) read = dated(await get<Read>('scan'))
     render()
     return read
   },
-  // Read again when asked, as the scan of another terminal may have saved a new one, and never scanned by the page reading itself again.
+  // reloads saved scan data only when requested, never triggering a new scan during periodic refresh
   async reload(asked = false): Promise<Read | void> {
     if (!asked) return
     read = dated(await get<Read>('scan'))

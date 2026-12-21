@@ -1,9 +1,9 @@
-// The alerts module alone, as the rest of the daemon is for Node and not for the page.
+// imports only the alerts module, because the rest of the daemon targets Node.js
 import type { Alert, AlertPlace, AlertReason } from '@chade/daemon/alerts'
 import { address, get, post } from './api.js'
 import { commandLine, element, node } from './dom.js'
 
-// The count in the header of every page, for what needs an action now, with its panel, and nothing at all the rest of the time.
+// renders the header alert counter and panel only when items need immediate action
 
 const REASONS: Record<AlertReason, { text: string; title: string }> = {
   malicious: { text: 'malicious', title: 'The package is malicious, and may have run at its install' },
@@ -47,7 +47,7 @@ function advisoryLink(id: string): HTMLElement {
 function alertItem(alert: Alert): HTMLElement {
   const item = node('li', '', 'alert-item')
   const head = node('div', '', 'alert-head')
-  // Opens the tab its first place is on, on this advisory alone.
+  // links directly to the Security tab for the first place, filtered to this advisory
   const name = node('a', `${alert.package} ${alert.version}`.trim(), 'alert-name') as HTMLAnchorElement
   name.href = address({ page: 'security', tab: alert.places[0].kind, find: alert.ids[0] })
   name.title = `Show ${name.textContent} on the Security page`
@@ -75,7 +75,7 @@ function render(): void {
   const button = element('alerts-button')
   button.hidden = alerts.length === 0
   if (alerts.length === 0) panel.hidePopover()
-  // Drawn again only for a change, so that a command being copied stays under the pointer.
+  // redraws only when state changes so a command under the pointer stays selectable
   const state = JSON.stringify([alerts, checking, failure])
   if (state === shown) return
   shown = state
@@ -117,7 +117,7 @@ function checkAgain(): void {
     })
 }
 
-// Reads what the server knows, and keeps what is shown when it does not answer, as the page itself says so.
+// refreshes alert counts from the server, keeping the current view when offline
 export async function showAlerts(): Promise<void> {
   if (checking) return
   const read = await get<{ alerts: Alert[] }>('alerts').catch(() => undefined)

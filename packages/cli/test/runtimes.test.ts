@@ -78,7 +78,7 @@ test('a process that still runs a replaced file is found with the version it run
     await writeFile(path, elf('26.15.1'))
     for (const pid of ['12', '13']) await mkdir(join(root, 'proc', pid), { recursive: true })
     await symlink(path, join(root, 'proc', '12', 'exe'))
-    // Linux opens the old file through this link, which a file of that very name stands for here.
+    // simulates Linux /proc/<pid>/exe resolving an unlinked binary via a sibling "(deleted)" file
     await writeFile(`${path} (deleted)`, elf('26.14.0'))
     await symlink(`${path} (deleted)`, join(root, 'proc', '13', 'exe'))
     const run: Run = () => Promise.resolve({ code: 1, stdout: `${path}\n`, stderr: 'find: Permission denied' })

@@ -16,7 +16,7 @@ import type { Host } from '../src/system.js'
 
 const linuxOnly = { skip: process.platform === 'win32' }
 
-// A Go binary as the linker writes it: 16 bytes of header, the two texts, and the marks around the modules.
+// builds a minimal Go 1.18+ binary buffer with build-info header and boundary markers
 function goBinary(module: string, version: string): Buffer {
   const text = (value: Buffer): Buffer => Buffer.concat([Buffer.from(value.length < 128 ? [value.length] : [(value.length & 0x7f) | 0x80, value.length >> 7]), value])
   const header = Buffer.alloc(32)
@@ -112,7 +112,7 @@ test('the small parsers read their format', () => {
   assert.deepEqual([releaseVersion('v1.2.3'), releaseVersion('helm-v2.1.0'), releaseVersion('jq-1.8.1', 'jq-')], ['1.2.3', undefined, '1.8.1'])
 })
 
-// The registries of the run. A host that is not here fails the test that asks it.
+// stubs external registries for the test, failing on any unexpected host request
 function registry(asked: string[]): (url: string, init?: RequestInit) => Promise<Response> {
   return async (url, init) => {
     asked.push(`${init?.method ?? 'GET'} ${url}`)
@@ -213,7 +213,7 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.deepEqual([tools.get('flux')?.source, tools.get('flux')?.version, tools.get('flux')?.latest], ['direct', '2.9.2', '2.10.1'])
   assert.deepEqual([tools.get('terraform')?.source, tools.get('terraform')?.latest], ['apt', '1.17.3-1'])
   assert.equal(tools.get('linked')?.source, 'repository')
-  // A tool of a company is not asked of anyone.
+  // skips registry queries for unrecognized internal binaries and points to inventory.tools
   assert.match(tools.get('company')?.note ?? '', /inventory\.tools/)
   assert.equal(result.apt[0].upgradable, 1)
 
@@ -224,7 +224,7 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.deepEqual([found.get('postgres')?.latest, found.get('postgres')?.replace], ['18-alpine', 'postgres:18-alpine'])
   assert.equal(found.get('hashicorp/aws')?.latest, '6.74.0')
 
-  // The private names and the private hosts stay on the machine.
+  // verifies private package names and private hosts never leave the machine
   assert.equal(calls.some((call) => call.includes('@corp/private') || call.includes('never')), false)
   assert.equal(asked.some((url) => url.includes('example.test')), false)
   assert.deepEqual(result.problems.map((problem) => problem.reason.split(',')[0]).sort((a, b) => a.localeCompare(b)), ['1 package(s) not read', 'chade does not read the registry internal.example.test'])

@@ -11,8 +11,7 @@ const input = element<HTMLInputElement>('finder-input')
 const results = element('finder-results')
 const note = element('finder-note')
 
-// The address of the selected repository.
-// A list that is read again keeps the selection.
+// keeps the selected repository URL across list refreshes
 let selected: string | undefined
 
 const addressOf = ({ system, path }: Repository): string => address({ system, path })
@@ -33,7 +32,7 @@ function optionOf(repository: Repository, index: number): HTMLElement {
   option.tabIndex = -1
   option.setAttribute('role', 'option')
   option.append(forgeIcon(repository.remote), node('span', repository.name, 'finder-name'), node('span', repository.path, 'path'), node('span', repository.system, 'finder-system'))
-  // Ctrl and click opens another tab of the browser, and the search stays open.
+  // leaves the finder open when modified clicks open the repository in a new tab
   option.addEventListener('click', (event) => {
     if (!event.ctrlKey && !event.metaKey && !event.shiftKey) dialog.close()
   })
@@ -65,8 +64,7 @@ async function open(): Promise<void> {
   note.textContent = listState() ? '' : 'Reading the repositories…'
   dialog.showModal()
   render()
-  // The known list shows at once.
-  // A repository cloned since the last read shows when this read ends.
+  // renders the cached list immediately and updates if newly cloned repositories arrive
   try {
     await readState()
     if (dialog.open) render()
@@ -90,24 +88,24 @@ input.addEventListener('input', () => {
 })
 
 dialog.addEventListener('keydown', (event) => {
-  // The page behind has its own Escape, which must not close a file there.
+  // stops Escape from also closing an open file on the page behind the dialog
   event.stopPropagation()
-  // Enter and the arrows first belong to an input method that composes a word.
+  // defers Enter and arrow keys while an IME is composing text
   if (event.isComposing) return
   if (event.key === 'ArrowDown') move(1)
   else if (event.key === 'ArrowUp') move(-1)
   else if (event.key === 'Enter') options().find((each) => each.getAttribute('href') === selected)?.click()
-  // The input is the only stop of the keyboard.
+  // traps focus on the search input so Tab stays inside the dialog
   else if (event.key !== 'Tab') return
   event.preventDefault()
 })
 
-// The search covers its whole dialog, so a press on the dialog itself is a press outside of the search.
+// closes the dialog on backdrop clicks, because the finder content covers the inner box
 dialog.addEventListener('pointerdown', (event) => {
   if (event.target === dialog) dialog.close()
 })
 
-// A letter typed in a field is text, not a shortcut.
+// detects focused text inputs so typing letters never triggers shortcuts
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null)
 }
@@ -115,7 +113,7 @@ function typing(target: EventTarget | null): boolean {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 't' || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) return
   if (dialog.open || typing(event.target)) return
-  // The letter must not land in the search.
+  // prevents the shortcut letter from being typed into the search input
   event.preventDefault()
   void open()
 })

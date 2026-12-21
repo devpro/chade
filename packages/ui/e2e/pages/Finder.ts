@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// The search that the t key opens over any page.
+// wraps the repository search dialog opened with the t shortcut
 export class Finder extends AppPage {
   readonly dialog: Locator
   readonly input: Locator

@@ -9,18 +9,18 @@ import { imagePlaces, runtimePlaces, type Versions } from './runtimes.js'
 import { rereadPlaces, scan, sidesOf } from './scan.js'
 import type { Host } from './system.js'
 
-// What chade alerts reads every hour, between two scans: the runtimes, the updates of the systems, what attackers use, and the packages that raise an alert.
+// runs hourly alert checks between scans: runtimes, system updates, exploited CVEs and alerting packages
 
-// The file holds what the next read starts from as well.
+// stores cached advisories and binary version stamps alongside the watch state for the next hourly check
 export interface SavedWatch extends Watch {
   advisories: Advisories
   versions: Versions
 }
 
 export interface WatchOptions {
-  // The months of Microsoft are about 20 MB each, so the server reads the updates a few times a day only.
+  // enables refreshing system updates, throttled to a few times a day because monthly MSRC files are ~20 MB each
   updates: boolean
-  // The last scan, whose places that raise an alert are read again.
+  // supplies the last scan so alerting package places can be rescanned
   scanned?: Scan
   msrc?: string
   fetch?: Fetch
@@ -64,7 +64,7 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
       skipped.push({ system, part: 'runtimes', reason: error instanceof Error ? error.message : String(error) })
     }
   }
-  // Windows and WSL use the same engine of Docker, so one system reads the images, as for the scan.
+  // scans Docker image runtimes on Linux when present because WSL and Windows share one Docker engine
   const docker = sides.find((one) => !one.windows) ?? sides[0]
   if (docker) places.push(...(await imagePlaces(host, docker.system.id, advisories, now)))
   const date = new Date(now).toISOString()
@@ -84,7 +84,7 @@ export async function watch(host: Host, previous: SavedWatch | undefined, option
   return { machine: host.machine, date, ...(updatesDate ? { updatesDate } : {}), places, tools, skipped, exploited: advisories.exploited, reread, advisories, versions }
 }
 
-// The runtimes and the systems are read whole by each check, so only the places of packages are read again.
+// excludes runtimes and system updates from targeted rescans because each check already reads them whole
 const READ_WHOLE = new Set<Place['kind']>(['runtime', 'system'])
 
 async function readAgain(host: Host, sides: Side[], options: Pick<WatchOptions, 'log'> & { scanned: Scan; now: number }, previous: SavedWatch | undefined, exploited: string[], skipped: Skipped[]): Promise<Reread[]> {

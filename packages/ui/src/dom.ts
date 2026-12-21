@@ -1,6 +1,6 @@
 export const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
 
-// Every text reaches the page as text, never as markup, as a branch name, a commit subject or a line of a file can hold anything.
+// creates elements with textContent only, never innerHTML, because branch names, subjects and file lines are untrusted
 export function node(tag: string, text = '', className = ''): HTMLElement {
   const created = document.createElement(tag)
   created.textContent = text
@@ -14,7 +14,7 @@ export function svg(tag: string, attributes: Record<string, string | number>): S
   return created
 }
 
-// The short hash is what reads, the full hash is what a pipeline or a command needs, so a click copies the full one.
+// displays the readable short hash while copying the full hash that commands and pipelines require
 export function copyHash(hash: string): HTMLElement {
   const shown = hash.slice(0, 10)
   const button = node('button', shown, 'hash')
@@ -35,7 +35,7 @@ export function copyHash(hash: string): HTMLElement {
   return button
 }
 
-// Each icon is a list of paths on a grid of 16 by 16.
+// defines SVG paths on a 16x16 icon grid
 const COPY_ICON = ['M5.5 5.5h8v8h-8z', 'M3.5 10.5h-1v-8h8v1']
 const COPIED_ICON = ['M3 8.5l3.5 3.5L13 4.5']
 const FAILED_ICON = ['M4 4l8 8', 'M12 4l-8 8']
@@ -46,7 +46,7 @@ function icon(paths: string[]): SVGElement {
   return created
 }
 
-// Copies the full text with one click.
+// renders a button that copies the full text in one click
 export function copyButton(text: string, label = `Copy ${text}`): HTMLElement {
   const button = node('button', '', 'copy') as HTMLButtonElement
   button.type = 'button'
@@ -72,7 +72,7 @@ export function copyButton(text: string, label = `Copy ${text}`): HTMLElement {
   return button
 }
 
-// A command and the button that copies it.
+// renders a command string beside its copy button
 export function commandLine(command: string): HTMLElement {
   const line = node('span', '', 'command')
   line.append(node('code', command), copyButton(command))

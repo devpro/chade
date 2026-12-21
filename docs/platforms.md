@@ -15,7 +15,7 @@ This page lists what changes from one platform to another, and links to the page
 ## Repositories
 
 - A Windows repository is read by the git of Windows, on WSL as well, since the git of Linux is slow on a Windows disk and reads its line endings and file modes differently.
-- A repository is the same whether named from WSL or from Windows, `/mnt/c/Users/<user>/projects/<name>` being `C:\Users\<user>\projects\<name>`.
+- A repository is the same whether named from WSL or from Windows: `/mnt/c/Users/<user>/projects/<name>` matches `C:\Users\<user>\projects\<name>`.
 - The git of Windows started from WSL gets only the variables that `WSLENV` names, so chade adds to `WSLENV` the variables it sets for git.
 
 ## Fetch and credentials

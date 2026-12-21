@@ -23,14 +23,14 @@ test('a server is found through its state file, when it answers the token of tha
   assert.equal(await runningDaemon(configFile), undefined)
   const server = await startServer({ port: 0, uiDir, api: { ping: async () => ({ version: '1.2.3' }) } })
   try {
-    // A process that does not exist, so stopping the server of the file ends nothing of this test.
+    // uses a nonexistent PID so stopDaemon never signals a real process during the test
     const state: DaemonState = { pid: 2 ** 22 + 1, address: server.address, token: server.token, version: '1.2.3', startedAt: new Date().toISOString() }
     await writeState(configFile, state)
     assert.deepEqual(await runningDaemon(configFile), state)
     assert.equal(signInUrl(state), server.url)
     if (process.platform !== 'win32') assert.equal((await stat(statePath(configFile))).mode & 0o777, 0o600)
 
-    // The file of a server that is gone names an address where another program may answer, without the token.
+    // simulates a stale state file pointing at a port now owned by another server without the token
     await writeState(configFile, { ...state, token: 'another' })
     assert.equal(await runningDaemon(configFile), undefined)
 

@@ -16,21 +16,20 @@ export interface State {
 }
 
 let state: State | undefined
-// The latest check of IstarCI on each repository, by its system and its path, read after the list.
+// maps system and repository path to the latest IstarCI check loaded after the list
 let latest = new Map<string, RepositoryCheck>()
-// The technologies to show, none of them for all the repositories.
+// holds active technology filters, empty when showing all repositories
 let wanted = new Set<string>()
 const keyOf = (system: string, path: string): string => `${system}\n${path}`
 
 type Sync = 'pull' | 'push'
-// The pull or push running, one at a time, kept apart from the rows so that a list drawn again meanwhile still shows it turning.
+// tracks the active pull or push outside row elements so re-renders keep its spinner visible
 let running: { key: string; action: Sync } | undefined
 // keeps the repositories that the list shows, for Fetch, and whether Fetch runs
 let listed: Repository[] = []
 let fetching = false
 
-// What the list offers in one click, only when git would do it: a pull when the branch is behind,
-// a push when it is ahead and not behind, or never pushed while the repository has a remote.
+// returns one-click sync actions git can run safely: pull when behind, push when ahead without being behind or unpushed with a remote
 export function syncActions(repository: Repository): Sync[] {
   if (repository.error !== undefined || !repository.branch) return []
   if (!repository.upstream) return repository.remote ? ['push'] : []
@@ -111,7 +110,7 @@ function syncButton(repository: Repository, action: Sync): HTMLButtonElement {
   return button
 }
 
-// What IstarCI said last about the repository, grey when it is about another commit than the one checked out.
+// renders the latest IstarCI status cell, dimmed when it targets a commit other than HEAD
 function checkCell(repository: Repository): HTMLElement {
   const cell = node('td', '', 'ci')
   const check = latest.get(keyOf(repository.system, repository.path))
@@ -140,16 +139,16 @@ export function badges(list: Badge[], tag = 'td'): HTMLElement {
   return cell
 }
 
-// What the list read last, which the inventory shows without a wait.
+// returns the last loaded repository state so Inventory can render without waiting
 export const listState = (): State | undefined => state
 
-// Reads the repositories for any page, and leaves the list as it is drawn.
+// reads repository state for another page without redrawing the list view
 export async function readState(): Promise<State> {
   state = await get<State>('state')
   return state
 }
 
-// The address of the list with its filter, which the page of a repository returns to.
+// returns the list hash URL preserving active filters for the repository back link
 export function listAddress(): string {
   return address(addressValues())
 }
@@ -159,8 +158,7 @@ function addressValues(): Record<string, string | undefined> {
   return { system: state && chosenSystem(systems(state)), technology: [...wanted].join(',') }
 }
 
-// The chips of the technologies that the repositories of the system have.
-// A repository shows when it has each technology that is pressed.
+// renders technology filter chips where pressing several chips intersects their repositories
 function renderTechnologies(repositories: Repository[]): void {
   const found = new Set(repositories.flatMap((repository) => repository.technologies ?? []))
   wanted = new Set([...wanted].filter((id) => found.has(id)))
@@ -185,7 +183,7 @@ function row(repository: Repository, now: number, withChecks: boolean): HTMLElem
   link.href = address({ system: repository.system, path: repository.path })
   name.append(link, node('div', repository.path, 'path'))
   line.append(name)
-  // The whole row opens the repository, and the link stays for the keyboard and for opening in another tab.
+  // opens the repository on row click while keeping the anchor for keyboard navigation and new tabs
   line.addEventListener('click', (event) => {
     if (event.target !== link && !(event.target as HTMLElement).closest('.ci, .sync') && !getSelection()?.toString()) location.hash = link.hash
   })
@@ -212,7 +210,7 @@ function row(repository: Repository, now: number, withChecks: boolean): HTMLElem
   return line
 }
 
-// The column of IstarCI shows when it has a word on one of the repositories listed, so a list IstarCI says nothing of is as it is without it.
+// shows the IstarCI column only when at least one listed repository has a check
 function columns(withChecks: boolean): string[] {
   return ['Repository', 'Remote', 'Branch', 'Upstream', 'Working tree', 'Last commit', ...(withChecks ? ['IstarCI'] : []), 'Fetched']
 }
@@ -242,7 +240,7 @@ function render(): void {
   const ofSystem = state.repositories.filter((repository) => repository.system === shown)
   element('summary').textContent = summary(ofSystem)
   renderTechnologies(ofSystem)
-  // A read that ends after the list was left must not change the address of another page.
+  // avoids overwriting the URL if the user left the list before this read finished
   if (!route().has('page') && !route().has('path')) keepAddress(addressValues())
   const content = element('content')
   if (state.repositories.length === 0) {
@@ -271,7 +269,7 @@ function render(): void {
 
 for (const id of ['filter', 'attention']) element(id).addEventListener('input', render)
 
-// The list of the repositories of the machine, a tab for each system.
+// renders the Repositories page with one tab per system
 export const list = {
   section: element('list'),
   title: (): string => 'Repositories',
@@ -279,9 +277,9 @@ export const list = {
   clear: (): void => {
     state = undefined
   },
-  // What was read before shows at once, and the page then reads again, as a repository left a moment ago may have changed.
+  // renders cached repositories immediately and refreshes because a recently visited repository may have changed
   async show(params: URLSearchParams): Promise<{ machine: string; version: string; scannedAt: string } | void> {
-    // The address gives the filter: none in the address is none on the page.
+    // synchronizes technology filters strictly from the URL fragment
     wanted = new Set(params.get('technology')?.split(',').filter(Boolean))
     const system = params.get('system')
     if (system) chooseSystem(system)
@@ -296,7 +294,7 @@ export const list = {
         latest = new Map(checks.map(({ system, path, check }) => [keyOf(system, path), check]))
         render()
       })
-      // IstarCI is no part of the list, which a read of it that fails leaves as it was.
+      // ignores IstarCI read failures so the repository list stays intact
       .catch(() => undefined)
     return read
   },

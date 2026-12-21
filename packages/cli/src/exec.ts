@@ -13,24 +13,24 @@ export interface RunOptions {
   cwd?: string
   encoding?: BufferEncoding
   timeoutMs?: number
-  // Variables added to those of this process.
+  // merges extra environment variables into the child process environment
   env?: NodeJS.ProcessEnv
   // stops the command and the commands it started
   signal?: AbortSignal
-  // Gives what to keep of each line of the output, as it comes, for a command that writes more than memory should hold.
+  // transforms or drops stdout lines as they arrive so huge outputs stay out of memory
   filter?: (line: string) => string | undefined
-  // The most the output can hold, 256 MB when absent.
+  // caps buffered output bytes, defaulting to 256 MB
   maxBytes?: number
-  // Leaves the processor to the other work of the machine.
+  // lowers CPU priority so scans yield to interactive work on the machine
   background?: boolean
 }
 
 export type Run = (command: string, args: string[], options?: RunOptions) => Promise<Result>
 
-// The exit code a shell gives a command it cannot find, so "not installed" reads the same here as in a script.
+// matches shell exit code 127 so missing binaries report uniformly across runners
 export const NOT_FOUND = 127
 
-// The exit code a shell gives a command it found and could not run, as the output is not whole and must not be read as a result.
+// matches shell exit code 126 for failed launches so truncated output is never treated as valid
 const CUT = 126
 const MAX_BYTES = 256 * 1024 * 1024
 
@@ -49,7 +49,7 @@ function lower(child: ChildProcess, options: RunOptions): void {
   try {
     setPriority(child.pid, constants.priority.PRIORITY_LOW)
   } catch {
-    // a command that has already ended has no priority to lower
+    // ignores priority errors if the child process already exited
   }
 }
 
@@ -161,7 +161,7 @@ function exitCode(error: (Error & { code?: unknown }) | null): number {
 
 export function runInherit(command: string, args: string[]): Promise<number> {
   return new Promise((resolve, reject) => {
-    // cmd.exe parses its command line itself, so the line goes as written, without the quoting of Node.
+    // passes verbatim arguments to cmd.exe because cmd.exe parses its own quoting rather than Node's rules
     const child = spawn(command, args, { stdio: 'inherit', windowsVerbatimArguments: command === 'cmd.exe' })
     child.on('error', reject)
     child.on('close', (code) => resolve(code ?? 1))

@@ -29,7 +29,7 @@ before(async () => {
 
 after(() => server.close())
 
-// fetch refuses to set the Host header, which is what the server checks.
+// uses node:http directly, because fetch forbids setting the Host header that the server validates
 function get(
   path: string,
   headers: Record<string, string> = {},

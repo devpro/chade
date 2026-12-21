@@ -1,25 +1,25 @@
 import { compareVersions, SEVERITIES, type Finding, type Place, type Scan, type Severity, type Skipped, type ToolUse } from './scan.js'
 
-// What needs an action now, out of the thousands of findings of a scan.
-// An alert that is always there is an alert nobody reads, so the level alone never raises an alert.
+// selects what needs an action now out of all scan findings,
+// because severity alone would create noise nobody reads
 
-// What chade alerts reads, saved apart from the scan, as it takes seconds and runs every hour.
+// holds what chade alerts reads, saved apart from the scan so hourly checks finish in seconds
 export interface Watch {
   machine: string
   date: string
-  // The date of the last read of the updates of the systems, which takes longer and is made less often.
+  // records when system updates were last read, because they take longer and run less often
   updatesDate?: string
-  // The runtimes, and the updates of the systems.
+  // holds runtimes and system updates
   places: Place[]
   tools: ToolUse[]
   skipped: Skipped[]
-  // The CVEs that attackers use, as CISA lists them.
+  // lists CVEs used in attacks according to CISA
   exploited: string[]
-  // The places of packages that raised an alert, read again since the scan, so that a fix ends its alert without another scan.
+  // stores alerting package places read again since the scan, so installing a fix clears the alert without a full scan
   reread?: Reread[]
 }
 
-// A place as it was at its date, without a place when it is gone.
+// captures a place at its reread date, omitting place when it no longer exists
 export interface Reread extends Pick<Place, 'system' | 'kind' | 'path'> {
   date: string
   place?: Place
@@ -31,7 +31,7 @@ const REASONS: AlertReason[] = ['malicious', 'exploited', 'critical']
 
 export interface AlertPlace {
   system: string
-  // The tab of the Security page that lists it.
+  // identifies the Security page tab that lists this place
   kind: Place['kind']
   label: string
   running?: string[]
@@ -39,7 +39,7 @@ export interface AlertPlace {
   advice?: string
 }
 
-// One thing to do: a package, a runtime or an update, with every place that needs it.
+// groups one package, runtime or update with every place that needs action
 export interface Alert {
   reason: AlertReason
   severity: Severity
@@ -47,16 +47,16 @@ export interface Alert {
   package: string
   version: string
   fixed?: string
-  // The advisories that raise the alert, the one that says the most first.
+  // orders advisories that raise this alert with the most informative first
   ids: string[]
   summary: string
   places: AlertPlace[]
 }
 
-// The packages of an image or of a cache mostly run nowhere, the headers of a kernel in an image for instance.
+// skips images and caches for non-malicious alerts, because most of their packages never run
 const PASSIVE = new Set<Place['kind']>(['image', 'cache'])
-// A flaw of a package depends on the code that calls it, where one of a runtime or of the system is open to each program.
-// So a package must be critical and used by attackers, as the HTTP/2 flaw of 2023 is in every Terraform provider and harms none.
+// treats runtimes and system updates as exposed to every program,
+// whereas packages require both critical severity and active exploitation to avoid noise such as HTTP/2 flaws in every Terraform provider
 const EXPOSED = new Set<Place['kind']>(['runtime', 'system'])
 
 export function alertReason(place: Place, finding: Finding, exploited: ReadonlySet<string>): AlertReason | undefined {
@@ -69,7 +69,7 @@ export function alertReason(place: Place, finding: Finding, exploited: ReadonlyS
   return critical ? 'critical' : undefined
 }
 
-// The CVE rather than the identifier of one database, as it is the name the news gives.
+// prefers the CVE over a database-specific identifier, because advisories and news cite the CVE
 function nameOf(finding: Finding, exploited: ReadonlySet<string>): string {
   return finding.ids.find((id) => exploited.has(id.toUpperCase())) ?? finding.ids.find((id) => id.startsWith('CVE-')) ?? finding.ids[0] ?? ''
 }
@@ -81,7 +81,7 @@ function placeOf(place: Place): AlertPlace {
 
 const rank = (reason: AlertReason, severity: Severity): number => REASONS.indexOf(reason) * SEVERITIES.length + SEVERITIES.indexOf(severity)
 
-// A scan saved by an earlier version can name the fix of an older branch, and an alert never tells to go back.
+// ignores a fix older than the installed version, because an older scan can name a fix from an older branch
 function fixOf(finding: Finding): string | undefined {
   const { fixed, version } = finding
   return fixed && (version === '' || compareVersions(fixed, version) > 0) ? fixed : undefined
@@ -100,7 +100,7 @@ function add(alerts: Map<string, Alert>, place: Place, finding: Finding, reason:
     Object.assign(known, { reason, severity: finding.severity, summary: finding.summary })
     known.ids = [id, ...known.ids.filter((one) => one !== id)]
   } else if (!known.ids.includes(id)) known.ids.push(id)
-  // The one version that ends them all.
+  // keeps the highest fixed version so one upgrade resolves all advisories
   if (fixed && (!known.fixed || compareVersions(fixed, known.fixed) > 0)) known.fixed = fixed
   if (!known.places.some((one) => one.system === place.system && one.label === place.label)) known.places.push(placeOf(place))
 }
@@ -121,7 +121,7 @@ export function alertsOf(places: Place[], exploited: ReadonlySet<string>): Alert
 
 export const placeKey = (place: Pick<Place, 'system' | 'kind' | 'path'>): string => `${place.system}\n${place.kind}\n${place.path}`
 
-// The scan with what chade alerts read since: the runtimes, which only it reads, the places read again, and the updates of the systems when they are newer.
+// merges newer watch data into the scan: runtimes, reread package places, and newer system updates
 export function withWatch(scan: Scan, watch: Watch | undefined): Scan {
   if (!watch) return scan
   const newer = watch.updatesDate !== undefined && watch.updatesDate > scan.date
@@ -133,7 +133,7 @@ export function withWatch(scan: Scan, watch: Watch | undefined): Scan {
     if (!again) return [place]
     return again.place ? [again.place] : []
   })
-  // A place that could not be read again keeps its alert, so the page says why.
+  // surfaces package reread failures on the page, because an unreadable place keeps its alert
   const unread = (skip: Skipped): boolean => skip.part === 'packages' && watch.date > scan.date && !scan.skipped.some((one) => one.system === skip.system && one.reason === skip.reason)
   return {
     ...scan,
@@ -143,7 +143,7 @@ export function withWatch(scan: Scan, watch: Watch | undefined): Scan {
   }
 }
 
-// The alerts of the scan and of the watch, each one enough alone.
+// computes alerts from the scan and watch together, working when either is absent
 export function currentAlerts(scan: Scan | undefined, watch: Watch | undefined): Alert[] {
   const places = scan ? withWatch(scan, watch).places : (watch?.places ?? [])
   return alertsOf(places, new Set(watch?.exploited))

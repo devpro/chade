@@ -1,37 +1,37 @@
-// What a snapshot holds, read as what it is: packages, extensions, services, settings and files, rather than as lines of text.
+// parses snapshot inventories and files into structured entries for the Store page
 
 export interface Entry {
   name: string
-  // A version, a value or a schedule, shown beside the name.
+  // holds a version, value or schedule shown beside the entry name
   detail?: string
 }
 
 export type Group = 'packages' | 'editor' | 'services' | 'git' | 'system' | 'provisioning' | 'other'
 
 export interface StoredList {
-  // The name of the inventory in the configuration, or of the file for the data of Puppet.
+  // identifies the inventory name or Puppet data file
   id: string
   title: string
   group: Group
-  // The file of the store it is read from, which the page opens as it is.
+  // points to the store file so the page can open it verbatim
   path: string
   entries: Entry[]
 }
 
 export interface StoredConfig {
   path: string
-  // The path the file has on its system.
+  // holds the original file path on its system
   shown: string
 }
 
 export interface EntryChange {
   kind: 'added' | 'removed' | 'updated'
-  // The title of the list, or Configuration files.
+  // names the list title or Configuration files
   where: string
   name: string
   from?: string
   to?: string
-  // The file of the store, for a configuration file, so the page opens it.
+  // points to the store file for configuration file changes so the page can open it
   path?: string
 }
 
@@ -187,7 +187,7 @@ const ORDER = Object.keys(KNOWN)
 export function readList(path: string, content: string): StoredList | undefined {
   const known = KNOWN[path]
   if (known) return { id: known.id, title: known.title, group: known.group, path, entries: known.read(content) }
-  // An inventory of the configuration with a command of its own is a list of lines named as the configuration names it.
+  // parses custom command inventories as plain line lists under their configured name
   const custom = /^inventories\/([^/]+)\.txt$/.exec(path)
   if (custom) return { id: custom[1], title: custom[1], group: 'other', path, entries: names(content) }
   return undefined

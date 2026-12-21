@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { AppPage } from './AppPage.js'
 
-// One thing the report measures, with its sizes and what to do about them.
+// wraps one Report measurement card with its sizes and clean-up advice
 export class ReportCard {
   readonly labels: Locator
   readonly sizes: Locator
@@ -25,13 +25,13 @@ export class ReportCard {
     return this.card.locator('.measure').filter({ has: this.card.page().locator('.measure-label', { hasText: new RegExp(`^${label}$`) }) })
   }
 
-  // The button that copies a command of the advice.
+  // locates the copy button for a specific clean-up command
   copy(command: string): Locator {
     return this.card.getByRole('button', { name: `Copy ${command}` })
   }
 }
 
-// The page of the report: what takes disk and memory on the machine, and what to clean.
+// wraps the Report page showing disk and memory usage cards
 export class ReportPage extends AppPage {
   readonly tabs: Locator
   readonly titles: Locator
@@ -48,7 +48,7 @@ export class ReportPage extends AppPage {
     this.measure = page.getByRole('button', { name: 'Measure', exact: true })
   }
 
-  // Opens the address chade ui gives, going on to the report, and waits for it to be measured.
+  // opens the Report page using the sign-in URL and waits until the measurement finishes
   async signIn(url: string): Promise<void> {
     await this.page.goto(url.replace('#', '#report?'))
     await this.expectMeasured()

@@ -1,29 +1,29 @@
-// What chade disk measures, as the command gives it with --json and the interface shows it.
+// defines the disk usage model shared by chade disk --json and the web interface
 export interface DiskEntry {
   name: string
   bytes: number
-  // A file is listed only when it is large enough, and has no entries.
+  // distinguishes large files (no child entries) from folders
   kind: 'folder' | 'file'
-  // The folders and files large enough to be listed, largest first, and bytes less their sum is what is smaller.
+  // lists entries above the size threshold largest first; bytes minus their sum is the smaller remainder
   entries?: DiskEntry[]
   // set on a folder that could not be read, as only root or an administrator reads it, so its size counts nothing of its content
   unreadable?: boolean
 }
 
-// The measure of one system, from the folder measured down to what is large.
+// holds the disk measurement of one system from the measured root down to the threshold
 export interface DiskMeasure {
   system: string
-  // what joins the names of a path: a slash on Linux, a backslash on Windows
+  // joins path segments with / on Linux and \ on Windows
   separator: '/' | '\\'
-  // the file system as df gives it, absent when it could not be read
+  // holds filesystem totals from df, absent when unreadable
   usage?: { size: number; used: number; available: number }
-  // The smallest size listed, under which folders and files count in what is smaller.
+  // sets the minimum byte size shown before collapsing entries into the smaller remainder
   threshold: number
-  // The folder measured, whose name is its whole path, such as / or C:\.
+  // holds the root folder measured, named by its full path such as / or C:\
   tree: DiskEntry
-  // The folders that could not be read, which the measure skips.
+  // lists folders skipped because they could not be read
   unreadable: string[]
-  // On Windows, the sizes are those of the files, so a sparse file and the hard links count at their full size.
+  // flags Windows measurements where sizes are file sizes, so sparse files and hard links count in full
   fileSizes?: boolean
 }
 
@@ -31,7 +31,7 @@ export interface Disk {
   machine: string
   date: string
   measures: DiskMeasure[]
-  // The systems whose measure failed, and why, the others being measured all the same.
+  // lists systems whose measurement failed while the other systems still succeeded
   failures?: { system: string; error: string }[]
 }
 
@@ -39,7 +39,7 @@ export interface Disk {
 export function diskNotes(measure: DiskMeasure, format: (bytes: number) => string): string[] {
   const notes: string[] = []
   const { tree, usage, unreadable } = measure
-  // A total compares with what the file system uses only when the whole file system was measured.
+  // compares against filesystem usage only when the measurement covers the whole root
   const whole = tree.name === '/' || /^[A-Za-z]:\\$/.test(tree.name)
   if (unreadable.length > 0) {
     const reader = measure.separator === '\\' ? 'an administrator' : 'root'

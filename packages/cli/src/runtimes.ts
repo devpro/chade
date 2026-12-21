@@ -6,21 +6,21 @@ import { endNote, NODE, nodeFindings, type Advisories } from './nodeadvisories.j
 import { labelOf, type Side } from './places.js'
 import type { Host } from './system.js'
 
-// Every Node.js of the machine, the ones a tool brings with it included, as each one has the flaws of its version whoever installed it.
+// discovers every Node.js binary on the machine including tool-bundled copies, because any copy carries its version's vulnerabilities
 
 export interface Found {
   path: string
   version: string
-  // The processes that run it.
+  // lists active processes running this binary
   running: string[]
-  // The file was replaced or removed, and a process still runs what it was.
+  // flags binaries replaced or deleted on disk while a process still executes the old image
   replaced?: boolean
 }
 
-// The version each file was read as, with its size and date, as reading a file of 120 MB every hour for the same answer is a waste.
+// caches parsed versions by file size and mtime to avoid re-scanning 120 MB binaries every hour
 export type Versions = Record<string, { stamp: string; version?: string }>
 
-// Node.js holds the address its headers are downloaded from, so its version is read without running a file found on the disk.
+// extracts the Node.js release version from its embedded header download URL without executing the binary
 const RELEASE = /nodejs\.org\/download\/[a-z-]+\/v(\d+\.\d+\.\d+(?:-[\w.]+)?)\//
 const MARK = Buffer.from('nodejs.org/download/')
 
@@ -32,7 +32,7 @@ export function versionIn(content: Buffer): string | undefined {
   return undefined
 }
 
-// The machine of an ELF file, as a package brings the Node.js of other systems, which never run here.
+// matches host ELF machine codes to skip cross-platform Node.js binaries bundled inside packages
 const ELF_MACHINES: Partial<Record<NodeJS.Architecture, number>> = { x64: 0x3e, arm64: 0xb7 }
 
 export function runsHere(header: Buffer, arch: NodeJS.Architecture = process.arch): boolean {
@@ -71,11 +71,11 @@ const DELETED = ' (deleted)'
 interface Process {
   pid: string
   path: string
-  // The file was replaced or removed since the start.
+  // flags processes whose executable was replaced or unlinked since startup
   deleted: boolean
 }
 
-// The processes of the user that run a Node.js, by the file they were started from.
+// inspects /proc to find running user processes executing a Node.js binary
 async function processes(proc: string): Promise<Process[]> {
   const found: Process[] = []
   for (const pid of (await readdir(proc).catch(() => [])).filter((name) => /^\d+$/.test(name))) {
@@ -86,19 +86,18 @@ async function processes(proc: string): Promise<Process[]> {
   return found
 }
 
-// The Node.js of a process that the search did not find, as it lies elsewhere or was replaced.
+// inspects a running Node.js process missed by disk discovery because it lives elsewhere or was replaced
 async function startedFrom({ pid, path, deleted }: Process, proc: string, versions: Versions): Promise<Found | undefined> {
   if (!deleted) {
     const version = await readVersion(path, versions)
     return version ? { path, version, running: [] } : undefined
   }
-  // The link of the process opens the file it runs even once that file is replaced.
+  // reads /proc/<pid>/exe directly, which remains openable even after the binary on disk is replaced
   const version = versionIn(await readFile(join(proc, pid, 'exe')).catch(() => Buffer.alloc(0)))
   return version ? { path, version, running: [], replaced: true } : undefined
 }
 
-// The Node.js a distribution builds is left to the updates of the distribution, which fixes it without changing its version.
-// It is a small file beside a library, or has no address of nodejs.org, so it is not read as one.
+// discovers standalone Node.js binaries on Linux, skipping distro-managed builds that lack nodejs.org release URLs
 export async function linuxRuntimes(host: Host, home: string, versions: Versions, proc = '/proc'): Promise<Found[]> {
   const search = await host.run('find', [home, '/opt', '/usr/local', '/usr/bin', '-xdev', '-type', 'f', '-name', 'node', '-size', '+20M'], { timeoutMs: 120_000 })
   const found = new Map<string, Found>()
@@ -119,7 +118,7 @@ export async function linuxRuntimes(host: Host, home: string, versions: Versions
 
 // ─── Windows ───────────────────────────────────────────────────────────────
 
-// Windows itself gives the version of an executable, and reads its own disk in a second where WSL takes minutes.
+// queries Windows node.exe versions via PowerShell, which reads NTFS in seconds instead of minutes over WSL /mnt/c
 export const WINDOWS_RUNTIMES_SCRIPT = [
   "$ErrorActionPreference = 'SilentlyContinue'",
   '$running = @(Get-Process node | Where-Object { $_.Path } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Path = $_.Path } })',
@@ -152,7 +151,7 @@ async function windowsRuntimes(host: Host): Promise<Found[]> {
   return readWindowsRuntimes(result.stdout)
 }
 
-// The name winget knows the Node.js of Program Files by, as the LTS and the current one are two packages.
+// resolves the winget package ID for Program Files Node.js because LTS and Current use different IDs
 async function wingetId(host: Host): Promise<string | undefined> {
   const listed = await host.windows?.exec(['winget', 'list', '--id', 'OpenJS.NodeJS', '--accept-source-agreements', '--disable-interactivity'], { timeoutMs: 60_000 })
   return /OpenJS\.NodeJS(?:\.\w+)?/.exec(listed?.stdout ?? '')?.[0]
@@ -165,7 +164,7 @@ interface Holder {
   version: string
 }
 
-// The images of Node.js and those built from them name its version in their environment, which is read without starting anything.
+// extracts Node.js versions from Docker image NODE_VERSION env vars without starting any container
 export function imageVersions(output: string): Holder[] {
   return output.split('\n').flatMap((line) => {
     const space = line.indexOf(' ')
@@ -223,7 +222,7 @@ function place(system: string, label: string, path: string, found: Found, adviso
   }
 }
 
-// A package of a cache, such as the Playwright of NuGet, brings a Node.js that a build copies or a test starts.
+// detects cached runtimes such as NuGet Playwright copies that raise no alert unless running
 const CACHED = /[\\/](?:\.nuget[\\/]packages|\.cache)[\\/]/
 
 const BROUGHT = 'update the tool that brings it'
@@ -240,7 +239,7 @@ function windowsAct(path: string, fixed: string | undefined, winget: string | un
   return { advice: BROUGHT }
 }
 
-// The version that ends every finding of a runtime.
+// picks the highest fixed version that resolves all findings on a runtime
 function fixedBy(version: string, advisories: Advisories): string | undefined {
   return nodeFindings(version, advisories.node)
     .flatMap((finding) => finding.fixed ?? [])
@@ -256,7 +255,7 @@ export async function runtimePlaces(host: Host, side: Side, advisories: Advisori
     const fixed = fixedBy(one.version, advisories)
     const label = `${labelOf(side, one.path)}${one.replaced ? ', replaced and still running' : ''}`
     const act = side.windows ? windowsAct(one.path, fixed, winget) : linuxAct(one, fixed)
-    // A Node.js without a vulnerability needs nothing, unless a process still runs the one it replaced.
+    // omits update advice for clean binaries unless a process still runs a replaced vulnerable binary
     return place(system, label, one.replaced ? `${one.path}${DELETED}` : one.path, one, advisories, now, fixed || one.replaced ? act : {})
   })
 }
