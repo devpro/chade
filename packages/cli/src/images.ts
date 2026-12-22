@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { freemem } from 'node:os'
 import { basename, join, posix, win32 } from 'node:path'
 import type { Finding, Place } from '@chade/daemon'
@@ -25,6 +25,7 @@ import {
   type OsvListed,
 } from './osv.js'
 import { formatBytes, parseSize } from './report.js'
+import { inTemporaryFolder } from './stopping.js'
 import type { Scanner, Tool } from './tools.js'
 import { readTrivy, trivyDatabaseArgs, trivyImageArgs } from './trivy.js'
 
@@ -426,12 +427,7 @@ export async function scanImages(run: Run, options: ImageOptions): Promise<Image
   const [tool] = options.tools
   if (tool && jobs.length > 0) {
     await dropAbandoned(tool.temp.local)
-    const folder = await mkdtemp(join(tool.temp.local, FOLDER_PREFIX))
-    try {
-      await readJobs({ run, options, jobs, limit: limiter(size), problems, folder: basename(folder) }, size)
-    } finally {
-      await rm(folder, { recursive: true, force: true })
-    }
+    await inTemporaryFolder(join(tool.temp.local, FOLDER_PREFIX), (folder) => readJobs({ run, options, jobs, limit: limiter(size), problems, folder: basename(folder) }, size))
   }
   for (const job of jobs) fill(job, options.tools)
   return { places: jobs.map((job) => job.place), problems }

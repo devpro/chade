@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
 import { acceptedOf, countsOf, findRepositories, SEVERITIES, WINDOWS_UPDATE, type Finding, type Place, type Reread, type Root, type Scan, type Skipped, type ToolUse } from '@chade/daemon'
 import { seconds, type Progress } from './activity.js'
@@ -15,6 +15,7 @@ import { linuxSide, machineTargets, readInstalled, repositoryTargets, windowsSid
 import type { Fetch } from './registries.js'
 import { folderSize, formatBytes } from './report.js'
 import { repositoryRoots } from './roots.js'
+import { inTemporaryFolder } from './stopping.js'
 import type { Host } from './system.js'
 import { aptPlace, cvrfMonths, loadMsrc, readAptUpgradable, readWindowsUpdates, WINDOWS_UPDATE_SCRIPT, windowsPlace } from './systemupdates.js'
 import { findTool, SCANNERS, type Scanner, type Tool } from './tools.js'
@@ -348,9 +349,8 @@ async function readTargets(run: Run, tools: Tool[], side: Side, targets: Target[
   const readings = new Map<Target, Reading>(targets.map((one) => [one, { packages: new Set((one.list ?? []).map((pkg) => packageKey(purlOf(pkg), '', '', ''))), findings: [], tools: new Set() }]))
   // writes shared CycloneDX lists once in the system's temp folder indexed by target position
   const temp = tools[0].temp
-  const folder = await mkdtemp(join(temp.local, 'chade-scan-'))
-  const systemPath = (name: string) => (side.windows ? win32 : posix).join(temp.system, basename(folder), name)
-  try {
+  await inTemporaryFolder(join(temp.local, 'chade-scan-'), async (folder) => {
+    const systemPath = (name: string) => (side.windows ? win32 : posix).join(temp.system, basename(folder), name)
     const lists = new Map<string, Target>()
     for (const [index, one] of targets.entries()) {
       if (!one.list || one.list.length === 0) continue
@@ -371,9 +371,7 @@ async function readTargets(run: Run, tools: Tool[], side: Side, targets: Target[
       log(`packages, grype ${problem ?? 'done'}, ${seconds(start)}`)
       if (problem) problems.set('grype', problem)
     }
-  } finally {
-    await rm(folder, { recursive: true, force: true })
-  }
+  })
   for (const [one, reading] of readings) {
     one.place.packages = reading.packages.size
     one.place.findings = mergeFindings(reading.findings)

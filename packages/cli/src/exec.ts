@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { constants, setPriority } from 'node:os'
 import { join } from 'node:path'
+import { endWithChade } from './stopping.js'
 
 export interface Result {
   code: number
@@ -43,9 +44,11 @@ export const run: Run = (command, args, options = {}) => {
   return start(command, args, options)
 }
 
-// lowers the priority of a process of Windows, which the processes it starts inherit
-function lower(child: ChildProcess, options: RunOptions): void {
-  if (!options.background || process.platform !== 'win32' || child.pid === undefined) return
+// ends a background command with chade, and lowers its priority on Windows, which the processes it starts inherit
+function keepInBackground(child: ChildProcess, options: RunOptions): void {
+  if (!options.background) return
+  endWithChade(child)
+  if (process.platform !== 'win32' || child.pid === undefined) return
   try {
     setPriority(child.pid, constants.priority.PRIORITY_LOW)
   } catch {
@@ -67,7 +70,7 @@ const start: Run = (command, args, options = {}) => {
             resolve({ code: cut ? CUT : exitCode(error), stdout: stdout.toString(options.encoding ?? 'utf8'), stderr: cut ? tooLarge(options) : stderr.toString('utf8') })
           },
         )
-        lower(child, options)
+        keepInBackground(child, options)
       })
 }
 
@@ -77,7 +80,7 @@ const tooLarge = (options: RunOptions): string => `its output is larger than ${M
 function runFiltered(command: string, args: string[], options: RunOptions, filter: (line: string) => string | undefined): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    lower(child, options)
+    keepInBackground(child, options)
     const kept: string[] = []
     const stderr: Buffer[] = []
     let size = 0
@@ -119,7 +122,7 @@ function runFiltered(command: string, args: string[], options: RunOptions, filte
 function runStoppable(command: string, args: string[], options: RunOptions, signal: AbortSignal): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env ? { ...process.env, ...options.env } : undefined, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
-    lower(child, options)
+    keepInBackground(child, options)
     const stdout: Buffer[] = []
     const stderr: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))

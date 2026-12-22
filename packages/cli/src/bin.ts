@@ -28,6 +28,7 @@ import { Registries } from './registries.js'
 import { repositoryRoots } from './roots.js'
 import { countsOf, imageListsFolder, msrcFolder, readScan, renderScan, saveScan, scan, scanFile, type Scan } from './scan.js'
 import { snapshot, type Logger } from './snapshot.js'
+import { exitOnSignals, exitWith } from './stopping.js'
 import { prepareStore } from './store.js'
 import { detectHost, systemKinds, type Host } from './system.js'
 import { alertsFrom, readWatch, renderAlerts, saveWatch, watch, watchFile, type SavedWatch } from './watch.js'
@@ -496,6 +497,7 @@ program
   .option('--offline', 'download no database, and read those already on the machine')
   .option('--now', 'start at once, without waiting for a busy machine')
   .action(async (options: ScanFlags) => {
+    exitOnSignals()
     // loads config if present, because scan needs no store and works before chade init
     const config = existsSync(configFile()) ? await loadConfig() : undefined
     const host = await detectHost({ machine: config?.machine })
@@ -731,7 +733,7 @@ daemon
     })
     await writeState(file, { pid: process.pid, address: server.address, token: server.token, version, startedAt: new Date().toISOString() })
     const stop = () => {
-      void removeState(file).then(() => process.exit(0))
+      void removeState(file).then(() => exitWith(0))
     }
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)

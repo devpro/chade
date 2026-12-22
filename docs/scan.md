@@ -178,7 +178,8 @@ trivy locks its cache, so it reads one image at a time.
 With less than 8 GB of free memory, the scanners also run one after the other.
 The match of the packages of Ubuntu takes more than 2 GB and some minutes, as its database holds more than 8 GB of text.
 
-The temporary files of the images are deleted at the end of the scan, and those of a scan that was killed by a scan of a later day.
+The temporary files of the scan are deleted at its end, or when it is stopped, by `Ctrl+C` for example.
+Those of the images that a scan killed at once has left are deleted by a scan of a later day.
 
 ## Runtimes
 
