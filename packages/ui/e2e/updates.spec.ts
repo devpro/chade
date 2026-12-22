@@ -39,6 +39,20 @@ test('the images, the tools and what is unknown have their tabs', async ({ updat
   await expect(updates.problems).toHaveText(['private/app:1.0 in history: docker.io answered 401'])
 })
 
+test('Tools warns of a package on hold, and gives how to remove the copies of a tool @layout', async ({ updates }, testInfo) => {
+  await updates.open('Tools')
+  await expect(updates.held).toHaveText(['terraform1.17.2-1 → 1.17.3-1on hold, so apt does not upgrade itsudo apt-mark unhold terraform'])
+  await expect(updates.copies).toContainText('1 tool has several copies')
+  await expect(updates.copyLines.first()).toBeHidden()
+  await updates.toggleCopies()
+  await expect(updates.copyLines).toHaveText(['0.76.1/home/e2e/.local/bin/trivyrunsPuppet installs it', '0.75.0/usr/bin/trivysudo apt remove trivy'])
+  expect(await updates.fitsWidth()).toBe(true)
+  await updates.shot(testInfo, 'updates-copies')
+  // keeps the list open when the page draws again
+  await updates.alsoUpToDate.click()
+  await expect(updates.copyLines.first()).toBeVisible()
+})
+
 test('one button writes the newer versions of Puppet into the data, and the page gives the commands', async ({ updates }, testInfo) => {
   await updates.open('Tools')
   const puppet = updates.provisioning

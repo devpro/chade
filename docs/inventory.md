@@ -32,14 +32,49 @@ winget       | `winget upgrade`, which lists only the tools with a newer version
 A repository | The file is in a git repository                                   | None
 
 - chade reads all the files of `/usr/local/bin`, `~/.local/bin`, `~/go/bin` and `GOBIN`.
-- In the other folders of the `PATH`, it reads only the commands of its catalog.
+- In the other folders of the `PATH`, it reads only the commands of its catalog, and the other copies of the files above.
 - A Go binary holds its version, so chade reads the file and does not run it.
 - chade runs `--version`, or the equivalent, only for the commands of its catalog, and for a Go binary only when its build gives no release version, `(devel)` or a pseudo-version.
-- When two copies of a tool exist, the page marks the copy that does not run.
+- When a tool has several copies, the page marks those that do not run, see [copies](#copies).
 - A tool that [Puppet](provisioning.md) installs shows the source Puppet, and its newer version goes into the data of the machine, which one run of Puppet applies.
   For a pinned tool, the newer version is the newest one that the module has a sha256 of.
 - apt decides for its own tools: a release that apt does not have is not an update.
 - chade does not run `apt update`, which needs root, and shows the age of the lists.
+
+## Packages on hold
+
+A package on hold gets no upgrade, security updates included, until someone removes the hold.
+chade warns of each one, with a newer version or not, and gives the command that removes the hold.
+
+Manager | Found by            | Command
+--------|---------------------|--------------------------------------
+apt     | `apt-mark showhold` | `sudo apt-mark unhold <package>`
+winget  | `winget pin list`   | `winget pin remove --id <id> --exact`
+
+The number of apt packages to upgrade leaves out those on hold.
+The newer version of a package that winget pins is not known, as `winget upgrade` leaves the package out.
+
+## Copies
+
+chade lists each tool of Linux that the `PATH` or the folders above have several times, with the version and the path of each copy, and which one runs.
+Keep one copy, and remove the others with their command.
+
+Copy                               | Command
+-----------------------------------|----------------------------------------------------------
+A file, or a link to one           | `rm <path>`, with `sudo` outside of the home folder
+An apt package                     | `sudo apt remove <package>`
+A global npm package               | `npm uninstall --global --prefix <folder> <package>`
+A version of nvm that does not run | `nvm uninstall <version>`
+
+Some copies have a reason in place of a command:
+
+- Puppet installs the copy, and installs it again at its next run.
+- The apt package is a part of the system, or another package needs it.
+- nvm uses the version.
+- The file is in a repository.
+
+After the removal of the copy that runs, `hash -r` makes an open terminal find the other one.
+`sudo` does not look in `~/.local/bin`, so it no longer finds a tool whose only copy is there.
 
 ## Dependencies
 

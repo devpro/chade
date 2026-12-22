@@ -19,6 +19,9 @@ export interface InstalledTool {
   command?: string
   // marks a copy hidden behind another binary earlier on the PATH
   shadowed?: boolean
+  // gives the command that removes this copy, or why chade gives none, and both stay absent for a tool with one copy
+  remove?: string
+  kept?: string
   // explains why the newest version is unknown or what to check before updating
   note?: string
   // known gives the versions that the engine accepts for this tool, and stays absent when the engine accepts any version
@@ -95,6 +98,18 @@ export interface Dependency {
   fixes?: number
 }
 
+// records a package that its manager does not upgrade, because the user put it on hold
+export interface HeldPackage {
+  system: string
+  manager: 'apt' | 'winget'
+  name: string
+  version?: string
+  // stays absent when no newer version is known
+  latest?: string
+  // lets the manager upgrade the package again
+  command: string
+}
+
 // records an inventory item that could not be read
 export interface Problem {
   system?: string
@@ -110,6 +125,8 @@ export interface Inventory {
   // holds the upgradable apt package count and package-list date per Linux system
   apt: { system: string; upgradable: number; date?: string }[]
   problems: Problem[]
+  // stays absent in an inventory saved by an older version of chade
+  held?: HeldPackage[]
   // stays absent without an engine, so that an inventory without Puppet does not change
   provisioning?: Provisioning[]
 }
@@ -143,6 +160,27 @@ export function toolOutdated(tool: InstalledTool): boolean {
   if (tool.version === undefined || tool.latest === undefined) return false
   // trusts inequality for apt and winget, because they use their own version ordering and report latest only when different
   return tool.source === 'apt' || tool.source === 'winget' ? tool.latest !== tool.version : isNewer(tool.latest, tool.version)
+}
+
+// groups the copies of one tool on one system, the one that runs first
+export interface ToolCopies {
+  system: string
+  name: string
+  tools: InstalledTool[]
+}
+
+// reads only the tools with a path, because npm and winget list a package that can be the same copy
+export function copiesOf(tools: InstalledTool[]): ToolCopies[] {
+  const grouped = new Map<string, ToolCopies>()
+  for (const tool of tools.filter((one) => one.path !== undefined)) {
+    const key = `${tool.system}\n${tool.name}`
+    const group = grouped.get(key) ?? { system: tool.system, name: tool.name, tools: [] }
+    group.tools.push(tool)
+    grouped.set(key, group)
+  }
+  const copies = [...grouped.values()].filter((one) => one.tools.length > 1)
+  for (const one of copies) one.tools.sort((a, b) => Number(a.shadowed ?? false) - Number(b.shadowed ?? false))
+  return copies
 }
 
 export function toolDrift(tool: InstalledTool): boolean {

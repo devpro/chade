@@ -594,9 +594,9 @@ const listed: Inventory = {
   date: new Date(Date.now() - 3600_000).toISOString(),
   tools: [
     { system: 'wsl-ubuntu', name: 'flux', version: '2.9.2', latest: '2.10.1', source: 'direct', path: '/usr/local/bin/flux', url: 'https://github.com/fluxcd/flux2/releases/tag/v2.10.1' },
-    { system: 'wsl-ubuntu', name: 'terraform', version: '1.17.2-1', latest: '1.17.2-1', source: 'apt', package: 'terraform' },
-    { system: 'wsl-ubuntu', name: 'trivy', version: '0.75.0', latest: '0.76.2', source: 'apt', package: 'trivy', command: 'sudo apt update && sudo apt install --only-upgrade trivy', shadowed: true },
-    { system: 'wsl-ubuntu', name: 'trivy', version: '0.76.1', latest: '0.76.2', source: 'direct', path: '/home/e2e/.local/bin/trivy', url: 'https://github.com/aquasecurity/trivy/releases/tag/v0.76.2', managed: { engine: 'puppet', desired: '0.76.1' } },
+    { system: 'wsl-ubuntu', name: 'terraform', version: '1.17.2-1', latest: '1.17.2-1', source: 'apt', package: 'terraform', path: '/usr/bin/terraform' },
+    { system: 'wsl-ubuntu', name: 'trivy', version: '0.75.0', latest: '0.76.2', source: 'apt', package: 'trivy', command: 'sudo apt update && sudo apt install --only-upgrade trivy', path: '/usr/bin/trivy', shadowed: true, remove: 'sudo apt remove trivy' },
+    { system: 'wsl-ubuntu', name: 'trivy', version: '0.76.1', latest: '0.76.2', source: 'direct', path: '/home/e2e/.local/bin/trivy', url: 'https://github.com/aquasecurity/trivy/releases/tag/v0.76.2', managed: { engine: 'puppet', desired: '0.76.1' }, kept: 'Puppet installs it' },
     { system: 'windows', name: 'Git', version: '2.51.0', latest: '2.52.0', source: 'winget', package: 'Git.Git', command: 'winget upgrade --id Git.Git --exact' },
   ],
   dependencies: [
@@ -607,6 +607,10 @@ const listed: Inventory = {
     use('clean', 'image', 'node', '24-alpine', '24-alpine', { rebuilt: true, command: 'docker pull node:24-alpine' }),
   ],
   apt: [{ system: 'wsl-ubuntu', upgradable: 8, date: new Date().toISOString() }],
+  held: [
+    { system: 'wsl-ubuntu', manager: 'apt', name: 'terraform', version: '1.17.2-1', latest: '1.17.3-1', command: 'sudo apt-mark unhold terraform' },
+    { system: 'windows', manager: 'winget', name: 'Node.js', version: '24.22.1', command: 'winget pin remove --id OpenJS.NodeJS.LTS --exact' },
+  ],
   problems: [{ system: 'wsl-ubuntu', subject: 'private/app:1.0 in history', reason: 'docker.io answered 401' }],
   provisioning: [
     {

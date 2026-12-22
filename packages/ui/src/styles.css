@@ -2801,6 +2801,24 @@ a.disk-name:hover {
   color: var(--muted);
 }
 
+.uses.held {
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.copies {
+  margin: 0 0 16px;
+}
+
+.copies-name {
+  margin: 0;
+  padding: 6px 14px 0;
+  color: var(--text);
+  font-size: 13.5px;
+  /* keeps the case, because the name is a command */
+  text-transform: none;
+}
+
 /* keeps the button and the commands of the engine together, above the table they act on */
 .provisioning {
   display: flex;

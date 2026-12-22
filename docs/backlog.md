@@ -38,6 +38,7 @@ What is left to do, in the order agreed.
 - The arguments of a Dockerfile with a default value, and the properties of MSBuild.
 - Private registries, with the sign-in that their tool has.
 - The tools of dotnet, pipx, uv, snap and Homebrew.
+- The copies of a tool on Windows, as only those of Linux are read.
 - The versions of the technologies, with the end of their support.
 - A proxy for the requests that chade makes itself.
 

@@ -1,6 +1,7 @@
 import { lstat, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  copiesOf,
   dependencyOutdated,
   findRepositories,
   isNewer,
@@ -22,6 +23,7 @@ import {
   type Scan,
 } from '@chade/daemon'
 import type { Config } from './config.js'
+import { markRemovals } from './copies.js'
 import { environmentOf, linuxTools, windowsManaged, windowsTools, type Environment, type ExtraTools } from './installed.js'
 import { accepts, dependenciesOf, npmRegistries, usesNugetOrg, type Declared, type ReadText } from './manifests.js'
 import { expandHome } from './paths.js'
@@ -211,6 +213,7 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
     // reads the folder of the module too, because its data can move it out of the usual folders
     const direct = provisioning?.bin && system.kind === 'linux' && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct
     const found = system.kind === 'linux' ? await linuxTools(host, system, { ...environment, direct }, extra, registries) : await windowsTools(host, system)
+    if (system.kind === 'linux') await markRemovals(host, found.tools)
     if (provisioning) {
       if (system.kind === 'windows') found.tools.push(...(await windowsManaged(host, system, provisioning, extra, registries)))
       markManaged(found.tools, provisioning)
@@ -218,6 +221,7 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
     }
     result.tools.push(...found.tools)
     result.problems.push(...found.problems)
+    result.held = [...(result.held ?? []), ...found.held]
     if (found.apt) result.apt.push(found.apt)
   }
 }
@@ -303,6 +307,32 @@ function sourceOf(tool: InstalledTool): string {
   return tool.managed ? `managed by ${ENGINES[tool.managed.engine]}, the data asks for ${tool.managed.desired}` : tool.source
 }
 
+function heldLines(value: Inventory): string[] {
+  const held = value.held ?? []
+  if (held.length === 0) return []
+  const lines = ['', `On hold: ${held.length}, left out of the upgrades`]
+  for (const one of held) {
+    const version = one.version ? ` ${one.version}` : ''
+    const latest = one.latest ? `, ${one.latest} is available` : ''
+    lines.push(`  ${one.name}${version}${latest} (${one.manager}, ${one.system}): ${one.command}`)
+  }
+  return lines
+}
+
+function copyLines(value: Inventory): string[] {
+  const copies = copiesOf(value.tools)
+  if (copies.length === 0) return []
+  const lines = ['', `Tools with several copies: ${copies.length}, keep one copy of each`]
+  for (const { system, name, tools } of copies) {
+    lines.push(`  ${name} on ${system}`)
+    for (const tool of tools) {
+      const removal = tool.remove ?? tool.kept
+      lines.push(`    ${tool.version ?? 'unknown version'}, ${tool.path}${tool.shadowed ? '' : ', runs'}${removal ? `: ${removal}` : ''}`)
+    }
+  }
+  return lines
+}
+
 export function renderInventory(value: Inventory): string {
   const lines = [`Inventory of ${value.machine}`]
   const tools = value.tools.filter(toolOutdated)
@@ -313,6 +343,7 @@ export function renderInventory(value: Inventory): string {
     lines.push(`  ${tool.name} ${tool.version} -> ${tool.latest} (${sourceOf(tool)}, ${tool.system}${copy})`)
   }
   for (const apt of value.apt) if (apt.upgradable > 0) lines.push(`  ${apt.upgradable} apt package(s) to upgrade on ${apt.system}`)
+  lines.push(...heldLines(value), ...copyLines(value))
   for (const one of value.provisioning ?? []) lines.push(...engineLines(one, value.tools))
   const updates = updatesOf(value.dependencies)
   lines.push('', `Dependencies: ${value.dependencies.length}, ${value.dependencies.filter(dependencyOutdated).length} with a newer version`)

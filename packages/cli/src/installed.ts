@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
-import { access, constants, readdir, realpath, stat } from 'node:fs/promises'
+import { access, constants, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
-import type { InstalledTool, Inventory, Problem, Provisioning } from '@chade/daemon'
+import type { HeldPackage, InstalledTool, Inventory, Problem, Provisioning } from '@chade/daemon'
 import { NOT_FOUND } from './exec.js'
 import { readGoBuild } from './gobinary.js'
 import { managedPath } from './puppet.js'
@@ -64,6 +64,7 @@ const CATALOG: Record<string, Known> = {
 export interface ToolResult {
   tools: InstalledTool[]
   problems: Problem[]
+  held: HeldPackage[]
   apt?: Inventory['apt'][number]
 }
 
@@ -96,15 +97,17 @@ async function executable(path: string): Promise<string | undefined> {
   }
 }
 
-// scans every binary in direct folders plus catalog binaries across the rest of PATH
+// scans every binary in direct folders, and across the rest of PATH the catalog and the names of the direct folders, to find their other copies
 async function findTools(environment: Environment): Promise<Found[]> {
   // skips Windows /mnt/ mounts and /snap/bin symlinks on WSL PATH
   const onPath = environment.path.split(':').filter((folder) => folder.startsWith('/') && !folder.startsWith('/mnt/') && !folder.startsWith('/snap/'))
   const found: Found[] = []
   const first = new Map<string, string>()
+  const inDirect = new Map<string, string[]>()
+  for (const folder of environment.direct) inDirect.set(folder, await readdir(folder).catch(() => []))
+  const elsewhere = new Set([...Object.keys(CATALOG), ...[...inDirect.values()].flat()])
   for (const folder of new Set([...onPath, ...environment.direct])) {
-    const names = environment.direct.includes(folder) ? await readdir(folder).catch(() => []) : Object.keys(CATALOG)
-    for (const name of names) {
+    for (const name of inDirect.get(folder) ?? elsewhere) {
       const path = posix.join(folder, name)
       const real = await executable(path)
       if (real === undefined) continue
@@ -119,9 +122,16 @@ async function findTools(environment: Environment): Promise<Found[]> {
 }
 
 // detects binaries located inside a git repository so they report the repository as their source
-function inRepository(real: string, home: string): boolean {
+export function inRepository(real: string, home: string): boolean {
   for (let folder = dirname(real); folder !== '/' && folder !== home; folder = dirname(folder)) if (existsSync(posix.join(folder, '.git'))) return true
   return false
+}
+
+// finds the global npm package of a file, and the folder that npm installed it under
+export function npmPackage(real: string): { prefix: string; name: string } | undefined {
+  const [prefix, inside, ...more] = real.split('/lib/node_modules/')
+  const name = more.length === 0 && inside ? /^(?:@[\w.~-]+\/)?[\w.~-]+(?=\/)/.exec(inside)?.[0] : undefined
+  return name === undefined ? undefined : { prefix, name }
 }
 
 async function owner(host: Host, real: string): Promise<string | undefined> {
@@ -147,11 +157,29 @@ export function parsePolicy(text: string): Map<string, { installed: string; cand
   return found
 }
 
-async function aptState(host: Host, system: System): Promise<Inventory['apt'][number] | undefined> {
+async function aptHeld(host: Host, system: System): Promise<HeldPackage[]> {
+  const names = (await host.run('apt-mark', ['showhold'])).stdout.split('\n').filter((name) => /^[a-z\d][\w.+:-]*$/.test(name))
+  if (names.length === 0) return []
+  const versions = parsePolicy((await host.run('apt-cache', ['policy', ...names], { env: { LC_ALL: 'C' } })).stdout)
+  return names.map((name) => {
+    const { installed, candidate } = versions.get(name) ?? {}
+    const latest = candidate === installed ? undefined : candidate
+    return { system: system.id, manager: 'apt', name, ...(installed ? { version: installed } : {}), ...(latest ? { latest } : {}), command: `sudo apt-mark unhold ${name}` }
+  })
+}
+
+// leaves the packages on hold out of the count, because apt upgrade does not upgrade them
+async function aptState(host: Host, system: System, held: HeldPackage[]): Promise<Inventory['apt'][number] | undefined> {
   const list = await host.run('apt', ['list', '--upgradable'], { env: { LC_ALL: 'C' } })
   if (list.code !== 0) return undefined
   const stamp = (await stat('/var/lib/apt/periodic/update-success-stamp').catch(() => undefined)) ?? (await stat('/var/lib/apt/lists').catch(() => undefined))
-  return { system: system.id, upgradable: list.stdout.split('\n').filter((line) => line.includes('[upgradable from')).length, ...(stamp ? { date: stamp.mtime.toISOString() } : {}) }
+  const names = new Set(held.map((one) => one.name))
+  const upgradable = list.stdout.split('\n').filter((line) => {
+    // gives the architecture after the name, as apt-mark does for a package of another architecture
+    const [, name, architecture] = /^([^/\s]+)\/\S+ \S+ (\S+) \[upgradable from/.exec(line) ?? []
+    return name !== undefined && !names.has(name) && !names.has(`${name}:${architecture}`)
+  }).length
+  return { system: system.id, upgradable, ...(stamp ? { date: stamp.mtime.toISOString() } : {}) }
 }
 
 // asks the tool only when its build gives no release, because some release builds record (devel) or a pseudo-version, terraform and kubelogin for instance
@@ -177,14 +205,32 @@ async function newest(name: string, version: string | undefined, known: Known | 
   return undefined
 }
 
+async function readNpmTool(tool: InstalledTool, { prefix, name }: { prefix: string; name: string }, registries: Registries): Promise<InstalledTool> {
+  const text = await readFile(posix.join(prefix, 'lib', 'node_modules', name, 'package.json'), 'utf8').catch(() => '{}')
+  const found: InstalledTool = { ...tool, source: 'npm', package: name }
+  try {
+    const { version } = JSON.parse(text) as { version?: string }
+    if (version) found.version = version
+    const latest = await registries.npm(name)
+    Object.assign(found, { latest: latest.version, url: latest.url, command: `npm install --global ${name}@${latest.version}` })
+  } catch (error) {
+    found.note = message(error)
+  }
+  return found
+}
+
 async function readTool(host: Host, system: System, one: Found, extra: Record<string, Known>, registries: Registries): Promise<InstalledTool> {
   // checks own properties so binary names like constructor never match Object prototype keys
   const known = [extra, CATALOG].find((entries) => Object.hasOwn(entries, one.name))?.[one.name]
   const tool: InstalledTool = { system: system.id, name: one.name, source: 'direct', path: one.path, ...(one.shadowed ? { shadowed: true } : {}) }
-  if (inRepository(one.real, host.home)) return { ...tool, source: 'repository' }
+  const npm = npmPackage(one.real)
+  // checks nvm and npm first, because the folder of nvm is a git repository
+  const nvm = one.real.includes('/.nvm/versions/node/')
+  if (!nvm && !npm && inRepository(one.real, host.home)) return { ...tool, source: 'repository' }
   const apt = await owner(host, one.real)
   if (apt) return { ...tool, source: 'apt', package: apt }
-  if (one.real.includes('/.nvm/versions/node/')) tool.source = 'nvm'
+  if (npm) return readNpmTool(tool, npm, registries)
+  if (nvm) tool.source = 'nvm'
   const build = await readGoBuild(one.real)
   tool.version = await installedVersion(host, one.path, known, build?.version)
   try {
@@ -241,13 +287,22 @@ export async function linuxTools(host: Host, system: System, environment: Enviro
   const tools: InstalledTool[] = []
   for (const one of await findTools(environment)) tools.push(await readTool(host, system, one, extra, registries))
   await readApt(host, tools)
-  const apt = await aptState(host, system)
-  tools.push(...(await npmGlobal(host, system, registries).catch(() => [])))
-  return { tools, problems: [], ...(apt ? { apt } : {}) }
+  const held = await aptHeld(host, system)
+  for (const tool of tools) {
+    if (tool.source !== 'apt' || !held.some((one) => one.name === tool.package)) continue
+    tool.note = 'On hold, so apt does not upgrade it'
+    delete tool.command
+  }
+  const apt = await aptState(host, system, held)
+  // leaves out a package that the PATH already gave
+  const listed = (one: InstalledTool): boolean => tools.some((tool) => tool.source === 'npm' && tool.package === one.name && tool.version === one.version)
+  const global = await npmGlobal(host, system, registries).catch(() => [])
+  tools.push(...global.filter((one) => !listed(one)))
+  return { tools, problems: [], held, ...(apt ? { apt } : {}) }
 }
 
-// parses winget upgrade tables by fixed column order (name, ID, version, available) because headers are localized
-export function parseWinget(text: string): { name: string; id: string; version: string; latest: string }[] {
+// gives the cells of a winget table by position, because headers are localized
+function wingetRows(text: string): string[][] {
   const lines = text.split(/\r?\n|\r/)
   const rule = lines.findIndex((line) => /^-{10,}\s*$/.test(line))
   if (rule < 1) return []
@@ -255,25 +310,36 @@ export function parseWinget(text: string): { name: string; id: string; version: 
   const titles = lines.slice(0, rule).findLast((line) => line.trim() !== '') ?? ''
   const starts = [...titles.matchAll(/\S+/g)].map((match) => match.index)
   if (starts.length < 4) return []
-  const found: { name: string; id: string; version: string; latest: string }[] = []
-  for (const line of lines.slice(rule + 1)) {
-    if (line.trim() === '') continue
-    const cell = (index: number): string => line.slice(starts[index], starts[index + 1]).trim()
-    // ignores trailing summary count lines that do not match a package row
-    if (!/^[\w.+-]+$/.test(cell(1)) || !/\d/.test(cell(3)) || /\s/.test(cell(3))) continue
-    found.push({ name: cell(0), id: cell(1), version: cell(2), latest: cell(3) })
-  }
-  return found
+  const rows = lines.slice(rule + 1).filter((line) => line.trim() !== '')
+  // ignores trailing summary count lines that do not match a package row
+  return rows.map((line) => starts.map((start, index) => line.slice(start, starts[index + 1]).trim())).filter((cells) => /^[\w.+-]+$/.test(cells[1]))
+}
+
+// reads name, ID, version and available version
+export function parseWinget(text: string): { name: string; id: string; version: string; latest: string }[] {
+  return wingetRows(text)
+    .filter((cells) => /\d/.test(cells[3]) && !/\s/.test(cells[3]))
+    .map(([name, id, version, latest]) => ({ name, id, version, latest }))
+}
+
+// reads only the first three columns, because the next ones, the kind and the source of the pin, change nothing to the command
+export function parseWingetPins(text: string): { name: string; id: string; version: string }[] {
+  return wingetRows(text).map(([name, id, version]) => ({ name, id, version }))
 }
 
 export async function windowsTools(host: Host, system: System): Promise<ToolResult> {
-  if (!host.windows) return { tools: [], problems: [] }
+  if (!host.windows) return { tools: [], problems: [], held: [] }
   const result = await host.windows.exec(['winget', 'upgrade', '--disable-interactivity', '--accept-source-agreements'], { timeoutMs: 180_000 })
-  if (result.code === NOT_FOUND) return { tools: [], problems: [{ system: system.id, subject: 'winget', reason: 'not installed' }] }
+  if (result.code === NOT_FOUND) return { tools: [], problems: [{ system: system.id, subject: 'winget', reason: 'not installed' }], held: [] }
   const tools = parseWinget(result.stdout).map(
     ({ name, id, version, latest }): InstalledTool => ({ system: system.id, name, version, latest, source: 'winget', package: id, command: `winget upgrade --id ${id} --exact` }),
   )
-  return { tools, problems: [] }
+  // asks for the pins apart, because winget upgrade leaves a pinned package out of its list
+  const pins = await host.windows.exec(['winget', 'pin', 'list', '--disable-interactivity'], { timeoutMs: 60_000 })
+  const held = parseWingetPins(pins.stdout).map(
+    ({ name, id, version }): HeldPackage => ({ system: system.id, manager: 'winget', name, ...(/\d/.test(version) ? { version } : {}), command: `winget pin remove --id ${id} --exact` }),
+  )
+  return { tools, problems: [], held }
 }
 
 export type ExtraTools = Record<string, Known>

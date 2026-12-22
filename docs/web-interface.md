@@ -316,6 +316,8 @@ An update that fixes a known vulnerability comes first, then patch, minor and ma
 A chip keeps one size of change, or the updates that fix a vulnerability.
 Opened, an update lists each file that uses it, with the version in use and the command or the text that updates it.
 Tools shows the tools with a newer version, and Also up to date adds the others.
+Above them, it warns of each [package on hold](inventory.md#packages-on-hold) with the command that removes the hold,
+and lists the tools that have [several copies](inventory.md#copies) with the command that removes each copy, as `chade inventory` does.
 With [Puppet](provisioning.md), Tools also shows the last run, and a button that writes the newer versions of the tools of Puppet into the data of the store, as `chade provision` does, then the lines that update them,
 and the line that installs a newer release of the module.
 The address holds the tab, the system and the chip chosen.

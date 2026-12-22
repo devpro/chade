@@ -1,6 +1,6 @@
-import type { Change, Dependency, InstalledTool, Inventory, Provisioning, Update } from '@chade/daemon'
+import type { Change, Dependency, HeldPackage, InstalledTool, Inventory, Provisioning, ToolCopies, Update } from '@chade/daemon'
 // imports only browser-safe daemon modules, because the rest of the daemon targets Node.js
-import { changeOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, toolRefused, updatesOf } from '@chade/daemon/inventory'
+import { changeOf, copiesOf, profilesDiffer, toolDrift, toolOutdated, toolProposal, toolRefused, updatesOf } from '@chade/daemon/inventory'
 import { address, get, keepAddress, post, route } from './api.js'
 import { commandLine, element, node } from './dom.js'
 import { ago } from './format.js'
@@ -178,6 +178,54 @@ function aptLines(inventory: Inventory, system: string | undefined): HTMLElement
     })
 }
 
+function heldLine(held: HeldPackage): HTMLElement {
+  const line = node('li')
+  const version = [held.version, held.latest].filter((one) => one !== undefined).join(' → ')
+  line.append(node('strong', held.name), node('span', version, 'version'), node('span', `on hold, so ${held.manager} does not upgrade it`, 'badge warn'), commandLine(held.command))
+  return line
+}
+
+function heldList(inventory: Inventory, system: string | undefined): HTMLElement[] {
+  const held = (inventory.held ?? []).filter((one) => one.system === system && has(one.name))
+  if (held.length === 0) return []
+  const list = node('ul', '', 'uses held')
+  list.append(...held.map(heldLine))
+  return [list]
+}
+
+function copyLine(tool: InstalledTool): HTMLElement {
+  const line = node('li')
+  line.append(node('span', tool.version ?? 'unknown version', 'version'), node('span', tool.path ?? '', 'use-file'))
+  if (!tool.shadowed) line.append(badge('runs', 'quiet'))
+  if (tool.remove) line.append(commandLine(tool.remove))
+  else if (tool.kept) line.append(node('span', tool.kept, 'tool-note'))
+  return line
+}
+
+function copyItem(copies: ToolCopies): HTMLElement[] {
+  const list = node('ul', '', 'uses')
+  list.append(...copies.tools.map(copyLine))
+  return [node('h3', copies.name, 'copies-name'), list]
+}
+
+// keeps the copies in one closed line, because a machine can have many of them and the table of the updates comes after
+function copiesPanel(inventory: Inventory, system: string | undefined): HTMLElement[] {
+  const copies = copiesOf(inventory.tools).filter((one) => one.system === system && (has(one.name) || one.tools.some((tool) => has(tool.path ?? ''))))
+  if (copies.length === 0) return []
+  const details = node('details', '', 'place copies') as HTMLDetailsElement
+  const summary = node('summary')
+  const main = node('span', '', 'place-main')
+  main.append(node('span', copies.length === 1 ? '1 tool has several copies' : `${copies.length} tools have several copies`, 'place-label'), node('span', 'Keep one copy of each, and remove the others', 'place-meta'))
+  summary.append(main)
+  details.append(summary, ...copies.flatMap(copyItem))
+  details.open = opened.has('copies')
+  details.addEventListener('toggle', () => {
+    if (details.open) opened.add('copies')
+    else opened.delete('copies')
+  })
+  return [details]
+}
+
 function shownTools(inventory: Inventory, system: string | undefined): InstalledTool[] {
   const tools = toolsOf(inventory, system)
   const outdated = tools.filter(toolOutdated)
@@ -265,7 +313,7 @@ function provisioningPanel(inventory: Inventory, system: string | undefined): HT
 
 function toolsContent(inventory: Inventory, system: string | undefined): HTMLElement[] {
   const tools = shownTools(inventory, system)
-  return [...provisioningPanel(inventory, system), ...aptLines(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
+  return [...provisioningPanel(inventory, system), ...aptLines(inventory, system), ...heldList(inventory, system), ...copiesPanel(inventory, system), tools.length > 0 ? toolTable(tools) : empty('Every tool is up to date')]
 }
 
 function updatesContent(inventory: Inventory, system: string | undefined, kind: 'packages' | 'images'): HTMLElement[] {

@@ -70,6 +70,8 @@ export class UpdatesPage extends AppPage {
   readonly problems: Locator
   readonly content: Locator
   readonly provisioning: ProvisioningPanel
+  readonly held: Locator
+  readonly copies: Locator
   readonly check: Locator
   readonly filter: Locator
   readonly alsoUpToDate: Locator
@@ -86,6 +88,8 @@ export class UpdatesPage extends AppPage {
     this.lines = this.content.locator('.apt-line')
     this.problems = this.content.locator('.skipped li')
     this.provisioning = new ProvisioningPanel(this.content.locator('.provisioning'))
+    this.held = this.content.locator('.held li')
+    this.copies = this.content.locator('.copies')
     this.check = page.getByRole('button', { name: 'Check', exact: true })
     this.filter = page.getByRole('searchbox', { name: 'Filter the updates' })
     this.alsoUpToDate = page.getByRole('button', { name: 'Also up to date' })
@@ -98,6 +102,16 @@ export class UpdatesPage extends AppPage {
 
   async open(name: string): Promise<void> {
     await this.tabs.filter({ hasText: name }).click()
+  }
+
+  // opens or closes the list of the tools that have several copies
+  async toggleCopies(): Promise<void> {
+    await this.copies.locator('summary').click()
+  }
+
+  // locates the line of each copy, the one that runs first
+  get copyLines(): Locator {
+    return this.copies.locator('.uses li')
   }
 
   chip(name: string): Locator {

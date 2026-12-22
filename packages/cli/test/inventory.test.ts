@@ -220,7 +220,7 @@ test('the inventory joins the tools, the dependencies and the fixes of the scan'
   assert.equal(asked.some((url) => url.includes('example.test')), false)
   assert.deepEqual(result.problems.map((problem) => problem.reason.split(',')[0]).sort((a, b) => a.localeCompare(b)), ['1 package(s) not read', 'chade does not read the registry internal.example.test'])
   // runs no tool of a repository, and asks only bash and Ruby where Puppet is
-  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'bash', 'docker', 'dpkg', 'git', 'npm', 'ruby'])
+  assert.deepEqual([...new Set(calls.map((call) => call.split(' ')[0]))].sort((a, b) => a.localeCompare(b)), ['apt', 'apt-cache', 'apt-mark', 'bash', 'docker', 'dpkg', 'git', 'npm', 'ruby'])
 
   const file = inventoryFile(join(home, 'config.yml'))
   assert.equal(await readInventory(file), undefined)

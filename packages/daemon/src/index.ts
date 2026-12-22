@@ -28,6 +28,7 @@ export { findRepositories, findRepository, listRepositories, parseStatus, readRe
 export { isCompose, isDockerfile, TECHNOLOGIES, technologiesOf, type Technology } from './technologies.js'
 export {
   changeOf,
+  copiesOf,
   dependencyOutdated,
   isNewer,
   preRelease,
@@ -43,12 +44,14 @@ export {
   type Dependency,
   type DependencyKind,
   type Engine,
+  type HeldPackage,
   type InstalledTool,
   type Inventory,
   type IstarciCheck,
   type Problem,
   type Provisioning,
   type ProvisioningRun,
+  type ToolCopies,
   type ToolSource,
   type Update,
   type UpdateCount,

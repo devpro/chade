@@ -385,6 +385,11 @@ export function markManaged(tools: InstalledTool[], provisioning: Provisioning):
     tool.managed = { engine: provisioning.engine, desired, ...(known ? { known } : {}) }
     // removes the command of the source, because a newer version goes into the data through the interface
     delete tool.command
+    // gives no command for this copy, because the next run of the engine installs it again
+    if (tool.remove !== undefined) {
+      delete tool.remove
+      tool.kept = 'Puppet installs it'
+    }
     if (tool.version !== desired) tool.command = provisioning.commands.join(' && ')
   }
 }
