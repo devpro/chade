@@ -24,14 +24,14 @@ import {
 } from '@chade/daemon'
 import type { Config } from './config.js'
 import { markRemovals } from './copies.js'
-import { environmentOf, linuxTools, windowsManaged, windowsTools, type Environment, type ExtraTools } from './installed.js'
+import { environmentOf, linuxTools, windowsManaged, windowsTools, type Environment, type ExtraTools, type ToolResult } from './installed.js'
 import { accepts, dependenciesOf, npmRegistries, usesNugetOrg, type Declared, type ReadText } from './manifests.js'
 import { expandHome } from './paths.js'
 import { newestTag, parseImage, Registries, VERSION, type Fetch, type ImageReference } from './registries.js'
 import { repositoryRoots } from './roots.js'
 import { markManaged, MODULE_REPOSITORY, readPuppet, releaseLines, runLines } from './puppet.js'
 import { pool } from './scan.js'
-import type { Host } from './system.js'
+import type { Host, System } from './system.js'
 
 export interface InventoryOptions {
   scan?: Scan
@@ -202,6 +202,14 @@ async function readDependency(job: Job, host: Host, registries: Registries, scan
   return { dependency }
 }
 
+async function readLinux(host: Host, system: System, environment: Environment, provisioning: Provisioning | undefined, extra: ExtraTools, registries: Registries): Promise<ToolResult> {
+  // reads the folder of the module too, because its data can move it out of the usual folders
+  const direct = provisioning?.bin && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct
+  const found = await linuxTools(host, system, { ...environment, direct }, extra, registries)
+  await markRemovals(host, found.tools)
+  return found
+}
+
 async function readTools(config: Config | undefined, host: Host, options: InventoryOptions, registries: Registries, result: Inventory): Promise<void> {
   const extra: ExtraTools = Object.fromEntries((config?.inventory?.tools ?? []).map((tool) => [tool.name, { github: tool.github }]))
   for (const system of host.systems) {
@@ -210,10 +218,7 @@ async function readTools(config: Config | undefined, host: Host, options: Invent
     // reads the data of provisioning from the store, so that a configuration without one finds no engine
     const provisioning = config?.store ? await readPuppet(host, system, config.store, config.provisioning?.[system.kind]?.profiles, newest).catch(() => undefined) : undefined
     const environment = options.environment ?? environmentOf(host.home, process.env)
-    // reads the folder of the module too, because its data can move it out of the usual folders
-    const direct = provisioning?.bin && system.kind === 'linux' && !environment.direct.includes(provisioning.bin) ? [...environment.direct, provisioning.bin] : environment.direct
-    const found = system.kind === 'linux' ? await linuxTools(host, system, { ...environment, direct }, extra, registries) : await windowsTools(host, system)
-    if (system.kind === 'linux') await markRemovals(host, found.tools)
+    const found = system.kind === 'linux' ? await readLinux(host, system, environment, provisioning, extra, registries) : await windowsTools(host, system)
     if (provisioning) {
       if (system.kind === 'windows') found.tools.push(...(await windowsManaged(host, system, provisioning, extra, registries)))
       markManaged(found.tools, provisioning)
@@ -326,8 +331,9 @@ function copyLines(value: Inventory): string[] {
   for (const { system, name, tools } of copies) {
     lines.push(`  ${name} on ${system}`)
     for (const tool of tools) {
+      const copy = [tool.version ?? 'unknown version', tool.path, ...(tool.shadowed ? [] : ['runs'])].join(', ')
       const removal = tool.remove ?? tool.kept
-      lines.push(`    ${tool.version ?? 'unknown version'}, ${tool.path}${tool.shadowed ? '' : ', runs'}${removal ? `: ${removal}` : ''}`)
+      lines.push(removal ? `    ${copy}: ${removal}` : `    ${copy}`)
     }
   }
   return lines
