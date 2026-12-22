@@ -171,6 +171,8 @@ export interface PuppetInstall {
   modules: Home[]
   report: Home
   userHome?: string
+  // holds the JSON of the facts of the module, so that a snapshot does not ask Puppet for them again
+  facts?: string
 }
 
 const runPuppet = (host: Host, system: System, command: string, args: string[]) =>
@@ -230,15 +232,17 @@ export async function puppetInstall(host: Host, system: System): Promise<PuppetI
   if (!found) return undefined
   const print = async (setting: string) => lastLine(await runPuppet(host, system, found.path, ['config', 'print', setting]))
   // asks one setting at a time, because Puppet gives an empty module path when it prints several settings without an environment
-  const [modulepath, report, facts] = await Promise.all([print('modulepath'), print('lastrunreport'), runPuppet(host, system, found.path, ['facts', 'show', 'user_home', '--render-as', 'json'])])
+  const [modulepath, report, facts] = await Promise.all([print('modulepath'), print('lastrunreport'), runPuppet(host, system, found.path, ['facts', 'show', ...FACTS, '--render-as', 'json'])])
   if (!modulepath || !report) return undefined
   const folders = modulepath.split(system.kind === 'windows' ? ';' : ':').filter(Boolean)
-  const userHome = facts.code === 0 ? (JSON.parse(keptFacts(facts.stdout) ?? '{}') as { user_home?: unknown }).user_home : undefined
+  const kept = facts.code === 0 ? keptFacts(facts.stdout) : undefined
+  const userHome = (JSON.parse(kept ?? '{}') as { user_home?: unknown }).user_home
   return {
     ...found,
     modules: await Promise.all(folders.map((folder) => bothPaths(host, system, folder))),
     report: await bothPaths(host, system, report),
     ...(typeof userHome === 'string' ? { userHome } : {}),
+    ...(kept ? { facts: kept } : {}),
   }
 }
 
@@ -365,9 +369,7 @@ export async function puppetSnapshot(host: Host, system: System): Promise<{ run?
   if (!install || !(await installedModule(install).catch(() => undefined))) return {}
   const report = await readText(install.report.read)
   const run = report === undefined ? undefined : parseReport(report)
-  const facts = await runPuppet(host, system, install.path, ['facts', 'show', ...FACTS, '--render-as', 'json'])
-  const kept = facts.code === 0 ? keptFacts(facts.stdout) : undefined
-  return { ...(run ? { run: JSON.stringify(run, null, 2) } : {}), ...(kept ? { facts: kept } : {}) }
+  return { ...(run ? { run: JSON.stringify(run, null, 2) } : {}), ...(install.facts ? { facts: install.facts } : {}) }
 }
 
 export function managedPath(provisioning: Provisioning, name: string): string | undefined {

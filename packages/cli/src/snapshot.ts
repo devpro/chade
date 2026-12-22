@@ -40,10 +40,10 @@ export async function snapshot(config: Config, host: Host, log: Logger, options:
   const repository = await requireRepository(host.run, store)
   const systems = configuredSystems(config, host)
   if (systems.length === 0) throw new Error(`the configuration has no section for ${host.systems.map((system) => system.kind).join(' or ')}`)
-  const entries = new Map<System, Entry[]>()
-  for (const system of systems) {
-    entries.set(system, await collectSystem(system, config[system.kind] as SystemConfig, config, host, log))
-  }
+  // collects the systems at the same time, because most of a snapshot is the wait for commands that do not depend on each other
+  const entries = new Map(
+    await Promise.all(systems.map(async (system): Promise<[System, Entry[]]> => [system, await collectSystem(system, config[system.kind] as SystemConfig, config, host, log)])),
+  )
   if (options.dryRun) return { entries }
 
   for (const [system, systemEntries] of entries) {
@@ -74,26 +74,42 @@ async function clearSystem(folder: string): Promise<void> {
 }
 
 async function scanSecrets(repository: string, store: string, host: Host, log: Logger): Promise<void> {
-  const result = await host.run('gitleaks', ['git', '--staged', '--no-banner', '--redact', repository])
+  const result = await host.run('gitleaks', ['git', '--staged', '--no-banner', '--redact', '--report-format', 'json', '--report-path', '-', repository])
   if (result.code === NOT_FOUND) {
     log.warn('gitleaks is not installed, the snapshot is committed without a secret scan')
     return
   }
   if (result.code === 0) return
   await git(host.run, store, ['reset', '--quiet', '--', host.machine])
+  const found = findings(result.stdout)
+  if (found.length === 0) throw new Error(`the secret scan of gitleaks failed, nothing was committed.\n${(result.stdout + result.stderr).trim()}`)
   throw new Error(
     [
-      'gitleaks found a secret in the snapshot, nothing was committed.',
-      'A redact key in the configuration masks it, or the file comes out of the configuration.',
-      (result.stdout + result.stderr).trim(),
+      'gitleaks found a secret in the snapshot, nothing was committed:',
+      ...found.map((line) => `  ${line}`),
+      'A redact key in the configuration masks it, or the file or the inventory comes out of the configuration.',
     ].join('\n'),
   )
 }
 
+// gives the place and the rule of each finding, and nothing when gitleaks fails before its report, because it exits with 1 in both cases
+function findings(report: string): string[] {
+  try {
+    const found = JSON.parse(report) as { File: string; StartLine: number; RuleID: string }[]
+    return found.map(({ File, StartLine, RuleID }) => `${File}:${StartLine}, ${RuleID}`)
+  } catch {
+    return []
+  }
+}
+
 async function collectSystem(system: System, systemConfig: SystemConfig, config: Config, host: Host, log: Logger): Promise<Entry[]> {
   const warn = (message: string) => log.warn(`${system.id}: ${message}`)
-  const files = await collectFiles(system, systemConfig, config, host, log, warn)
-  return [...files, ...(await collectInventories(system, systemConfig, config, host, log, warn)), ...(await collectPuppet(system, host, warn))]
+  const parts = await Promise.all([
+    collectFiles(system, systemConfig, config, host, log, warn),
+    collectInventories(system, systemConfig, config, host, log, warn),
+    collectPuppet(system, host, warn),
+  ])
+  return parts.flat()
 }
 
 // saves the state of Puppet next to the inventories, because a snapshot is the state of the system
@@ -136,17 +152,17 @@ async function collectInventories(system: System, systemConfig: SystemConfig, co
   )
   if (systemConfig.repos.length > 0) inventories.push(gitReposInventory(system.kind))
   const context: Context = { run: host.run, home: host.home, windows: host.windows, repos: systemConfig.repos, warn }
-  const entries: Entry[] = []
-  for (const inventory of inventories) {
+  const collect = async (inventory: Inventory): Promise<Entry[]> => {
     try {
       const content = redact((await inventory.collect(context)).replaceAll('\r', ''), config.redact).text
-      entries.push({ path: `inventories/${inventory.file}`, content })
+      return [{ path: `inventories/${inventory.file}`, content }]
     } catch (error) {
       if (error instanceof Unavailable) log.info(`${system.id}: ${inventory.name} skipped, ${error.message}`)
       else warn(`${inventory.name}: ${describe(error)}`)
+      return []
     }
   }
-  return entries
+  return (await Promise.all(inventories.map(collect))).flat()
 }
 
 interface FoundFile {

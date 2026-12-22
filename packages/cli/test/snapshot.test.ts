@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 import type { Config } from '../src/config.js'
 import { diffArgs } from '../src/diff.js'
@@ -42,6 +42,8 @@ const fakeRun: Run = async (command, args, options) => {
     const variables: Record<string, string> = { '%USERPROFILE%': 'C:\\Users\\me', '%TEMP%': 'C:\\Temp' }
     return { code: 0, stdout: `${variables[args[3]] ?? args[3]}\r\n`, stderr: '' }
   }
+  // finds no other command of Windows, because a test on WSL reaches the Puppet of the real Windows otherwise
+  if (command === 'cmd.exe') return { code: NOT_FOUND, stdout: '', stderr: '' }
   if (command === 'winget.exe') {
     const output = join(drive, args[2].slice(3).replaceAll('\\', '/'))
     await mkdir(dirname(output), { recursive: true })
@@ -133,6 +135,46 @@ test('the data of provisioning stays through a snapshot, and the last run of Pup
   assert.deepEqual(warnings, [])
 })
 
+test('a snapshot asks Puppet for its facts only once, because each question takes seconds', { skip: linuxOnly }, async () => {
+  const module = join(root, 'puppet', 'modules', 'workstation')
+  await mkdir(join(module, 'data'), { recursive: true })
+  await writeFile(join(module, 'data', 'common.yaml'), 'workstation::versions: {}\n')
+  await writeFile(join(module, 'metadata.json'), '{"name":"devpro-workstation","version":"0.1.0"}')
+  const asked: string[][] = []
+  const counting: Run = (command, args, options) => {
+    if (args[0] === 'facts') asked.push(args)
+    return fakeRun(command, args, options)
+  }
+  const config: Config = { store, linux: { files: [], inventories: [], repos: [] }, redact: [] }
+  const result = await snapshot(config, { ...host(), run: counting }, log, { dryRun: true })
+  assert.deepEqual(asked, [['facts', 'show', 'user_home', 'workstation_sha256', '--render-as', 'json']])
+  const facts = [...result.entries.values()].flat().find((entry) => entry.path === 'inventories/puppet-facts.json')
+  assert.deepEqual(JSON.parse(facts?.content ?? '{}'), { user_home: join(root, 'home') })
+})
+
+test('a slow command of Windows does not delay Linux, and the entries keep the order of the configuration', { skip: linuxOnly }, async () => {
+  let startLinux: (started: boolean) => void = () => {}
+  const linuxStarted = new Promise<boolean>((resolve) => {
+    startLinux = resolve
+  })
+  let overlapped = false
+  const slowWindows: Run = async (command, args, options) => {
+    if (command === 'apt-mark') startLinux(true)
+    if (command === 'winget.exe') overlapped = await Promise.race([linuxStarted, new Promise<boolean>((resolve) => setTimeout(resolve, 2000, false))])
+    return fakeRun(command, args, options)
+  }
+  const config: Config = {
+    store,
+    linux: { files: ['~/.app/config.yml'], inventories: ['apt-manual', 'git-config'], repos: [] },
+    windows: { files: [], inventories: ['winget'], repos: [] },
+    redact: [],
+  }
+  const result = await snapshot(config, { ...host(true), run: slowWindows, windows: new Windows(slowWindows) }, log, { dryRun: true })
+  assert.ok(overlapped, 'Linux starts only after Windows')
+  assert.deepEqual([...result.entries.keys()].map((system) => system.id), ['windows', 'wsl-test'])
+  assert.deepEqual([...result.entries.values()][1].map((entry) => basename(entry.path)), ['config.yml', 'apt-manual.txt', 'git-config.txt'])
+})
+
 test('a missing file is a warning, and the rest of the snapshot is still taken', { skip: linuxOnly }, async () => {
   const config: Config = { store, linux: { files: ['/no/such/file', '~/.app'], inventories: [], repos: [] }, redact: [] }
   const result = await snapshot(config, host(), log, { secretScan: false })
@@ -200,7 +242,13 @@ test('a secret no redact key masks stops the commit', { skip: !gitleaks && 'gitl
   const key = ['AKIA', 'Z3MZKLQRE6OJBN7X'].join('')
   await writeFile(join(root, 'home', '.app', 'aws'), `[default]\naws_access_key_id = ${key}\n`)
   const config: Config = { store, linux: { files: ['~/.app/aws'], inventories: [], repos: [] }, redact: [] }
-  await assert.rejects(snapshot(config, host(), log), /gitleaks found a secret in the snapshot, nothing was committed/)
+  await assert.rejects(snapshot(config, host(), log), (error: Error) => {
+    assert.match(error.message, /gitleaks found a secret in the snapshot, nothing was committed/)
+    // names the file, the line and the rule, and never the secret
+    assert.match(error.message, /^ {2}TEST-PC\/linux\/files\/.*\.app\/aws:2, aws-access-token$/m)
+    assert.ok(!error.message.includes(key))
+    return true
+  })
   assert.equal((await run('git', ['-C', store, 'rev-list', '--count', 'HEAD'])).code, 128)
   assert.equal((await run('git', ['-C', store, 'diff', '--cached', '--name-only'])).stdout, '')
 })
