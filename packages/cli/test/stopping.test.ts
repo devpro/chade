@@ -15,12 +15,15 @@ const { run } = await import(${source('exec.ts')})
 const { exitOnSignals, inTemporaryFolder } = await import(${source('stopping.ts')})
 exitOnSignals()
 await inTemporaryFolder(process.env.PARENT + '/work-', async (folder) => {
-  const command = "const { writeFileSync } = require('node:fs'); writeFileSync(process.argv[1] + '/image.tar', 'x'); console.error(process.pid); setInterval(() => {}, 1000)"
+  const command = "const { writeFileSync } = require('node:fs'); writeFileSync(process.argv[1] + '/image.tar', String(process.pid)); setInterval(() => {}, 1000)"
   const running = run(process.execPath, ['-e', command, folder], { background: true })
-  const { existsSync } = await import('node:fs')
-  while (!existsSync(folder + '/image.tar')) await new Promise((resolve) => setTimeout(resolve, 20))
-  const { execFileSync } = await import('node:child_process')
-  console.log(JSON.stringify({ folder, pids: execFileSync('pgrep', ['-P', String(process.pid)]).toString().trim().split('\\n').map(Number) }))
+  const { readFile } = await import('node:fs/promises')
+  let pid = ''
+  while (pid === '') {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    pid = await readFile(folder + '/image.tar', 'utf8').catch(() => '')
+  }
+  console.log(JSON.stringify({ folder, pid: Number(pid) }))
   await running
 })
 `
@@ -39,15 +42,15 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
     const parent = await mkdtemp(join(tmpdir(), 'stopping-'))
     const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', WORK], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, PARENT: parent }, stdio: ['ignore', 'pipe', 'inherit'] })
     const line = await new Promise<string>((resolve) => child.stdout.once('data', (chunk: Buffer) => resolve(chunk.toString())))
-    const { folder, pids } = JSON.parse(line) as { folder: string; pids: number[] }
-    assert.ok(existsSync(join(folder, 'image.tar')))
+    const { folder, pid } = JSON.parse(line) as { folder: string; pid: number }
+    assert.ok(alive(pid))
     const ended = new Promise((resolve) => child.once('exit', resolve))
     // signals chade alone, because a service manager does not reach the commands it started
     child.kill(signal)
     assert.equal(await ended, code)
     assert.equal(existsSync(folder), false)
     // waits a little, because the command ends just after chade
-    for (let tries = 0; tries < 50 && pids.some(alive); tries++) await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.deepEqual(pids.filter(alive), [])
+    for (let tries = 0; tries < 50 && alive(pid); tries++) await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(alive(pid), false)
   })
 }
