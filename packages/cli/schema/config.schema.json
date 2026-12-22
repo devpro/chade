@@ -40,7 +40,7 @@
         "skip": {
           "description": "Parts that the scan leaves out.",
           "type": ["array", "null"],
-          "items": { "enum": ["packages", "images"] }
+          "items": { "enum": ["packages", "images", "updates"] }
         }
       }
     },
