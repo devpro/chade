@@ -10,6 +10,7 @@
 │   ├── backlog.md            what is left to do
 │   ├── cleanup.md            report, disk measure, and the clean-up steps the report links to
 │   ├── commands.md           commands and their options
+│   ├── compliance.md         chade compliance, rules of the systems and the repositories
 │   ├── configuration.md      configuration, chade config, store, inventories and secrets
 │   ├── installation.md       install from npmjs.org or GitHub Packages
 │   ├── inventory.md          chade inventory, tools and dependencies

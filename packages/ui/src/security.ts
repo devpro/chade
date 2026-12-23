@@ -496,7 +496,7 @@ export const securityPage = {
       tab = wanted.kind
       filter = params.get('find') ?? ''
       element<HTMLInputElement>('security-filter').value = filter
-      system = undefined
+      system = params.get('system') ?? undefined
       unusedOnly = false
       levels = new Set(LEVELS)
     }

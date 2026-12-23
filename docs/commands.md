@@ -17,6 +17,7 @@ Command                 | Effect
 `chade scan`            | Reads the packages, the container images and the updates of the systems for vulnerabilities, malicious packages and what nothing uses, without changing anything, see [packages and images](scan.md)
 `chade alerts`          | Checks what needs an action now: Node.js, system updates, vulnerabilities used in attacks and packages with an alert, exits with 1 on any finding, without changing anything, see [alerts](web-interface.md#alerts)
 `chade inventory`       | Lists the tools and the dependencies of the repositories with their newest versions, without changing anything, see [inventory](inventory.md)
+`chade compliance`      | Compares the systems and the repositories with a set of rules, and gives a score for the machine and each repository, without changing anything, see [compliance](compliance.md)
 `chade fetch [path...]` | Fetches the git repositories, all of them or those of the paths, and stops at `Ctrl+C`, see [web interface](web-interface.md#fetch-the-repositories-listed)
 `chade setup`           | Prints the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them, see [provisioning](provisioning.md)
 `chade provision`       | Writes newer Puppet tool versions, profiles and any missing `hiera.yaml` into the store from the last inventory without running Puppet, and prints any module update line, see [provisioning](provisioning.md)
@@ -54,6 +55,7 @@ Command            | Option                  | Effect
 `chade scan`       | `--updates`             | Reads the security updates the systems have not installed only
 `chade scan`       | `--offline`             | Downloads no vulnerability database, and reads those on the machine
 `chade inventory`  | `--json`                | Prints the inventory as JSON
+`chade compliance` | `--json`                | Prints the result as JSON
 `chade setup`      | `--system <id>`         | Prints only the line of this system, so that a script can run it
 `chade provision`  | `--system <id>`         | Writes the data of this system only
 `chade fetch`      | `--system <id>`         | Fetches the repositories of this system only

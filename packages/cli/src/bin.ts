@@ -5,11 +5,12 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
-import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, withWatch, type Alert, type DataChange, type Inventory } from '@chade/daemon'
+import { checkDataChange, createActions, createApi, fetchReport, fetchRepositories, selectRepositories, startServer, withWatch, type Alert, type Compliance, type DataChange, type Inventory } from '@chade/daemon'
 import { Command } from 'commander'
 import { activityFile, logged, readActivity, type Progress } from './activity.js'
 import { DEFAULT_PORT, removeState, runningDaemon, signInUrl, startDaemon, stopDaemon, writeState, type DaemonState } from './daemon.js'
 import { configPath, DEFAULT_SCAN, initialConfig, parseConfig, requireStore, type Config } from './config.js'
+import { compliance, renderCompliance } from './compliance.js'
 import { HOURLY_MS, single, startDaily } from './daily.js'
 import { diff } from './diff.js'
 import { diskFile, measureDisk, measureFolder, readDisk, renderDisk, type Disk } from './disk.js'
@@ -532,6 +533,22 @@ program
     log.info(options.json ? JSON.stringify(result, null, 2) : renderInventory(result))
   })
 
+// takes the last scan and inventory as they are, because a new one takes minutes
+async function checkCompliance(config: Config | undefined, host: Host): Promise<Compliance> {
+  return compliance(config, host, { scan: await readWholeScan(), inventory: await readInventory(inventoryFile(configFile())), disk: await readDisk(diskFile(configFile())) })
+}
+
+program
+  .command('compliance')
+  .description('Compare the systems and the repositories with a set of rules, on pipelines, container images, packages and security settings, with a score for the machine and each repository, without changing anything')
+  .option('--json', 'print the result as JSON')
+  .action(async (options: { json?: boolean }) => {
+    const config = existsSync(configFile()) ? await loadConfig() : undefined
+    const host = await detectHost({ machine: config?.machine })
+    const result = await checkCompliance(config, host)
+    log.info(options.json ? JSON.stringify(result, null, 2) : renderCompliance(result))
+  })
+
 program
   .command('setup')
   .description('Print the lines that install or update the Puppet module devpro-workstation, from its latest release, without running them')
@@ -644,6 +661,7 @@ function routes(host: Host, runs: ReturnType<typeof work>): { api: ReturnType<ty
       read: async () => readInventory(inventoryFile(configFile())),
       run: runs.inventory,
     },
+    compliance: async () => checkCompliance(await loadConfig(), host),
     logs: async () => readActivity(activityFile(configFile())),
     istarci: async () => istarciServer(homedir()),
     provision: async (change: DataChange) => provision(await loadConfig(), host, change),

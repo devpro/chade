@@ -118,6 +118,7 @@ Key                | Content
 `cleanup`          | Read and ignored, from the configuration of an earlier `chade init`, and removed with `chade config unset cleanup`
 `scan`             | `unusedDays` and `skip` of `chade scan`, as [packages and images](scan.md) says
 `inventory`        | `skip` and `tools` of `chade inventory`, as [inventory](inventory.md) says
+`compliance`       | `images`, `baseImages` and `skip` of `chade compliance`, as [compliance](compliance.md#images) says
 `daily`            | `false` stops the hourly check of the alerts, and the daily scan, inventory and report of the [web interface](web-interface.md#daily-runs) server, which run by default
 `provisioning`     | `linux` and `windows`, each with the `profiles` that the Updates page writes into the data of [Puppet](provisioning.md), optional
 `incidents`        | Periods during which the releases of a publisher are not safe, see [incidents](#incidents), optional

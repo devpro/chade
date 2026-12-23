@@ -90,3 +90,10 @@ test('an incident has publishers and days that exist, and a mistake names it', (
   assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-12-04, reference: "javascript:alert(1)" }'), /http or https address/)
   assert.throws(() => read('{ id: A-1, publishers: [a], from: 2026-12-04 }\n  - { id: A-1, publishers: [a], from: 2026-12-04 }'), /A-1 is there twice/)
 })
+
+test('compliance takes names of images without a tag, and folders', () => {
+  const config = parseConfig('compliance:\n  images: [ghcr.io/owner/*, "localhost:5000/app"]\n  skip: [~/repos/old]\n', home)
+  assert.deepEqual(config.compliance, { images: ['ghcr.io/owner/*', 'localhost:5000/app'], baseImages: [], skip: ['~/repos/old'] })
+  assert.throws(() => parseConfig('compliance:\n  baseImages: ["node:24"]\n', home), /node:24 is not the name of an image without its tag/)
+  assert.throws(() => parseConfig('compliance:\n  rules: []\n', home), /unknown key rules/)
+})

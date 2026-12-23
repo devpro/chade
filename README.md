@@ -10,6 +10,7 @@ Command line tool and local web interface to get insights on one machine and man
 - Lists every git repository of the machine with its current state and provides common git actions.
 - Measures what takes disk and memory and how to clean it.
 - Shows the technologies of the repositories, and which tools, packages and images have a newer version.
+- Compares the systems and the repositories with a set of rules, such as shared workflows, recommended images and images that do not run as root.
 - Finds the vulnerable and malicious packages and the container images on the disk, the security updates the systems have not installed, and what nothing uses.
 
 > [!IMPORTANT]
@@ -63,6 +64,7 @@ chade config set store ~/notes/machines
 - [Configuration](docs/configuration.md)
 - [Contributor guide](CONTRIBUTING.md)
 - [Commands](docs/commands.md)
+- [Compliance](docs/compliance.md)
 - [Inventory](docs/inventory.md)
 - [Provisioning](docs/provisioning.md)
 - [Organization](docs/organization.md)

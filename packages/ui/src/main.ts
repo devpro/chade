@@ -1,5 +1,6 @@
 import { showAlerts } from './alerts.js'
 import { ApiError, route } from './api.js'
+import { compliancePage } from './compliance.js'
 import { element } from './dom.js'
 import { diskPage } from './disk.js'
 import { ago } from './format.js'
@@ -37,11 +38,12 @@ interface View {
   title: (params: URLSearchParams) => string
 }
 
-const views: View[] = [list, repository, store, reportPage, diskPage, securityPage, updatesPage, inventoryPage, logsPage, docs]
+const views: View[] = [list, repository, compliancePage, store, reportPage, diskPage, securityPage, updatesPage, inventoryPage, logsPage, docs]
 // maps each view to its top-nav link, grouping single repository pages under Repositories
 const links = new Map<View, string>([
   [list, 'repositories'],
   [repository, 'repositories'],
+  [compliancePage, 'compliance'],
   [store, 'store'],
   [reportPage, 'report'],
   [diskPage, 'disk'],
@@ -55,6 +57,7 @@ const links = new Map<View, string>([
 // resolves the active view from the URL fragment, defaulting to the repository list
 function current(): View {
   const page = route().get('page')
+  if (page === 'compliance') return compliancePage
   if (page === 'store') return store
   if (page === 'report') return reportPage
   if (page === 'disk') return diskPage

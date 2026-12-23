@@ -70,7 +70,7 @@ interface Job {
 }
 
 // reads regular files only so symlinks inside a repository cannot escape to external files
-function reader(folder: string): ReadText {
+export function reader(folder: string): ReadText {
   return async (file) => {
     const path = join(folder, file)
     const info = await lstat(path).catch(() => undefined)

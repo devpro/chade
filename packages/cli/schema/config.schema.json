@@ -69,6 +69,28 @@
         }
       }
     },
+    "compliance": {
+      "description": "Settings of chade compliance.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "images": {
+          "description": "Images recommended on top of the official ones, by name without a tag, where * stands for any text.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/imagePattern" }
+        },
+        "baseImages": {
+          "description": "The only images that a Dockerfile starts from, the official and recommended ones when empty.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/imagePattern" }
+        },
+        "skip": {
+          "description": "Repositories, or folders in or above them, that the rules leave out.",
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        }
+      }
+    },
     "daily": {
       "description": "false stops the hourly check of the alerts, and the daily scan, inventory and report of the server of the web interface.",
       "type": "boolean"
@@ -115,6 +137,10 @@
     }
   },
   "$defs": {
+    "imagePattern": {
+      "type": "string",
+      "pattern": "^[\\w.*-]+(:\\d+(?=/))?(/[\\w.*-]+)*$"
+    },
     "custom": {
       "type": "object",
       "additionalProperties": false,

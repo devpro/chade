@@ -8,7 +8,7 @@ The interface opens in the browser, the one of Windows on WSL, and the command r
 Its server runs in the background, on `http://127.0.0.1:7843`: the first `chade ui` starts it, and the next ones find it running.
 `--no-open` prints the address without opening it, and `--port <number>` starts the server on another port.
 
-The top of every page names the machine and links to the nine pages: Repositories, Store, Report, Disk, Security, Updates, Inventory, Logs and Docs.
+The top of every page names the machine and links to the ten pages: Repositories, Compliance, Store, Report, Disk, Security, Updates, Inventory, Logs and Docs.
 
 ## Alerts
 
@@ -202,6 +202,23 @@ When IstarCI does not run, does not answer within a second, or does not watch th
 A repository is the same whether named from WSL or from Windows: `/mnt/c/Users/<user>/projects/<name>` matches `C:\Users\<user>\projects\<name>`.
 IstarCI runs on Linux and WSL alone, so chade on Windows without WSL shows none of it.
 
+## Compliance
+
+Compliance shows what `chade compliance` compares: the systems and the repositories of the machine with the [rules](compliance.md).
+
+The [scores](compliance.md#score) at the top are those of the whole workstation, of each system, and of all the repositories together.
+They stay the same whatever is chosen under them.
+
+View         | Content
+-------------|-----------------------------------------------------------------------------------------
+Rules        | Each rule, the least followed first, with the systems or the repositories that follow it
+Repositories | Each repository, the lowest score first, with the rules it does not follow
+
+Opened, a row lists what is to fix, then what is unknown, each with its files and what is wrong in them, then what is compliant.
+A name opens the repository, or the page that gives the detail, such as Security.
+**All systems** or one system limits both views, and the address keeps the choice.
+The page compares when it first opens and at Refresh, from the last scan and the last inventory.
+
 ## Store
 
 Store shows what the last snapshot of a machine holds, a tile for each kind of thing, and a view of each in place of the tiles.
@@ -349,7 +366,8 @@ The steps of each run show on [Logs](#logs), and its start and its end go to `da
 
 ## Docs
 
-Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md)
+Docs shows the [user guide](../README.md), the [installation](installation.md), this page, the [configuration](configuration.md), the [system clean-up](cleanup.md), the [inventory](inventory.md),
+the [compliance](compliance.md)
 and the [contributor guide](../CONTRIBUTING.md).
 The pages are bundled with the interface, so they match the version installed and read without a network.
 Each block of code has a button that copies it.

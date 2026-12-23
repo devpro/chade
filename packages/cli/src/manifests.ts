@@ -270,8 +270,13 @@ async function terraformDependencies(files: string[], read: ReadText): Promise<D
   return found
 }
 
+// leaves out the files of others and the data of tests, which say nothing about the repository itself
+export function ownFiles(tracked: string[]): string[] {
+  return tracked.filter((file) => !file.split('/').some((part) => IGNORED.has(part)))
+}
+
 export async function dependenciesOf(tracked: string[], read: ReadText): Promise<Declared[]> {
-  const files = tracked.filter((file) => !file.split('/').some((part) => IGNORED.has(part)))
+  const files = ownFiles(tracked)
   const found = [...(await npmDependencies(files, new Set(tracked), read)), ...(await nugetDependencies(files, read)), ...(await imageDependencies(files, read)), ...(await terraformDependencies(files, read))]
   // deduplicates dependencies listed in multiple sections of the same manifest
   const unique = new Map(found.map((one) => [`${one.kind}\n${one.file}\n${one.name}\n${one.current}`, one]))

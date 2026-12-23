@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, type TestInfo } from '@playwright/test
 import type { Alert } from '@chade/daemon/alerts'
 import { shot } from '../shot.js'
 
-export type PageName = 'Repositories' | 'Store' | 'Report' | 'Disk' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
+export type PageName = 'Repositories' | 'Compliance' | 'Store' | 'Report' | 'Disk' | 'Security' | 'Updates' | 'Inventory' | 'Logs' | 'Docs'
 
 // wraps shared navigation and helpers over a protected Playwright Page so specs access the DOM only through page objects
 export class AppPage {

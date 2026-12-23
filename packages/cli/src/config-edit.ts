@@ -29,6 +29,9 @@ export const CONFIG_KEYS = [
   'scan.skip',
   'inventory.skip',
   'inventory.tools',
+  'compliance.images',
+  'compliance.baseImages',
+  'compliance.skip',
   'provisioning.linux.profiles',
   'provisioning.windows.profiles',
   'incidents',
@@ -37,14 +40,15 @@ export const CONFIG_KEYS = [
 ]
 
 // lists whole top-level sections that chade config unset can remove
-const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'provisioning', 'cleanup', 'organization'])
+const SECTIONS = new Set(['linux', 'windows', 'scan', 'inventory', 'compliance', 'provisioning', 'cleanup', 'organization'])
 
 function listKey(key: string): ListKey | undefined {
   const system = /^(linux|windows)\.(files|inventories|repos)$/.exec(key)
   if (system) return system[2] === 'inventories' ? { values: 'names', entry: 'command', block: false } : { values: 'paths', block: true }
   if (/^provisioning\.(linux|windows)\.profiles$/.test(key) || key === 'scan.skip') return { values: 'names', block: false }
+  if (key === 'compliance.images' || key === 'compliance.baseImages') return { values: 'patterns', block: true }
   if (key === 'redact') return { values: 'patterns', block: true }
-  if (key === 'inventory.skip') return { values: 'paths', block: true }
+  if (key === 'inventory.skip' || key === 'compliance.skip') return { values: 'paths', block: true }
   if (key === 'inventory.tools') return { values: 'names', entry: 'github', block: true }
   if (key === 'incidents') return { values: 'names', entry: 'incident', block: true }
   return undefined

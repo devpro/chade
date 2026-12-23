@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { pathKey, readChecks, readRepositories, type IstarciServer, type RepositoryCheck } from './istarci.js'
 import { findRepositories, findRepository, listRepositories, repositoryPath, type Root, type Run } from './repositories.js'
 import { updateCounts, type Inventory } from './inventory.js'
+import type { Compliance } from './compliance.js'
 import type { LogLine } from './log.js'
 import type { Disk } from './disk.js'
 import type { Report } from './report.js'
@@ -34,6 +35,8 @@ export interface ApiOptions {
   alerts?: { read: () => Promise<Alert[]>; run: () => Promise<Alert[]> }
   // reads the last saved inventory or queries registries for a new one
   inventory?: { read: () => Promise<Inventory | undefined>; run: () => Promise<Inventory> }
+  // compares the machine with the rules, absent when unsupported
+  compliance?: () => Promise<Compliance>
   // reads recent lines from the job activity log
   logs?: () => Promise<LogLine[]>
   // resolves the local IstarCI server on each call, returning undefined when not set up
@@ -165,6 +168,7 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
   // shares an in-flight report measurement so concurrent requests do not measure the machine twice
   let measuring: Promise<Report> | undefined
   let sizing: Promise<Disk> | undefined
+  let checking: Promise<Compliance> | undefined
   return {
     ping: () => Promise.resolve({ version: options.version, machine: options.machine }),
     state: async () => ({
@@ -234,6 +238,15 @@ export function createApi(options: ApiOptions): ServerOptions['api'] {
     inventory: async () => {
       const inventory = await options.inventory?.read()
       return { version: options.version, machine: options.machine, ...(inventory ? { inventory } : {}) }
+    },
+    // compares again at each read, because it asks no network and takes seconds, so nothing is saved that could be old
+    compliance: async () => {
+      if (!options.compliance) throw new RequestError(404, 'this server does not check the compliance')
+      checking ??= options.compliance().finally(() => {
+        checking = undefined
+      })
+      const compliance = await checking
+      return { version: options.version, scannedAt: compliance.date, ...compliance }
     },
     logs: async () => ({ version: options.version, machine: options.machine, scannedAt: new Date().toISOString(), lines: (await options.logs?.()) ?? [] }),
     // returns update counts alone, because the repository list polls them twice a minute

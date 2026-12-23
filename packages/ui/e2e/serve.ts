@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createActions, createApi, startServer, type DataChange, type Disk, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
+import { createActions, createApi, startServer, type Compliance, type DataChange, type Disk, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const stateFile = process.env.E2E_STATE
@@ -643,6 +643,26 @@ const listed: Inventory = {
     },
   ],
 }
+const at = (name: string) => ({ system: 'wsl-ubuntu', repository: { path: join(root, 'wsl-ubuntu', name), name } })
+// gives each state of a rule, one that applies to one repository only, and a system with another set of rules
+const compared: Compliance = {
+  machine: 'E2E-PC',
+  date: new Date().toISOString(),
+  checks: [
+    { rule: 'system-updates', system: 'windows', state: 'unknown', notes: [{ text: 'the last scan did not read the updates of the system' }] },
+    { rule: 'system-updates', system: 'wsl-ubuntu', state: 'fail', notes: [{ file: 'apt', text: '1 finding' }] },
+    { rule: 'tool-copies', system: 'wsl-ubuntu', state: 'pass', notes: [] },
+    { rule: 'firewall', system: 'windows', state: 'pass', notes: [] },
+    { rule: 'shared-pipelines', ...at('clean'), state: 'pass', notes: [{ file: '.github/workflows/ci.yml', text: 'the job test has steps of its own only' }] },
+    { rule: 'shared-pipelines', ...at('history'), state: 'fail', notes: [{ file: '.github/workflows/ci.yml', text: 'the job build has steps of its own only' }] },
+    { rule: 'shared-pipelines', ...at('ahead'), state: 'pass', notes: [] },
+    { rule: 'non-root-images', ...at('clean'), state: 'fail', notes: [{ file: 'Dockerfile', text: 'sets no user' }, { file: 'tools/Dockerfile', text: 'runs as root' }] },
+    { rule: 'non-root-images', ...at('history'), state: 'unknown', notes: [{ file: 'Dockerfile', text: 'the user ${RUNNER} depends on a variable without a default value' }] },
+    { rule: 'non-root-images', ...at('ahead'), state: 'pass', notes: [] },
+    { rule: 'repository-packages', ...at('clean'), state: 'fail', notes: [{ text: '1 malicious' }, { text: '1 critical' }] },
+  ],
+  problems: [{ system: 'wsl-ubuntu', subject: join(root, 'wsl-ubuntu', 'interrupted'), reason: 'git cannot list the files' }],
+}
 const options = {
   version: '0.0.0',
   machine: 'E2E-PC',
@@ -680,6 +700,7 @@ const options = {
       return { ...listed, date: new Date().toISOString() }
     },
   },
+  compliance: async () => compared,
   logs: async () => [
     { date: '2026-11-24T15:00:00.000Z', job: 'inventory', text: 'started' },
     { date: '2026-11-24T15:01:00.000Z', job: 'inventory', text: 'failed after 1 min 0 s: no registry answered' },

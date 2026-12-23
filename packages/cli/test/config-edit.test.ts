@@ -117,3 +117,10 @@ test('the organization is an address, then the file of its token, written from t
   assert.throws(() => setInConfig(start, 'organization.url', ['http://org.example'], context), /https/)
   assert.equal(parseConfig(unsetInConfig(both, 'organization', context).text, home).organization, undefined)
 })
+
+test('the settings of the compliance are added and removed', () => {
+  const images = addToConfig(start, 'compliance.images', ['ghcr.io/owner/*'], {}, context).text
+  const text = addToConfig(images, 'compliance.skip', ['/home/me/repos/app/samples'], {}, context).text
+  assert.deepEqual(parseConfig(text, home).compliance, { images: ['ghcr.io/owner/*'], baseImages: [], skip: ['~/repos/app/samples'] })
+  assert.equal(parseConfig(unsetInConfig(text, 'compliance', context).text, home).compliance, undefined)
+})

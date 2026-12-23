@@ -14,6 +14,7 @@
       <span id="machine"></span>
       <nav id="pages" aria-label="Pages">
         <a href="#" data-view="repositories" title="Press r on any page to open a repository">Repositories</a>
+        <a href="#compliance" data-view="compliance">Compliance</a>
         <a href="#store" data-view="store">Store</a>
         <a href="#report" data-view="report">Report</a>
         <a href="#disk" data-view="disk">Disk</a>
@@ -77,6 +78,18 @@
           <div id="resize" class="pane-resize" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" title="Drag to resize, double click to reset"></div>
           <div id="detail" class="pane-detail" aria-label="Changes"></div>
         </div>
+      </section>
+      <section id="compliance" class="page" hidden>
+        <div class="bar">
+          <h2>Compliance</h2>
+          <span class="hint">In a terminal: <code>chade compliance</code></span>
+        </div>
+        <div id="compliance-scores" class="scores" role="group" aria-label="Scores"></div>
+        <div class="bar">
+          <nav id="compliance-tabs" role="tablist" aria-label="Views"></nav>
+          <div id="compliance-systems"></div>
+        </div>
+        <div id="compliance-content"></div>
       </section>
       <section id="store" class="page" hidden>
         <div class="bar">

@@ -262,8 +262,6 @@ export function globMatches(pattern: string, name: string): boolean {
 }
 
 function accepts(exception: Exception, place: Place, finding: Finding): boolean {
-  const ids = new Set(finding.ids.flatMap(matchIds))
-  if (!matchIds(exception.id).some((id) => ids.has(id))) return false
   // needs the version of a malicious package, because its advisory often covers every later one as well
   if (finding.malicious && (exception.package === undefined || exception.version === undefined)) return false
   if (exception.package !== undefined && exception.package.toLowerCase() !== finding.package.toLowerCase()) return false
@@ -279,11 +277,14 @@ export function acceptFindings(places: Place[], organization: Organization | und
   const today = new Date(now).toISOString().slice(0, 10)
   const current = (organization?.exceptions.values ?? []).filter((one) => one.until >= today)
   if (current.length === 0) return places
+  // reads the identifiers of each exception and of each finding once, because a scan has tens of thousands of findings
+  const known = current.map((exception) => ({ exception, ids: matchIds(exception.id) }))
   return places.map((place) => {
     const findings: Finding[] = []
     const accepted: NonNullable<Place['accepted']> = []
     for (const finding of place.findings) {
-      const exception = current.find((one) => accepts(one, place, finding))
+      const own = new Set(finding.ids.flatMap(matchIds))
+      const exception = known.find(({ exception: one, ids }) => ids.some((id) => own.has(id)) && accepts(one, place, finding))?.exception
       if (exception) accepted.push({ ...finding, until: exception.until, reason: exception.reason })
       else findings.push(finding)
     }

@@ -111,6 +111,7 @@ main {
 
 #tabs,
 #report-tabs,
+#compliance-tabs,
 #disk-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -2329,6 +2330,95 @@ a.disk-name:hover {
   border: 1px dashed var(--muted);
   color: var(--muted);
   font-weight: 400;
+}
+
+/* styles the Compliance page: the scores of the machine, then one row for each rule or repository with its share */
+.scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.score {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.score-value {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.score .measure-bar span {
+  background: var(--good);
+}
+
+.rule-title {
+  font-weight: 600;
+}
+
+.rule-share {
+  display: grid;
+  gap: 4px;
+  width: 170px;
+  font-size: 13px;
+  text-align: right;
+}
+
+.rule-share .measure-bar span {
+  background: var(--good);
+}
+
+.rule-state.pass {
+  color: var(--good);
+}
+
+.rule-state.fail {
+  color: var(--warn);
+}
+
+.rule-state.unknown {
+  color: var(--muted);
+}
+
+.rule-body {
+  padding: 4px 14px 12px;
+}
+
+.rule-check {
+  display: grid;
+  grid-template-columns: minmax(140px, 240px) 1fr;
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.rule-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+  font: 12.5px/1.6 var(--mono);
+}
+
+.rule-notes .path {
+  margin-right: 8px;
+}
+
+.rule-passed {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rule-passed a {
+  color: var(--accent);
 }
 
 /* styles the unused-place removal block that clears every finding in it at once */

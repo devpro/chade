@@ -34,6 +34,15 @@ export interface InventoryConfig {
   tools: { name: string; github: string }[]
 }
 
+export interface ComplianceConfig {
+  // adds patterns of images to the official ones
+  images: string[]
+  // gives the only base images accepted, the images above when empty
+  baseImages: string[]
+  // lists repositories, or folders in or above them, left out of the rules
+  skip: string[]
+}
+
 // names the API that an organization shares its incidents, its exceptions and its settings with
 export interface OrganizationConfig {
   url: string
@@ -67,6 +76,7 @@ export interface Config {
   // holds only the settings given, as the defaults come after those of an organization
   scan?: Partial<ScanConfig>
   inventory?: InventoryConfig
+  compliance?: ComplianceConfig
   // enables daily background jobs in the web server unless explicitly set to false
   daily?: boolean
   provisioning?: ProvisioningConfig
@@ -78,7 +88,7 @@ export interface Config {
 export const SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/@devprofr/chade/schema/config.schema.json'
 
 // lists allowed top-level config keys matching the schema, keeping cleanup ignored so older configs load until unset
-export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'daily', 'provisioning', 'incidents', 'organization']
+export const TOP_KEYS = ['store', 'machine', 'linux', 'windows', 'redact', 'cleanup', 'scan', 'inventory', 'compliance', 'daily', 'provisioning', 'incidents', 'organization']
 
 export function configPath(env: NodeJS.ProcessEnv, home: string): string {
   return env.CHADE_CONFIG ?? join(home, '.chade', 'config.yml')
@@ -108,6 +118,7 @@ export function parseConfig(text: string, home: string): Config {
     redact,
     ...(raw.scan === undefined || raw.scan === null ? {} : { scan: parseScan(raw.scan) }),
     ...(raw.inventory === undefined || raw.inventory === null ? {} : { inventory: parseInventory(raw.inventory) }),
+    ...(raw.compliance === undefined || raw.compliance === null ? {} : { compliance: parseCompliance(raw.compliance) }),
     ...(raw.daily === undefined || raw.daily === null ? {} : { daily: parseDaily(raw.daily) }),
     ...(raw.provisioning === undefined || raw.provisioning === null ? {} : { provisioning: parseProvisioning(raw.provisioning) }),
     ...(raw.incidents === undefined || raw.incidents === null ? {} : { incidents: parseIncidents(raw.incidents) }),
@@ -209,6 +220,18 @@ export function parseInventory(raw: unknown): InventoryConfig {
     return { name: entry.name, github: entry.github }
   })
   return { skip: stringList(raw.skip, 'inventory.skip'), tools }
+}
+
+function parseCompliance(raw: unknown): ComplianceConfig {
+  if (!isObject(raw)) throw new Error('compliance is a mapping of images, baseImages and skip')
+  checkKeys(raw, ['images', 'baseImages', 'skip'], 'compliance')
+  const patterns = (key: 'images' | 'baseImages'): string[] => {
+    const found = stringList(raw[key], `compliance.${key}`)
+    // refuses a tag, because it would match no image, as the name alone is compared
+    for (const one of found) if (!/^[\w.*-]+(?::\d+(?=\/))?(?:\/[\w.*-]+)*$/.test(one)) throw new Error(`compliance.${key}: ${one} is not the name of an image without its tag, such as node or ghcr.io/owner/*`)
+    return found
+  }
+  return { images: patterns('images'), baseImages: patterns('baseImages'), skip: stringList(raw.skip, 'compliance.skip') }
 }
 
 export function parseScan(raw: unknown): Partial<ScanConfig> {

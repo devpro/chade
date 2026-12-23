@@ -1,5 +1,6 @@
 import cleanup from '../../../docs/cleanup.md'
 import commands from '../../../docs/commands.md'
+import compliance from '../../../docs/compliance.md'
 import configuration from '../../../docs/configuration.md'
 import installation from '../../../docs/installation.md'
 import inventory from '../../../docs/inventory.md'
@@ -29,6 +30,7 @@ const pages: Page[] = [
   { slug: 'commands', file: 'docs/commands.md', title: 'Commands', source: commands },
   { slug: 'configuration', file: 'docs/configuration.md', title: 'Configuration', source: configuration },
   { slug: 'web-interface', file: 'docs/web-interface.md', title: 'Web interface', source: webInterface },
+  { slug: 'compliance', file: 'docs/compliance.md', title: 'Compliance', source: compliance },
   { slug: 'cleanup', file: 'docs/cleanup.md', title: 'System clean-up', source: cleanup },
   { slug: 'scan', file: 'docs/scan.md', title: 'Packages and images', source: scan },
   { slug: 'inventory', file: 'docs/inventory.md', title: 'Inventory', source: inventory },

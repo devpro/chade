@@ -20,6 +20,7 @@ export {
   type Tag,
 } from './history.js'
 export { pathKey, readChecks, readRepositories, type Check, type CheckStatus, type IstarciServer, type RepositoryCheck } from './istarci.js'
+export { overviewOf, repositoriesOf, resultsOf, RULES, scoreOf, type CheckState, type Compliance, type Note, type Overview, type RepositoryResult, type Rule, type RuleCheck, type RuleId, type RuleResult, type RuleScope, type Score } from './compliance.js'
 export { diskNotes, type Disk, type DiskEntry, type DiskMeasure } from './disk.js'
 export type { Measure, Report, Section } from './report.js'
 export { acceptedOf, compareVersions, countsOf, packagesOf, repositoryCounts, SEVERITIES, severityRank, WINDOWS_UPDATE, type AcceptedFinding, type AcceptedGroup, type PackageFindings, type Counts, type FindingCount, type Finding, type Place, type PlaceKind, type Scan, type Severity, type Skipped, type ToolUse } from './scan.js'
