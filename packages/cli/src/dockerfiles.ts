@@ -67,7 +67,7 @@ export function dockerfileStages(text: string): Stage[] {
   const stages: Stage[] = []
   let values = global
   for (const line of instructions(text)) {
-    const [, word, rest] = /^(\w+)\s+(.*)$/.exec(line) ?? []
+    const [, word, rest] = /^(\w+)\s+(\S.*)$/.exec(line) ?? []
     const instruction = word?.toUpperCase()
     const stage = stages.at(-1)
     if (instruction === 'FROM') {

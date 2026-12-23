@@ -37,7 +37,8 @@ async function isOn(host: Host, key: string, name: string): Promise<boolean | un
 
 async function settingRule(host: Host, key: string, name: string): Promise<Outcome> {
   const on = await isOn(host, key, name)
-  return on === undefined ? unknown('Windows does not give this setting') : outcome(on ? [] : [{ text: 'is off' }])
+  if (on === undefined) return unknown('Windows does not give this setting')
+  return outcome(on ? [] : [{ text: 'is off' }])
 }
 
 async function firewall(host: Host): Promise<Outcome> {

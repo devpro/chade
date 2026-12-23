@@ -93,7 +93,7 @@ const LOCKS: Record<string, string[]> = {
 }
 
 function hasDependencies(name: string, text: string): boolean {
-  if (name === 'Gemfile') return /^\s*gem\s/m.test(text)
+  if (name === 'Gemfile') return text.split('\n').some((line) => /^gem\s/.test(line.trimStart()))
   try {
     const manifest = JSON.parse(text.replace(/^\uFEFF/, '')) as unknown
     return isObject(manifest) && ['dependencies', 'devDependencies', 'require', 'require-dev'].some((key) => isObject(manifest[key]) && Object.keys(manifest[key]).length > 0)
@@ -408,21 +408,31 @@ function overviewLines(value: Compliance): string[] {
   return lines
 }
 
+const noteLines = (notes: Note[], indent: string): string[] => notes.map((note) => indent + noteLine(note))
+
+function systemLines(value: Compliance, system: string): string[] {
+  return resultsOf(value, system, 'system').flatMap(({ rule, checks }) =>
+    checks.flatMap(({ state, notes }) => [`  ${rule.title}: ${MARKS[state]}`, ...noteLines(notes, '    ')]),
+  )
+}
+
+// names no state on those to fix, which are what the list is for
+function repositoryLines({ repository, state, notes }: RuleCheck): string[] {
+  const mark = state === 'fail' ? '' : `, ${MARKS[state]}`
+  return [`    ${repository?.name}${mark}`, ...noteLines(notes, '      ')]
+}
+
+function repositoryRuleLines(value: Compliance, system: string): string[] {
+  return resultsOf(value, system, 'repository').flatMap(({ rule, checks, passed, unknown }) => {
+    const unread = unknown > 0 ? `, ${unknown} unknown` : ''
+    const listed = checks.filter((check) => check.state !== 'pass' || check.notes.length > 0)
+    return [`  ${rule.title}: ${passed} of ${plural(checks.length, 'repository', 'repositories')}${unread}`, ...listed.flatMap(repositoryLines)]
+  })
+}
+
 export function renderCompliance(value: Compliance): string {
-  const lines = overviewLines(value)
-  for (const system of new Set(value.checks.map((check) => check.system))) {
-    lines.push('', system)
-    for (const { rule, checks } of resultsOf(value, system, 'system')) {
-      for (const { state, notes } of checks) lines.push(`  ${rule.title}: ${MARKS[state]}`, ...notes.map((note) => `    ${noteLine(note)}`))
-    }
-    for (const { rule, checks, passed, unknown } of resultsOf(value, system, 'repository')) {
-      const unread = unknown > 0 ? `, ${unknown} unknown` : ''
-      lines.push(`  ${rule.title}: ${passed} of ${plural(checks.length, 'repository', 'repositories')}${unread}`)
-      for (const { repository, state, notes } of checks.filter((check) => check.state !== 'pass' || check.notes.length > 0)) {
-        lines.push(`    ${repository?.name}${state === 'fail' ? '' : `, ${MARKS[state]}`}`, ...notes.map((note) => `      ${noteLine(note)}`))
-      }
-    }
-  }
+  const systems = [...new Set(value.checks.map((check) => check.system))]
+  const lines = [...overviewLines(value), ...systems.flatMap((system) => ['', system, ...systemLines(value, system), ...repositoryRuleLines(value, system)])]
   const repositories = repositoriesOf(value)
   if (repositories.length > 0) lines.push('', 'Repositories, the lowest score first', ...repositories.map((one) => `  ${one.name}, ${one.system}: ${scoreText(one.score)}`))
   if (value.problems.length > 0) lines.push('', 'Not read:', ...value.problems.map((problem) => `  ${problem.subject}: ${problem.reason}`))

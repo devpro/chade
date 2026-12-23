@@ -121,17 +121,21 @@ function subject(rule: Rule, check: RuleCheck, className = ''): HTMLElement {
   return check.repository || rule.page ? link(text, detailAddress(rule, check), className) : node('span', text, className)
 }
 
-function ruleRow({ rule, checks, passed }: RuleResult): HTMLElement {
+function ruleFacts({ rule, checks, passed }: RuleResult): HTMLElement {
+  const isSystem = rule.scope === 'system'
+  const [first] = checks
+  if (isSystem && checks.length === 1) return node('span', STATES[first.state], `rule-state ${first.state}`)
+  const subjects = isSystem ? 'systems' : 'repositories'
+  return share(`${passed} of ${checks.length} ${subjects}`, passed, checks.length)
+}
+
+function ruleRow(result: RuleResult): HTMLElement {
+  const { rule, checks } = result
   // keeps a compliant check with a note among those with something to read
   const plain = checks.filter((check) => check.state === 'pass' && check.notes.length === 0)
   const body = checks.filter((check) => !plain.includes(check)).map((check) => checkRow(rule, check))
   body.push(...listed('Compliant', plain.map((check) => subject(rule, check))))
-  const [first] = checks
-  const facts =
-    rule.scope === 'system' && checks.length === 1
-      ? node('span', STATES[first.state], `rule-state ${first.state}`)
-      : share(`${passed} of ${checks.length} ${rule.scope === 'system' ? 'systems' : 'repositories'}`, passed, checks.length)
-  return fold(rule.id, rule.title, rule.text, facts, body)
+  return fold(rule.id, rule.title, rule.text, ruleFacts(result), body)
 }
 
 const ruleOf = (check: RuleCheck): Rule | undefined => RULES.find((one) => one.id === check.rule)
@@ -142,8 +146,8 @@ function repositoryRow({ system: id, path, name, checks, score }: RepositoryResu
     const rule = ruleOf(check)
     return rule ? [row(rule.page ? link(rule.title, detailAddress(rule, check), 'name') : node('span', rule.title, 'name'), stateOf(check), check.notes)] : []
   })
-  body.push(...listed('Compliant', checks.filter((check) => check.state === 'pass').map((check) => node('span', ruleOf(check)?.title ?? ''))))
-  body.push(link('Open the repository', address({ system: id, path }), 'guide'))
+  const passed = checks.filter((check) => check.state === 'pass').map((check) => node('span', ruleOf(check)?.title ?? ''))
+  body.push(...listed('Compliant', passed), link('Open the repository', address({ system: id, path }), 'guide'))
   return fold(`${id}\n${path}`, name, whereOf(id).join(''), share(`${score.percent}%, ${score.passed} of ${score.total} rules`, score.passed, score.total), body)
 }
 

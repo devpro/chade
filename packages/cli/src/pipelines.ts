@@ -212,7 +212,7 @@ function readGitlab(content: string): Pipeline | undefined {
   // replaces the inputs of a component by their default values
   const inputs = found.length > 1 && isObject(found[0].spec) && isObject(found[0].spec.inputs) ? found[0].spec.inputs : {}
   const withInputs = (value: string): string =>
-    value.replace(/\$\[\[\s*inputs\.([\w-]+)[^\]]*\]\]/g, (whole, name: string) => {
+    value.replace(/\$\[\[\s*inputs\.([\w-]+)(?:[^\w\]-][^\]]*)?\]\]/g, (whole, name: string) => {
       const input = inputs[name]
       return isObject(input) && typeof input.default === 'string' ? input.default : whole
     })

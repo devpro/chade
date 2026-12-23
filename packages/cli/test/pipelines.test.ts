@@ -132,7 +132,7 @@ test('the files that a GitLab pipeline includes are read once, and the component
     'ci/a.yml': 'include: .gitlab-ci.yml\na:\n  script: [ls]\n',
     'jobs/b.yml': 'b:\n  script: [ls]\n',
     'jobs/deep/c.yml': 'c:\n  script: [ls]\n',
-    'templates/lint.yml': 'spec:\n  inputs:\n    as: { default: lint }\n    image: { default: "node:24" }\n---\n"$[[ inputs.as ]]":\n  image: $[[ inputs.image ]]\n  script: [ls]\n',
+    'templates/lint.yml': 'spec:\n  inputs:\n    as: { default: lint }\n    image: { default: "node:24" }\n---\n"$[[ inputs.as ]]":\n  image: $[[ inputs.image | expand_vars ]]\n  script: [ls]\n',
     'templates/deployment.yaml': 'kind: Deployment\nmetadata: { name: x }\n',
   }
   const read = await readAll(files)
