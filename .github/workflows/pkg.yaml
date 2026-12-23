@@ -23,7 +23,7 @@ jobs:
       contents: read
       # signs in with the OIDC token of the run via npm trusted publishing, so no npm token is stored
       id-token: write
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
     with:
       job-name: Publication on npmjs.org
       # relies on prepack to build the package
@@ -35,7 +35,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
     with:
       job-name: Publication on GitHub Packages
       # rewrites the scope here, because GitHub Packages requires the repository owner scope while another user owns it on npmjs.org

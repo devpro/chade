@@ -21,18 +21,18 @@ permissions:
 jobs:
   markup-lint:
     name: Markup
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
 
   # shows the local run that IstarCI signed for the last commit of the pull request
   # leaves main out, because a squash merge makes a commit that no machine ran
   local-run:
     name: Local run
     if: github.event_name == 'pull_request'
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-istarci-attestation.yml@e9da5b1a6a334283b733fdbd3d8012c65f344a06
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-istarci-attestation.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
 
   git-check:
     name: Git
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-git-check.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-git-check.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
     with:
       paths: ". :(exclude)*.md :(exclude)docs"
 
@@ -40,7 +40,7 @@ jobs:
     name: Build & Test
     needs: git-check
     if: needs.git-check.outputs.changed == 'true'
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
     with:
       custom-tests: npm run test:pkg && npm run ui:screenshots && mkdir -p report && cp -r packages/ui/e2e/screenshots report/
       job-name: Build & Test
@@ -57,7 +57,7 @@ jobs:
     name: Build & Test (Windows)
     needs: git-check
     if: needs.git-check.outputs.changed == 'true'
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-node-quality.yml@f8c861d22ddc50a6e3775a596e9cd245d794b65d
     with:
       custom-tests: npm run test:pkg
       extra-vars: |
