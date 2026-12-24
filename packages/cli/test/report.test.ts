@@ -6,9 +6,12 @@ import { test } from 'node:test'
 import type { Config } from '../src/config.js'
 import { NOT_FOUND, run, type Run } from '../src/exec.js'
 import {
+  allocationFailures,
+  contiguousFree,
   disabledSnaps,
   dockerHints,
   formatBytes,
+  memoryReserve,
   parseDockerDf,
   parseDockerDisk,
   parseIni,
@@ -20,6 +23,7 @@ import {
   parseTasklist,
   renderReport,
   report,
+  reserveHints,
   scheduledTimers,
   sharedCache,
   topProcesses,
@@ -144,6 +148,41 @@ test('.wslconfig reads as section.key, comments left out', () => {
 
 test('meminfo values are in bytes', () => {
   assert.deepEqual(parseMeminfo('MemTotal:       43135108 kB\nSwapFree:              0 kB\n'), { MemTotal: 43135108 * 1024, SwapFree: 0 })
+})
+
+test('the free memory in blocks of 64 kB is the one of the normal zones, as the kernel keeps the others in reserve', () => {
+  const normal = 'Node 0, zone   Normal  30116   9670   4714    118      2      0      1      0      0      0      0'
+  const low = 'Node 0, zone    DMA32   5416   2577   1981   1388    213     95     48      4      1      1      0'
+  assert.equal(contiguousFree(`${low}\n${normal}\n`, 4096), (2 * 16 + 64) * 4096)
+  // reads the low zone of a small machine, which has no normal one
+  assert.equal(contiguousFree('Node 0, zone    DMA32   10   0   0   0   3   0\n', 4096), 3 * 16 * 4096)
+  assert.equal(contiguousFree('', 4096), undefined)
+})
+
+test('allocations the kernel refused are counted, with the last one and its program', () => {
+  const output = [
+    '2026-12-23T18:09:53+01:00 PC kernel: git: page allocation failure: order:4, mode:0x40c40(GFP_NOFS|__GFP_COMP), nodemask=(null)',
+    '2026-12-23T18:50:31+01:00 PC kernel: kworker/0:3: page allocation failure: order:7, mode:0xdc0(GFP_KERNEL|__GFP_ZERO), nodemask=(null)',
+    '',
+  ].join('\n')
+  assert.deepEqual(allocationFailures(output), { count: 2, last: '2026-12-23 18:50', program: 'kworker/0:3' })
+  assert.equal(allocationFailures('Archived and active journals take up 1.5G in the file system.\n'), undefined)
+})
+
+test('the kernel reserve advised is 1/32 of the memory, and 1 GiB at most', () => {
+  assert.equal(memoryReserve(42 * 1024 ** 3), 1024 ** 3)
+  assert.equal(memoryReserve(8 * 1024 ** 3), 256 * 1024 ** 2)
+})
+
+test('a low reserve is hinted on WSL before any failure, and elsewhere after one', () => {
+  const low = { total: 42 * 1024 ** 3, reserve: 45_056 * 1024 }
+  const failures = { count: 1, last: '2026-12-24 03:46', program: 'git' }
+  const setting = /vm\.min_free_kbytes=1048576/
+  assert.match(reserveHints({ ...low, wsl: true }).join('\n'), setting)
+  assert.match(reserveHints({ ...low, wsl: false, failures }).join('\n'), setting)
+  assert.deepEqual(reserveHints({ ...low, wsl: false }), [])
+  // leaves out the advice once followed, as the failures stay in the journal until the next start
+  assert.deepEqual(reserveHints({ ...low, reserve: 1024 ** 3, wsl: true, failures }), [])
 })
 
 test('a timer is scheduled when it has a next run', () => {

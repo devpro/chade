@@ -49,7 +49,7 @@ test('the report shows each thing measured with its sizes, and what to clean wit
   const memory = report.card('Memory')
   await expect(memory.card).not.toHaveClass(/todo/)
   // places short non-byte values inline and longer details below their label
-  await expect(memory.sizes).toHaveText(['', '0 B used of 12.9 GB', '2.3 GB', '410.0 MB'])
+  await expect(memory.sizes).toHaveText(['', '0 B used of 12.9 GB', '1.2 GB', '1.1 GB', '2.3 GB', '410.0 MB'])
   await expect(memory.bars).toHaveCount(2)
   // omits comparison bars when a section has only one byte measure
   await expect(report.card('Journal').bars).toHaveCount(0)

@@ -31,6 +31,11 @@ const GB = 1e9
 // sets the minimum reclaimable size before emitting cleanup hints to avoid noise
 const WORTH = 5 * GB
 
+// is the size of a message to a Windows drive under WSL, which the kernel allocates in one piece
+const CONTIGUOUS = 64 * 1024
+
+const RESERVE_FILE = '/etc/sysctl.d/60-memory-reserve.conf'
+
 export async function report(config: Config | undefined, host: Host, scanned?: Scan): Promise<Report> {
   const sections: Section[] = []
   for (const system of host.systems) {
@@ -257,6 +262,50 @@ export function parseMeminfo(text: string): Record<string, number> {
   return values
 }
 
+// gives the free bytes held in blocks of 64 kB or more by /proc/buddyinfo, whose columns count the free blocks of 1, 2, 4 pages and so on.
+// leaves out the low zones when a normal one exists, because the kernel keeps them in reserve
+export function contiguousFree(text: string, pageSize: number): number | undefined {
+  const zones = [...text.matchAll(/^Node \d+, zone +(\w+)((?: +\d+)+) *$/gm)].map((match) => ({ name: match[1], blocks: match[2].trim().split(/ +/).map(Number) }))
+  const normal = zones.filter((zone) => zone.name === 'Normal')
+  const read = normal.length > 0 ? normal : zones.filter((zone) => zone.name === 'DMA32')
+  if (read.length === 0) return undefined
+  let bytes = 0
+  for (const { blocks } of read) {
+    for (const [order, count] of blocks.entries()) if (pageSize * 2 ** order >= CONTIGUOUS) bytes += count * pageSize * 2 ** order
+  }
+  return bytes
+}
+
+export interface AllocationFailures {
+  count: number
+  last: string
+  program: string
+}
+
+// reads the page allocation failures in the output of journalctl -o short-iso
+export function allocationFailures(output: string): AllocationFailures | undefined {
+  const failures = [...output.matchAll(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)\S* \S+ kernel: (.+): page allocation failure: /gm)]
+  const last = failures.at(-1)
+  return last && { count: failures.length, last: `${last[1]} ${last[2]}`, program: last[3] }
+}
+
+// gives the memory the kernel should keep free, so that it finds blocks in one piece while the cache fills the rest
+export function memoryReserve(total: number): number {
+  return Math.min(1024 ** 3, Math.round(total / 32 / 1024 ** 2) * 1024 ** 2)
+}
+
+export function reserveHints(state: { total: number; reserve: number; wsl: boolean; failures?: AllocationFailures }): string[] {
+  const advised = memoryReserve(state.total)
+  // advises WSL before any failure, because each access to a Windows drive there needs 64 kB in one piece
+  if (state.reserve >= advised || !(state.wsl || state.failures)) return []
+  const effect = state.wsl ? 'a file of a Windows drive can fail with "Cannot allocate memory"' : 'a program can fail with "Cannot allocate memory"'
+  return [
+    `The kernel keeps only ${formatBytes(state.reserve)} free, so ${effect} while most of the memory is cache, and a larger reserve makes this less likely:`,
+    `  echo 'vm.min_free_kbytes=${advised / 1024}' | sudo tee ${RESERVE_FILE}`,
+    `  sudo sysctl -p ${RESERVE_FILE}`,
+  ]
+}
+
 // extracts active systemd timer unit names, skipping unscheduled timers marked with a dash in NEXT
 export function scheduledTimers(output: string): string[] {
   return output
@@ -415,12 +464,31 @@ async function memory(host: Host): Promise<Section> {
     section.measures.push({ label: 'Swap', detail: `${formatBytes(swapUsed)} used of ${formatBytes(info.SwapTotal)}` })
     if (swapUsed > info.SwapTotal / 4) section.hints.push('A quarter of the swap is in use, the processes below are the first to stop.')
   }
+  await contiguousMemory(host, section, info.MemTotal)
   const processes = parsePs((await host.run('ps', ['-eo', 'rss=,comm='])).stdout)
   for (const process of topProcesses(processes, 8)) section.measures.push({ ...process, label: `process ${process.label}` })
   for (const service of SERVICES) {
     if (processes.some((process) => process.name === service.process)) section.hints.push(service.hint, `  ${service.command}`)
   }
   return section
+}
+
+// adds what tells memory in pieces from memory that is full, as both fail with the same error
+async function contiguousMemory(host: Host, section: Section, total: number | undefined): Promise<void> {
+  const pageSize = Number((await host.run('getconf', ['PAGESIZE'])).stdout) || 4096
+  const free = contiguousFree(await readFile('/proc/buddyinfo', 'utf8').catch(() => ''), pageSize)
+  if (free !== undefined) section.measures.push({ label: 'free in blocks of 64 kB', detail: formatBytes(free) })
+  const reserve = Number(await readFile('/proc/sys/vm/min_free_kbytes', 'utf8').catch(() => '')) * 1024
+  if (reserve) section.measures.push({ label: 'kernel reserve', detail: formatBytes(reserve) })
+  const journal = await host.run('journalctl', ['-k', '-q', '--no-pager', '-o', 'short-iso', '-g', 'page allocation failure'])
+  const failures = allocationFailures(journal.stdout)
+  // says at least, because the kernel leaves out of its log the failures that follow each other
+  if (failures) section.measures.push({ label: 'failed allocations', detail: `at least ${failures.count} since the start, the last on ${failures.last} in ${failures.program}` })
+  if (!total || !reserve) return
+  const hints = reserveHints({ total, reserve, wsl: host.windows !== undefined, failures })
+  if (hints.length === 0) return
+  section.hints.push(...hints)
+  section.guide = 'memory-in-pieces'
 }
 
 async function linuxDisk(host: Host, root: Usage | undefined): Promise<Section> {

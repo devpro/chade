@@ -364,6 +364,8 @@ const report = async (): Promise<Report> => {
         measures: [
           { label: 'RAM', detail: `5.9 GB used of 44.2 GB, measured ${measured} time${measured === 1 ? '' : 's'}` },
           { label: 'Swap', detail: '0 B used of 12.9 GB' },
+          { label: 'free in blocks of 64 kB', detail: '1.2 GB' },
+          { label: 'kernel reserve', detail: '1.1 GB' },
           { label: 'process java', bytes: 2_255_000_000 },
           { label: 'process node', bytes: 410_000_000 },
         ],

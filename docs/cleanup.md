@@ -19,6 +19,7 @@ The report measures, and changes nothing:
 - on WSL and Windows, the free space of C:, the size of each WSL disk image, and the memory settings of `.wslconfig` once a distribution is installed
 - on WSL, the size of the disk image of the distribution against what Linux uses in it
 - the memory and the largest processes
+- on Linux and WSL, the memory free in one piece, the reserve of the kernel, and the allocations it refused, see [memory in pieces](#memory-in-pieces)
 - Docker data and what of it is unused
 - on Linux and WSL, the swap, the timers that trim the disk, the systemd journal, snap revisions kept for a rollback
 - the caches of the tools, the Claude Code sessions, and the size of the repositories under `repos`
@@ -80,6 +81,44 @@ autoMemoryReclaim=gradual
 ```
 
 The values fit a host of 64 GB, and apply after a `wsl --shutdown` from Windows.
+
+## Memory in pieces
+
+A program can fail with `ENOMEM` or `Cannot allocate memory` while most of the memory is available.
+The kernel sometimes needs several pages side by side, and the cache of files leaves the free memory in small pieces.
+On WSL, each read or write of a Windows drive, such as `/mnt/c`, needs 64 kB in one piece, so git or a copy of a file fails there first.
+
+The Memory section of the report tells this case from a memory that is full:
+
+Measure                   | Meaning
+--------------------------|---------------------------------------------------------------------------------------------
+`free in blocks of 64 kB` | Free memory in pieces large enough for a Windows drive, which is low just before a failure
+`kernel reserve`          | Memory the kernel keeps free, `vm.min_free_kbytes`
+`failed allocations`      | Requests the kernel refused since the start, from the systemd journal, with the last program
+
+A larger reserve makes the kernel free the cache earlier, and join the free pieces.
+The report advises 1/32 of the memory, and 1 GiB at most.
+It does so on WSL when the reserve is lower, and on another Linux once an allocation failed:
+
+```bash
+echo 'vm.min_free_kbytes=1048576' | sudo tee /etc/sysctl.d/60-memory-reserve.conf
+sudo sysctl -p /etc/sysctl.d/60-memory-reserve.conf
+```
+
+The value applies at once, and again at each start.
+The failures already counted stay in the report until the next start.
+
+When a program fails now, this joins the free pieces at once, for a moment:
+
+```bash
+echo 1 | sudo tee /proc/sys/vm/compact_memory
+```
+
+To keep the setting in the store, add its file to the configuration:
+
+```bash
+chade config add linux.files /etc/sysctl.d/60-memory-reserve.conf
+```
 
 ## Running services
 
