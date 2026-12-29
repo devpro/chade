@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "@chade/daemon": "*",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
     "tsx": "4.23.16",

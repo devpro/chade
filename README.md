@@ -3,6 +3,7 @@
 [![CI](https://github.com/devpro/chade/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/devpro/chade/actions/workflows/ci.yaml)
 [![PKG](https://github.com/devpro/chade/actions/workflows/pkg.yaml/badge.svg?branch=main)](https://github.com/devpro/chade/actions/workflows/pkg.yaml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=devpro_chade&metric=alert_status)](https://sonarcloud.io/dashboard?id=devpro_chade)
+[![npm version](https://img.shields.io/npm/v/@devprofr/chade.svg)](https://www.npmjs.com/package/@devprofr/chade)
 
 Command line tool and local web interface to get insights on one machine and manage its git repositories:
 
