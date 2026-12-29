@@ -129,6 +129,8 @@ Changes  | Message, author and date of the commit chosen, and the list of the fi
 - `⊘` beside a branch hides it: the history leaves out the commits no other branch, tag or HEAD reaches, the branch stays listed and marked hidden, and `◉` shows it again.
 - The branches hidden are kept by the browser, for each repository, and the branch checked out is never hidden.
 - A file of the list opens its changes in place of the history, and Close, Escape or another commit brings the history back.
+- An SVG, JPG or PNG file shows its image, before and after when the image changed, and an SVG file shows its lines under it.
+  An image larger than 20 MB is not shown.
 - A merge shows what it brought to its first parent, the branch it was merged into.
 - A file of the working tree that is staged or unstaged keeps its changes open in its new part, and closes them when it has no change left.
 - With changes in the working tree, a first line, Uncommitted changes, lists what is staged, not staged and not tracked.

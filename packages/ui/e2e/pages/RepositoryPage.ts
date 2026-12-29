@@ -8,6 +8,8 @@ export class FileComparison {
   readonly added: Locator
   readonly removed: Locator
   readonly note: Locator
+  readonly pictures: Locator
+  readonly pictureNames: Locator
 
   constructor(readonly view: Locator) {
     this.path = view.locator('.diff-head .file-path')
@@ -15,6 +17,13 @@ export class FileComparison {
     this.added = view.locator('.line.add .text')
     this.removed = view.locator('.line.del .text')
     this.note = view.locator('p')
+    this.pictures = view.locator('.pictures img')
+    this.pictureNames = view.locator('.pictures figcaption')
+  }
+
+  // gives the width of each image as the browser decoded it, and as the page draws it
+  async pictureWidths(): Promise<{ natural: number; drawn: number }[]> {
+    return this.pictures.evaluateAll((images) => (images as HTMLImageElement[]).map((image) => ({ natural: image.naturalWidth, drawn: image.clientWidth })))
   }
 
   async close(): Promise<void> {

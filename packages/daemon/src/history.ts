@@ -1,4 +1,6 @@
+import { join } from 'node:path'
 import { readChangedFiles, readFilePatch, readUntrackedFiles, readUntrackedPatch, type ChangedFile, type FilePatch } from './changes.js'
+import { readPictures } from './pictures.js'
 import { mainRemote, webAddress } from './remote.js'
 import { GIT_TIMEOUT_MS, readRepository, readTechnologies, repositoryPath, type Repository, type Root, type Run } from './repositories.js'
 import { RequestError } from './server.js'
@@ -70,11 +72,11 @@ export interface Diff {
 export const DEFAULT_COMMITS = 300
 export const MAX_COMMITS = 5000
 
-export type Git = (args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>
+export type Git = (args: string[], encoding?: BufferEncoding) => Promise<{ code: number; stdout: string; stderr: string }>
 
 function gitOf(root: Root, relative: string[], run: Run): Git {
   // disables optional locks and path quoting so reads never contend with git and return raw file names
-  return (args) => run(root.git, ['-C', repositoryPath(root, relative), '--no-optional-locks', '-c', 'core.quotePath=false', ...args], { cwd: root.cwd, timeoutMs: GIT_TIMEOUT_MS })
+  return (args, encoding) => run(root.git, ['-C', repositoryPath(root, relative), '--no-optional-locks', '-c', 'core.quotePath=false', ...args], { cwd: root.cwd, encoding, timeoutMs: GIT_TIMEOUT_MS })
 }
 
 // lists local and remote branches in the format parseBranches expects
@@ -262,8 +264,10 @@ export async function repositoryDiff(root: Root, relative: string[], run: Run, t
   return { commit, files }
 }
 
-// reads the patch for one changed file in a commit or working tree group
+// reads the patch for one changed file in a commit or working tree group, with its image when it is one
 export async function repositoryFilePatch(root: Root, relative: string[], run: Run, target: string, path: string): Promise<FilePatch> {
   const git = gitOf(root, relative, run)
-  return target === 'untracked' ? readUntrackedPatch(git, await untrackedPaths(git), path) : readFilePatch(git, comparison(target), path)
+  const answer = target === 'untracked' ? await readUntrackedPatch(git, await untrackedPaths(git), path) : await readFilePatch(git, comparison(target), path)
+  const pictures = await readPictures(git, join(root.folder, ...relative), target, answer.file)
+  return pictures.length > 0 ? { ...answer, pictures } : answer
 }

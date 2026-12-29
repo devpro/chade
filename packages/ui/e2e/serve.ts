@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 import { createActions, createApi, startServer, type Compliance, type DataChange, type Disk, type Inventory, type Report, type Root, type Run, type Scan } from '@chade/daemon'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -161,6 +162,40 @@ git(long, 'commit', '--quiet', '--message', `Add many files\n\nSession: https://
 git(long, 'switch', '--quiet', 'main')
 git(long, 'push', '--quiet')
 
+// encodes a plain PNG image with a transparent border, so that the page has a real image to decode
+function png(width: number, height: number, color: [number, number, number]): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const created = Buffer.alloc(body.length + 8)
+    created.writeUInt32BE(data.length, 0)
+    body.copy(created, 4)
+    created.writeUInt32BE(crc32(body), body.length + 4)
+    return created
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  // sets 8 bits for each channel, and the RGBA color type
+  header.set([8, 6], 8)
+  const pixels = Buffer.alloc(height * (width * 4 + 1))
+  for (let y = 20; y < height - 20; y++) {
+    for (let x = 20; x < width - 20; x++) pixels.set([...color, 255], y * (width * 4 + 1) + 1 + x * 4)
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))])
+}
+
+// adds images on their own branch, with an SVG that gives no size and a file that is no image under the name of one
+git(long, 'switch', '--quiet', '--create', 'images')
+writeFileSync(join(long, 'logo.png'), png(320, 200, [36, 86, 201]))
+git(long, 'add', '--all')
+git(long, 'commit', '--quiet', '--message', 'Add the logo')
+writeFileSync(join(long, 'logo.png'), png(400, 200, [240, 185, 90]))
+writeFileSync(join(long, 'broken.jpg'), Buffer.from([0xff, 0xd8, 0x00, 0x01]))
+writeFileSync(join(long, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">\n  <circle cx="16" cy="16" r="14" fill="#1a7f37" />\n</svg>\n')
+git(long, 'add', '--all')
+git(long, 'commit', '--quiet', '--message', 'Change the logo')
+git(long, 'switch', '--quiet', 'main')
+
 const portal = repository('windows', 'portal')
 repository('windows', 'local-only', { push: false })
 
@@ -217,7 +252,7 @@ const roots: Root[] = ['windows', 'wsl-ubuntu', 'sandbox', 'missing'].map((syste
 
 const run: Run = async (command, args, options = {}) => {
   try {
-    return { code: 0, stdout: execFileSync(command, args, { cwd: options.cwd, env, maxBuffer: 256 * 1024 * 1024, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }
+    return { code: 0, stdout: execFileSync(command, args, { cwd: options.cwd, env, maxBuffer: 256 * 1024 * 1024, encoding: options.encoding ?? 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }
   } catch (error) {
     const failure = error as { status?: number; stdout?: string; stderr?: string }
     return { code: failure.status ?? 1, stdout: failure.stdout ?? '', stderr: failure.stderr ?? '' }

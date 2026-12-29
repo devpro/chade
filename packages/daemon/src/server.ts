@@ -44,8 +44,9 @@ const CONTENT_TYPES: Record<string, string> = {
 }
 
 const HEADERS = {
-  // restricts execution to bundled self files so injected repository names or commit subjects cannot run scripts
-  'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  // restricts execution to bundled self files so injected repository names or commit subjects cannot run scripts.
+  // Allows data URLs for images alone, because the images of a repository come with its changes.
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',

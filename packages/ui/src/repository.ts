@@ -2,7 +2,7 @@ import type { Branch, Check, Commit, Detail, Diff, FileChange, FilePatch, LastCo
 import { aboutSection, readAbout } from './about.js'
 import { address, get, post } from './api.js'
 import { copyHash, element, node, svg } from './dom.js'
-import { counts, diffLines, fileHead, fileItems, label, resizable, resizableSide, statusOf } from './files.js'
+import { counts, diffLines, fileHead, fileItems, label, pictureViews, resizable, resizableSide, statusOf } from './files.js'
 import { ago, changes, checkOf, sync } from './format.js'
 import { layout, type GraphRow } from './graph.js'
 import { badges, list, listAddress } from './list.js'
@@ -540,11 +540,12 @@ async function renderFile(current: Loaded): Promise<void> {
   try {
     const { system, path } = current.repository
     const answer = await get<FilePatch>('diff', { system, path, target: shown.from, file: shown.path })
+    const pictures = await pictureViews(answer)
     // drops stale responses if the user switched files before the patch arrived
     if (id !== fileId()) return
     const { file } = answer
     const scrolled = same ? view.scrollTop : 0
-    view.replaceChildren(fileHead(close, statusOf(file.status), node('span', label(file), 'file-path'), ...counts(file)), ...diffLines(answer))
+    view.replaceChildren(fileHead(close, statusOf(file.status), node('span', label(file), 'file-path'), ...counts(file)), ...pictures, ...diffLines(answer))
     // restores scroll position after refreshing an open working-tree file patch
     view.scrollTop = scrolled
   } catch (error) {

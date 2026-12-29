@@ -300,6 +300,31 @@ test('a large commit lists its every file and shows its every line, in steps', a
   await expect(long.comparison.added).toHaveCount(25_000)
 })
 
+test('an image is shown in place of its lines, before and after its change, and an SVG file with its lines @layout', async ({ repository: long, server }, testInfo) => {
+  await long.signIn(server.url, 'sandbox', join(server.root, 'sandbox', 'long'))
+  await long.expectOpen('long')
+  await long.choose('Add the logo')
+  await long.openFile('logo.png')
+  await expect(long.comparison.pictures).toHaveCount(1)
+  // names no side for an image that has only one
+  await expect(long.comparison.pictureNames).toHaveCount(0)
+  await expect(long.comparison.note).toHaveCount(0)
+  await long.comparison.close()
+  await long.choose('Change the logo')
+  await long.openFile('logo.png')
+  await expect(long.comparison.pictureNames).toHaveText(['Before', 'After'])
+  expect((await long.comparison.pictureWidths()).map(({ natural }) => natural)).toEqual([320, 400])
+  await long.shot(testInfo, 'image')
+  await long.openFile('icon.svg')
+  await expect(long.comparison.pictures).toHaveCount(1)
+  expect((await long.comparison.pictureWidths())[0].drawn).toBeGreaterThan(100)
+  await expect(long.comparison.added).toHaveCount(3)
+  await long.shot(testInfo, 'image-svg')
+  await long.openFile('broken.jpg')
+  await expect(long.comparison.note).toHaveText('The image cannot be read.')
+  await expect(long.comparison.pictures).toHaveCount(0)
+})
+
 test('the list of uncommitted changes and the file shown keep their scroll positions when a file is chosen and when the page is read again', async ({ repository: long, server }) => {
   const folder = join(server.root, 'sandbox', 'long')
   const names = Array.from({ length: 80 }, (_, index) => `new-${String(index).padStart(2, '0')}.txt`)

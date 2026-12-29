@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { before, test } from 'node:test'
@@ -10,7 +10,7 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 
 
 const run: Run = (command, args, options = {}) =>
   new Promise((resolve) => {
-    execFile(command, args, { cwd: options.cwd, env, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(command, args, { cwd: options.cwd, env, encoding: options.encoding ?? 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout, stderr })
     })
   })
@@ -253,6 +253,72 @@ test('a large commit lists its every file, and gives the changes of each one who
   const brackets = await filePatch(large, target, '[b].txt')
   assert.match(brackets.patch, /^\+brackets$/m)
   assert.doesNotMatch(brackets.patch, /after/)
+})
+
+test('an image comes with what it was before and what it is after, in a commit and in the working tree', async () => {
+  const folder = join(root.folder, 'pictures')
+  await mkdir(folder)
+  await git(folder, 'init', '--quiet', '--initial-branch=main')
+  // holds bytes that are not valid UTF-8, which a read as text would damage
+  const bytes = (last: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, last])
+  const url = (last: number, type = 'image/png') => `data:${type};base64,${bytes(last).toString('base64')}`
+  const save = async (subject: string): Promise<string> => {
+    await git(folder, 'add', '--all')
+    await git(folder, 'commit', '--quiet', '-m', subject)
+    return git(folder, 'rev-parse', 'HEAD')
+  }
+  await writeFile(join(folder, 'logo.png'), bytes(1))
+  await writeFile(join(folder, 'photo.JPG'), bytes(1))
+  await writeFile(join(folder, 'data.bin'), bytes(1))
+  const first = await save('Add')
+  assert.deepEqual((await filePatch(folder, first, 'logo.png')).pictures, [{ side: 'after', url: url(1) }])
+  assert.deepEqual((await filePatch(folder, first, 'photo.JPG')).pictures, [{ side: 'after', url: url(1, 'image/jpeg') }])
+  assert.equal((await filePatch(folder, first, 'data.bin')).pictures, undefined)
+
+  await writeFile(join(folder, 'logo.png'), bytes(2))
+  await rm(join(folder, 'photo.JPG'))
+  const second = await save('Change')
+  assert.deepEqual((await filePatch(folder, second, 'logo.png')).pictures, [
+    { side: 'before', url: url(1) },
+    { side: 'after', url: url(2) },
+  ])
+  assert.deepEqual((await filePatch(folder, second, 'photo.JPG')).pictures, [{ side: 'before', url: url(1, 'image/jpeg') }])
+
+  // shows the image once when only its name changed
+  await git(folder, 'mv', 'logo.png', 'mark.png')
+  assert.deepEqual((await filePatch(folder, 'staged', 'mark.png')).pictures, [{ side: 'after', url: url(2) }])
+  await save('Rename')
+
+  await writeFile(join(folder, 'mark.png'), bytes(3))
+  await git(folder, 'add', '--all')
+  await writeFile(join(folder, 'mark.png'), bytes(4))
+  await writeFile(join(folder, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>\n')
+  assert.deepEqual((await filePatch(folder, 'staged', 'mark.png')).pictures, [
+    { side: 'before', url: url(2) },
+    { side: 'after', url: url(3) },
+  ])
+  assert.deepEqual((await filePatch(folder, 'unstaged', 'mark.png')).pictures, [
+    { side: 'before', url: url(3) },
+    { side: 'after', url: url(4) },
+  ])
+  // keeps the lines of an SVG file beside its image
+  const icon = await filePatch(folder, 'untracked', 'icon.svg')
+  assert.match(icon.pictures?.[0].url ?? '', /^data:image\/svg\+xml;base64,/)
+  assert.match(icon.patch, /^\+<svg/m)
+})
+
+test('an image that is too large, or a link to a file elsewhere, is said and not read', async () => {
+  const folder = join(root.folder, 'unread')
+  await mkdir(folder)
+  await git(folder, 'init', '--quiet', '--initial-branch=main')
+  await writeFile(join(folder, 'large.png'), Buffer.alloc(20 * 1024 * 1024 + 1))
+  assert.deepEqual((await filePatch(folder, 'untracked', 'large.png')).pictures, [{ side: 'after', error: 'The image is larger than 20 MB.' }])
+  await git(folder, 'add', '--all')
+  assert.deepEqual((await filePatch(folder, 'staged', 'large.png')).pictures, [{ side: 'after', error: 'The image is larger than 20 MB.' }])
+  // needs a right that a user of Windows does not have by default
+  if (process.platform === 'win32') return
+  await symlink('/etc/hostname', join(folder, 'link.png'))
+  assert.deepEqual((await filePatch(folder, 'untracked', 'link.png')).pictures, [{ side: 'after', error: 'The image is not a regular file.' }])
 })
 
 test('every untracked file is listed, a repository inside of the repository with no line', async () => {

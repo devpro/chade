@@ -1,4 +1,5 @@
 import type { Git } from './history.js'
+import type { Picture } from './pictures.js'
 import { RequestError } from './server.js'
 
 // describes a changed file without its patch lines, so the file list stays fast at any diff size
@@ -18,6 +19,8 @@ export interface ChangedFile {
 export interface FilePatch {
   file: ChangedFile
   patch: string
+  // holds the image before and after the change, absent for a file that is no image
+  pictures?: Picture[]
 }
 
 const COMPARE_OPTIONS = ['--no-color', '--no-ext-diff', '--no-textconv', '--find-renames']

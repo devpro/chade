@@ -60,7 +60,7 @@ test('the pages are served without the token, with a policy that runs no script 
   const page = await get('/')
   assert.equal(page.status, 200)
   assert.match(page.body, /<title>chade<\/title>/)
-  assert.match(String(page.headers['content-security-policy']), /default-src 'self'/)
+  assert.match(String(page.headers['content-security-policy']), /default-src 'self'; img-src 'self' data:;/)
   assert.equal((await get('/app.js')).headers['content-type'], 'text/javascript; charset=utf-8')
 })
 

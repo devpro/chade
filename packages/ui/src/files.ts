@@ -1,4 +1,4 @@
-import type { ChangedFile, FilePatch } from '@chade/daemon'
+import type { ChangedFile, FilePatch, Picture } from '@chade/daemon'
 import { parseDiff } from './diff.js'
 import { element, node } from './dom.js'
 
@@ -98,7 +98,8 @@ function numbered(lines: NumberedLine[]): HTMLElement[] {
 }
 
 // renders a file's unified patch lines or explains why no lines are shown
-export function diffLines({ file, patch }: FilePatch): HTMLElement[] {
+export function diffLines({ file, patch, pictures }: FilePatch): HTMLElement[] {
+  if (file.binary && pictures) return []
   if (file.binary) return [node('p', 'Binary file, not shown.', 'empty')]
   const parsed = parseDiff(patch)
   // filters to matching paths when a file becomes a directory or symlink, falling back if git quoted special characters
@@ -106,6 +107,33 @@ export function diffLines({ file, patch }: FilePatch): HTMLElement[] {
   const lines = (own.length > 0 ? own : parsed).flatMap((part) => part.lines)
   if (lines.length === 0) return [node('p', file.status === 'R' ? 'Renamed, with no change of content.' : 'No change of content.', 'empty')]
   return numbered(lines)
+}
+
+// loads an image before the page shows it, so that its height is known when the scroll position is restored
+function loaded(picture: Picture, path: string): Promise<HTMLElement> {
+  if (picture.url === undefined) return Promise.resolve(node('p', picture.error, 'empty'))
+  // uses an img element for an SVG file too, because a browser runs no script and loads no other file in one
+  const image = node('img') as HTMLImageElement
+  image.alt = `${path}, ${picture.side} the change`
+  return new Promise((resolve) => {
+    image.addEventListener('load', () => resolve(image))
+    image.addEventListener('error', () => resolve(node('p', 'The image cannot be read.', 'empty')))
+    image.src = picture.url as string
+  })
+}
+
+// renders a changed image, with the name of each side only when there are two
+export async function pictureViews({ file, pictures = [] }: FilePatch): Promise<HTMLElement[]> {
+  if (pictures.length === 0) return []
+  const block = node('div', '', 'pictures')
+  const images = await Promise.all(pictures.map((picture) => loaded(picture, file.path)))
+  for (const [index, image] of images.entries()) {
+    const figure = node('figure')
+    if (pictures.length > 1) figure.append(node('figcaption', pictures[index].side === 'before' ? 'Before' : 'After'))
+    figure.append(image)
+    block.append(figure)
+  }
+  return [block]
 }
 
 // renders raw file content with line numbers

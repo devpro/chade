@@ -954,6 +954,32 @@ td.ci {
   margin-left: auto;
 }
 
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+}
+
+.pictures figure {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pictures figcaption {
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+/* draws a checkerboard in middle grays, so that a transparent image is seen in both themes, whether it is black or white */
+.pictures img {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  background: repeating-conic-gradient(#a9adb5 0% 25%, #bcc0c7 0% 50%) 0 0 / 16px 16px;
+}
+
 .lines {
   overflow-x: auto;
   font: 12px/1.5 var(--mono);

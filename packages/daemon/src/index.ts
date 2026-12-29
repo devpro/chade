@@ -3,6 +3,7 @@ export { ACTIONS, checkDataChange, runAction, type ActionRequest, type DataChang
 export { createActions, createApi, type ApiOptions } from './api.js'
 export { fetchReport, fetchRepositories, selectRepositories, type FetchJob, type Fetched, type FetchOptions } from './fetch.js'
 export { parseChangedFiles, type ChangedFile, type FilePatch } from './changes.js'
+export type { Picture } from './pictures.js'
 export {
   parseBranches,
   parseChanges,

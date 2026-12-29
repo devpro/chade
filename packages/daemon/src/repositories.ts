@@ -11,7 +11,7 @@ export interface Result {
   stderr: string
 }
 
-export type Run = (command: string, args: string[], options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; signal?: AbortSignal }) => Promise<Result>
+export type Run = (command: string, args: string[], options?: { cwd?: string; encoding?: BufferEncoding; timeoutMs?: number; env?: Record<string, string>; signal?: AbortSignal }) => Promise<Result>
 
 // describes a root folder scanned for git repositories on one system
 export interface Root {
